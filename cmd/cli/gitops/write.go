@@ -52,8 +52,8 @@ func WriteCmd(getCI func() ci.Context) *cobra.Command {
 				if message == "" {
 					message = fmt.Sprintf("%s: Update %s to %s", w.environment, w.service, d.image.Tag)
 				}
-				g := gitops.Git{Dir: w.dir}
-				if changed, err = g.Commit(ctx, file, message, author); err != nil {
+				g := gitops.Git{Dir: w.dir, Author: author}
+				if changed, err = g.Commit(ctx, file, message); err != nil {
 					return err
 				}
 				if changed && push {

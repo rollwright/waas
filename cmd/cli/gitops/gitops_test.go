@@ -71,6 +71,9 @@ func gitopsRepo(t *testing.T) (origin, checkout string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
+	// No git configuration, as on a CI runner: waas must bring the identity.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	dir := t.TempDir()
 	origin, checkout = filepath.Join(dir, "origin.git"), filepath.Join(dir, "checkout")
 	git(t, dir, "init", "-q", "--bare", "-b", "main", origin)

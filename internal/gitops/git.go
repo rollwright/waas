@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -14,8 +15,12 @@ import (
 type Git struct {
 	// Dir is the checkout.
 	Dir string
-	// Run runs git with args in Dir and returns its output; nil runs git.
-	Run func(ctx context.Context, dir string, args ...string) (string, error)
+	// Author is who commits, and who rebases a commit when pushing: every
+	// git call gets it, so no git configuration is needed.
+	Author Author
+	// Run runs git with args in Dir, env added to its environment, and
+	// returns its output; nil runs git.
+	Run func(ctx context.Context, dir string, env []string, args ...string) (string, error)
 	// Wait is the pause before another push; 0 is 5 seconds.
 	Wait time.Duration
 }
@@ -25,12 +30,17 @@ func (g Git) git(ctx context.Context, args ...string) (string, error) {
 	if run == nil {
 		run = runGit
 	}
-	return run(ctx, g.Dir, args...)
+	env := []string{
+		"GIT_AUTHOR_NAME=" + g.Author.Name, "GIT_AUTHOR_EMAIL=" + g.Author.Email,
+		"GIT_COMMITTER_NAME=" + g.Author.Name, "GIT_COMMITTER_EMAIL=" + g.Author.Email,
+	}
+	return run(ctx, g.Dir, env, args...)
 }
 
-func runGit(ctx context.Context, dir string, args ...string) (string, error) {
+func runGit(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -44,17 +54,16 @@ func runGit(ctx context.Context, dir string, args ...string) (string, error) {
 // Author is who a commit is by.
 type Author struct{ Name, Email string }
 
-// Commit commits file with message, by author. changed is false, and
+// Commit commits file with message, by g.Author. changed is false, and
 // nothing is committed, when file is as the last commit has it.
-func (g Git) Commit(ctx context.Context, file, message string, author Author) (changed bool, err error) {
+func (g Git) Commit(ctx context.Context, file, message string) (changed bool, err error) {
 	if _, err := g.git(ctx, "add", "--", file); err != nil {
 		return false, err
 	}
 	if _, err := g.git(ctx, "diff", "--staged", "--quiet"); err == nil {
 		return false, nil
 	}
-	args := []string{"-c", "user.name=" + author.Name, "-c", "user.email=" + author.Email, "commit", "-m", message}
-	if _, err := g.git(ctx, args...); err != nil {
+	if _, err := g.git(ctx, "commit", "-m", message); err != nil {
 		return false, err
 	}
 	return true, nil

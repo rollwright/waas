@@ -17,6 +17,9 @@ func repo(t *testing.T) (origin, clone string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
+	// No git configuration, as on a CI runner: waas must bring the identity.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	dir := t.TempDir()
 	origin = filepath.Join(dir, "origin.git")
 	seed := filepath.Join(dir, "seed")
@@ -68,9 +71,9 @@ var me = Author{Name: "waas", Email: "waas@example.dev"}
 func TestCommitAndPush(t *testing.T) {
 	ctx := context.Background()
 	origin, clone := repo(t)
-	g := Git{Dir: clone}
+	g := Git{Dir: clone, Author: me}
 
-	if changed, err := g.Commit(ctx, "values.yaml", "nothing", me); err != nil || changed {
+	if changed, err := g.Commit(ctx, "values.yaml", "nothing"); err != nil || changed {
 		t.Fatalf("unchanged: %v, %v", changed, err)
 	}
 
@@ -81,7 +84,7 @@ func TestCommitAndPush(t *testing.T) {
 	sh(t, other, "git", "push", "-q", "origin", "HEAD:main")
 
 	setTag(t, clone, "api", "b")
-	if changed, err := g.Commit(ctx, "values.yaml", "staging: Update api to b", me); err != nil || !changed {
+	if changed, err := g.Commit(ctx, "values.yaml", "staging: Update api to b"); err != nil || !changed {
 		t.Fatalf("changed: %v, %v", changed, err)
 	}
 	if err := g.Push(ctx, "main", 3); err != nil {
@@ -106,8 +109,8 @@ func TestPush_Conflict(t *testing.T) {
 	sh(t, other, "git", "push", "-q", "origin", "HEAD:main")
 
 	setTag(t, clone, "api", "mine")
-	g := Git{Dir: clone}
-	if _, err := g.Commit(ctx, "values.yaml", "api mine", me); err != nil {
+	g := Git{Dir: clone, Author: me}
+	if _, err := g.Commit(ctx, "values.yaml", "api mine"); err != nil {
 		t.Fatal(err)
 	}
 	err := g.Push(ctx, "main", 3)
@@ -121,7 +124,7 @@ func TestPush_Conflict(t *testing.T) {
 
 func TestPush_Retries(t *testing.T) {
 	pushes := 0
-	g := Git{Dir: ".", Wait: time.Millisecond, Run: func(_ context.Context, _ string, args ...string) (string, error) {
+	g := Git{Dir: ".", Wait: time.Millisecond, Run: func(_ context.Context, _ string, _ []string, args ...string) (string, error) {
 		if args[0] == "push" {
 			pushes++
 			if pushes < 3 {
