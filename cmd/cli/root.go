@@ -27,8 +27,8 @@ type app struct {
 }
 
 // Command is the waas command: validate, plan, matrix, test, gitops,
-// promote, build, image, deploy, secrets, metrics, notify, preflight and
-// version.
+// promote, build, image, deploy, secrets, metrics, notify, pipeline,
+// preflight and version.
 func Command() *cobra.Command {
 	a := &app{}
 	cmd := &cobra.Command{
@@ -49,7 +49,7 @@ func Command() *cobra.Command {
 		matrixCmd(a), test.Command(getCI),
 		gitops.Command(getCI), promote.Command(getCI),
 		build.Command(getCI), image.Command(getCI), deploy.Command(getCI), secrets.Command(getCI),
-		metrics.Command(getCI), notify.Command(getCI), preflightCmd(), versionCmd(),
+		metrics.Command(getCI), notify.Command(getCI), pipelineCmd(), preflightCmd(), versionCmd(),
 	)
 	return cmd
 }

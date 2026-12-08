@@ -43,6 +43,8 @@ type flags struct {
 	keyless, insecure                 bool
 	dashboardURL                      string
 	result                            string
+	plan, entry                       string
+	serviceType                       string
 }
 
 // Command is waas deploy. getCI is the CI it reports to.
@@ -61,6 +63,11 @@ func Command(getCI func() ci.Context) *cobra.Command {
   5. the image build, its post_build tests, the push
   6. sign it, then write it to the GitOps repository
 
+--plan and --entry take the service from a plan file (waas plan's output):
+its values key, environment, build configuration, project, GitOps target,
+tests, promotion and signing; a flag given wins. Any CI deploys a plan this
+way, one service per call.
+
 A promotion that can't complete builds instead. --until decide stops before
 step 3, once a build is known to be needed: what is left needs the
 toolchain. The GitOps repository is cloned from --gitops-repo with
@@ -68,10 +75,13 @@ $GIT_TOKEN, or --gitops-dir is a checkout of it.
 
 Outputs outcome (unchanged, promoted, built or build-needed), status
 (success or failure), duration in seconds, image-tag, image and file;
---result writes the service, environment, outcome, status and image to a
-file as well, failing too, for waas notify --results.`,
+--result writes the service, environment, outcome, status, image, tag and
+duration to a file as well, failing too, for waas notify --results and waas
+metrics record --result.`,
 		Example: `  waas deploy --service api-staging --environment staging --gitops-repo acme/gitops \
-    --type nx --nx-project api --dockerfile Dockerfile`,
+    --type nx --nx-project api --dockerfile Dockerfile
+  waas plan -f services/services.yaml --repository shop > plan.json
+  waas deploy --plan plan.json --entry api --gitops-repo acme/gitops`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := getCI()
@@ -95,7 +105,8 @@ file as well, failing too, for waas notify --results.`,
 				err = errors.Join(err, oerr)
 			}
 			if f.result != "" {
-				r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status, Image: res.Shown}
+				r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
+					Image: res.Shown, Tag: f.r.Tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType}
 				if werr := r.Write(f.result); werr != nil {
 					err = errors.Join(err, werr)
 				}
@@ -148,6 +159,9 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
 	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the deployment for the summary; {environment} and {app} are filled in")
 	fs.StringVar(&f.r.Until, "until", "", "decide: stop once a build is known to be needed")
+	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --entry, it gives every flag not given")
+	fs.StringVar(&f.entry, "entry", "", "the service's name in --plan")
+	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
 	fs.StringVar(&f.result, "result", "", "write how the deploy ended to this file, as JSON, for waas notify --results")
 	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
 }
@@ -155,6 +169,14 @@ func (f *flags) bind(cmd *cobra.Command) {
 // run builds the request and its systems from f, and deploys.
 func run(cmd *cobra.Command, c ci.Context, f *flags) (dep.Result, error) {
 	ctx, out := cmd.Context(), cmd.OutOrStdout()
+	if (f.plan == "") != (f.entry == "") {
+		return dep.Result{}, errors.New("deploy: --plan and --entry go together")
+	}
+	if f.plan != "" {
+		if err := fromPlan(cmd.Flags(), f.plan, f.entry); err != nil {
+			return dep.Result{}, err
+		}
+	}
 	r := &f.r
 	r.Environment = f.project.Environment()
 	if r.Service == "" || r.Environment == "" {

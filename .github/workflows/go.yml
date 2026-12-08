@@ -7,6 +7,7 @@ on:
       - 'cmd/**'
       - 'internal/**'
       - 'Makefile'
+      - 'install.sh'
       - '.github/workflows/go.yml'
   push:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - 'go.mod'
       - 'cmd/**'
       - 'internal/**'
+      - 'install.sh'
 
 jobs:
   test:
@@ -27,3 +29,9 @@ jobs:
       - uses: sigstore/cosign-installer@v4.1.4
       - name: Check
         run: make check
+      # install.sh installs and verifies a real release
+      - name: Install a release
+        env:
+          WAAS_VERSION: v0.1.0
+          WAAS_INSTALL_DIR: ${{ runner.temp }}/waas-bin
+        run: sh install.sh && "$WAAS_INSTALL_DIR/waas" version

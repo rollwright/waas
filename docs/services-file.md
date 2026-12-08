@@ -1,0 +1,69 @@
+# The services file
+
+A services file lists what a repository deploys. It lives in the GitOps repository, in `services_dir`, either as the repository's own file (`<repository>.yaml` or `<repository>.json`) or as entries in a shared catalog (`services.yaml` or `services.json`) that many repositories use. It is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
+
+```json
+{
+  "metadata": {
+    "default_environments": ["staging", "production"]
+  },
+  "repositories": {
+    "shop": { "project_type": "nx", "version": { "node": "24.x" } }
+  },
+  "services": [
+    { "repository": "shop", "name": "web", "directory": "apps/web" },
+    { "repository": "shop", "name": "admin", "directory": "apps/admin", "environments": ["staging"] }
+  ]
+}
+```
+
+- `name` is what the service deploys as: its image and, with the environment's domain, its key in the GitOps values.
+- `environments` lists where it deploys. Without it, an entry deploys to `metadata.default_environments`, or to every environment.
+- `repositories` holds a repository's defaults. Each of its entries is laid over them: the entry's own fields win, and objects such as `version` merge key by key.
+- Build options can be set per entry or per repository: `project_type`, `service_type`, `version` (`dotnet`, `node`), `directory`, `nx_project`, `dockerfile`, `docker_target`, `promote`, `tests`. Fields WaaS does not read are passed through to the deployment.
+
+## Tests
+
+`tests` runs a service's tests in its deployment, set per entry or per repository:
+
+```json
+"tests": [
+  { "name": "unit",  "run": "go test ./..." },
+  { "name": "lint",  "run": "make lint", "directory": "src/api", "continue_on_error": true },
+  { "name": "smoke", "jig": "test/jig.yaml", "phase": "post_build" }
+]
+```
+
+- Each test runs a shell command (`run`) or a [jig](https://github.com/intentd/jig) file (`jig`), never both.
+- `phase` says when. `pre_build`, the default, runs after checkout, before anything is built. `post_build` runs once the image is built and loaded, before it is pushed: an image whose tests fail is never published. jig loads the image into its cluster (`jig run <file> -s <image>`).
+- `jig` and `directory` are paths from the repository's root. A test runs in `directory`, the root when unset. Every path is checked before the first test runs, so a missing `post_build` file fails before the build.
+- A failed test fails the deployment, after the phase's other tests have run. With `continue_on_error`, it is reported and the deployment goes on.
+- A service's tests are laid over its repository's by `name`: one named like a repository test replaces it; the rest are kept.
+- Each test gets `WAAS_TEST`, `WAAS_PHASE`, `WAAS_SERVICE` (the service as it deploys, `<name>-<domain>`) and, after the build, `WAAS_IMAGE`.
+- jig is installed when a test uses it: the latest release, or the workflow's `jig_version`. A promoted image is not tested again.
+
+## Environments and branches
+
+`metadata.environments` declares where services deploy, and which branch deploys to each:
+
+```json
+"metadata": {
+  "environments": [
+    { "name": "staging",    "branch": "dev",  "domain": "shop-staging", "build_configuration": "Release" },
+    { "name": "production", "branch": "main", "domain": "shop",         "build_configuration": "Release" }
+  ]
+}
+```
+
+- A push to an environment's branch deploys there; a push to any other branch deploys nothing.
+- `domain` completes each service's values key, `<name>-<domain>`; `build_configuration` is passed to the build.
+- The order is the promotion path: an environment can promote the image the one before it built.
+- A repository whose branches differ maps its own in `repositories.<repository>.branches`, an object of branch to environment: `{ "develop": "staging", "main": "production" }`. It replaces the file's branches for that repository; an environment it doesn't map gets nothing from it.
+
+Without `metadata.environments`, or without a services file, there are two: staging on `dev` and production on `main`, each named as its domain and built as `Release`. [`examples`](../examples/) has complete files.
+
+## Repositories
+
+A repository without a file of its own is looked up in the catalog by its name. One entry deploys as a polyrepo under the entry's `name`; several deploy as a monorepo.
+
+Image signing is set here too: see [Image signing](signing.md).

@@ -1,0 +1,64 @@
+# The jobs of WaaS's GitLab child pipeline, which waas pipeline gitlab writes:
+# each "deploy <name>" extends .waas-deploy, and "notify" extends .waas-notify.
+# The settings are gitlab/waas.yml's variables, passed down; these are the
+# deploy's own.
+
+variables:
+  # The image a deploy runs in: docker's CLI and, for a dotnet or nx project,
+  # its toolchain (an image of yours). The docker:dind service builds.
+  WAAS_DEPLOY_IMAGE: docker:cli
+  # Shell run before the deploy, for what WaaS doesn't do: a registry login,
+  # such as: echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example
+  WAAS_BEFORE_DEPLOY: ''
+  # A link to the deployment in the GitOps controller; {environment} and {app}
+  # are filled in.
+  WAAS_DASHBOARD_URL: ''
+  # Who the notice calls: @channel, @here, a Slack id, or empty.
+  WAAS_MENTION: '@channel'
+
+.waas-cli:
+  before_script:
+    - if command -v apk >/dev/null; then apk add --no-cache curl git cosign >/dev/null; fi
+    - curl -fsSL --retry 3 "$WAAS_SOURCE/install.sh" | WAAS_INSTALL_DIR=/usr/local/bin sh
+
+# One service: the plan from the parent pipeline, the secrets, then waas
+# deploy and its record. Its result is kept for the notice.
+.waas-deploy:
+  extends: .waas-cli
+  stage: deploy
+  image: $WAAS_DEPLOY_IMAGE
+  services: [docker:dind]
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+  needs:
+    - pipeline: $PARENT_PIPELINE_ID
+      job: waas-plan
+  id_tokens:
+    WAAS_ID_TOKEN:
+      aud: $WAAS_ID_TOKEN_AUDIENCE
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  script:
+    - eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
+    - eval "$WAAS_BEFORE_DEPLOY"
+    - mkdir -p waas-results
+    - |
+      status=0
+      waas deploy --plan plan.json --entry "$WAAS_ENTRY" --gitops-repo "$WAAS_GITOPS_REPO" \
+        --gitops-host "$WAAS_GITOPS_HOST" --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER" \
+        --dashboard-url "$WAAS_DASHBOARD_URL" --result "waas-results/$WAAS_ENTRY.json" || status=$?
+      waas metrics record --result "waas-results/$WAAS_ENTRY.json" || echo "The deployment was not recorded"
+      exit $status
+  artifacts:
+    when: always
+    paths: [waas-results/]
+    expire_in: 1 day
+
+# The run's one notice: every deploy's result; a service without one failed.
+.waas-notify:
+  extends: .waas-cli
+  stage: notify
+  image: $WAAS_IMAGE
+  when: always
+  script:
+    - waas notify --kind workload --results waas-results --expect "$WAAS_EXPECT" --mention "$WAAS_MENTION"

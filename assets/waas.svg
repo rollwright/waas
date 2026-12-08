@@ -5,7 +5,9 @@
     .object { fill: #0D9488; }
     .wordmark { fill: #14213D; }
     .subtitle { fill: #5B6475; }
+    .bg { fill: #FFFFFF; }
     @media (prefers-color-scheme: dark) {
+      .bg { fill: #0D1117; }
       .flow { stroke: #2DD4BF; }
       .stage { fill: #2DD4BF; }
       .object { fill: #2DD4BF; }
@@ -13,6 +15,10 @@
       .subtitle { fill: #A3ACBA; }
     }
   </style>
+
+  <!-- A background of its own, so the text is readable on any page: some
+       viewers (GitHub on mobile) pick light colours on a dark page. -->
+  <rect class="bg" x="0" y="0" width="384" height="96" rx="16"/>
 
   <!-- Mark: a push (open ring) through plan and deploy (stages) into a Kubernetes object (heptagon) -->
   <g transform="translate(16 24)">

@@ -12,7 +12,7 @@ WAAS_LDFLAGS := -X github.com/rollwright/waas/cmd/cli.Version=$(GIT_VERSION) \
 # The platforms a release ships, as os/arch.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: check fmt vet test build dist clean
+.PHONY: check fmt vet test build dist clean release
 
 # check is what a pull request must pass: formatted, vetted, tested.
 check: vet test
@@ -44,3 +44,9 @@ dist: clean
 
 clean:
 	rm -rf bin dist
+
+# release tags VERSION (vX.Y.Z) on a commit off main whose references to
+# WaaS's own workflows, actions and files pin VERSION; pushing the tag
+# releases it. See hack/release.sh.
+release:
+	@sh hack/release.sh "$(VERSION)"

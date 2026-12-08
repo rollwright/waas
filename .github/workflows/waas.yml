@@ -8,6 +8,13 @@ on:
         required: false
         type: boolean
         default: false
+      promote:
+        description: >-
+          Deploys to an environment promote the image the environment before it runs, when it is the code being
+          deployed, instead of building it again. A service in the services file can set "promote": false
+        required: false
+        type: boolean
+        default: true
       project_type:
         description: 'Project type (dotnet, nx, node, python, etc)'
         required: true
@@ -75,19 +82,8 @@ defaults:
     shell: bash
 
 jobs:
-  # ----------------------------------------
-  # Step 1: PR Validation and Security Scan
-  # ----------------------------------------
-  validate:
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate PR Branch Rules
-        id: validate
-        uses: rollwright/waas/workflow-templates/shared/validate-pull-request@main
-
   # -----------------------------
-  # Step 2: Plan
+  # Step 1: Plan
   # -----------------------------
   plan:
     if: >
@@ -125,7 +121,7 @@ jobs:
           vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   # --------------------------
-  # Step 3: Dynamic Deployment
+  # Step 2: Dynamic Deployment
   # --------------------------
   deploy:
     name: deploy-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
@@ -176,6 +172,10 @@ jobs:
           project_type: ${{ env.PROJECT_TYPE }}
           service: ${{ env.SERVICE }}-${{ env.DOMAIN }}
           gitops: ${{ matrix.service.gitops && toJSON(matrix.service.gitops) || '' }}
+          promote: ${{ inputs.promote && matrix.service.promote != false }}
+          promote_from_service: ${{ needs.plan.outputs.promote_from_environment != '' && format('{0}-{1}', env.SERVICE, needs.plan.outputs.promote_from_domain) || '' }}
+          promote_from_environment: ${{ needs.plan.outputs.promote_from_environment }}
+          promote_from_gitops: ${{ matrix.service.gitops_from && toJSON(matrix.service.gitops_from) || '' }}
           dashboard_url: ${{ inputs.dashboard_url }}
           tests: ${{ matrix.service.tests && toJSON(matrix.service.tests) || '' }}
           jig_version: ${{ inputs.jig_version }}
@@ -188,7 +188,7 @@ jobs:
           vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   # ----------------------------
-  # Step 4: Slack Notification
+  # Step 3: Slack Notification
   # ----------------------------
   # One notice for the run, from every service's result: sent when a deploy
   # changed something or failed.
