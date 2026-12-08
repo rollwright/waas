@@ -3,23 +3,27 @@
 // (outputs and summary). Nothing outside this package reads a CI's
 // environment.
 //
-// GitHub Actions is detected from GITHUB_ACTIONS. Anything else is plain:
-// WAAS_REPOSITORY, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN, falling back to
-// git, with no outputs and the summary printed.
+// GitHub Actions is detected from GITHUB_ACTIONS, GitLab CI/CD from
+// GITLAB_CI. Anything else is plain:
+// WAAS_REPOSITORY, WAAS_SLUG, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN, falling
+// back to git, with no outputs and the summary printed.
 package ci
 
 import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 )
 
 // Context is the CI a command runs in.
 type Context interface {
-	// Name is the CI's name: github or plain.
+	// Name is the CI's name: github, gitlab or plain.
 	Name() string
 	// Repository is the repository's name, without its owner; "" unknown.
 	Repository() string
+	// Slug is the repository's owner/name; "" unknown.
+	Slug() string
 	// Branch is the branch the run is for; "" unknown.
 	Branch() string
 	// Commit is the commit the run is for; "" unknown.
@@ -33,7 +37,7 @@ type Context interface {
 }
 
 // Names are the CIs New knows.
-var Names = []string{GitHubName, PlainName}
+var Names = []string{GitHubName, GitLabName, PlainName}
 
 // New is the CI named name, or the one Detect finds when name is "".
 // getenv reads the environment (os.Getenv); out gets a plain summary.
@@ -43,19 +47,25 @@ func New(name string, getenv func(string) string, out io.Writer) (Context, error
 		return Detect(getenv, out), nil
 	case GitHubName:
 		return GitHub{Getenv: getenv}, nil
+	case GitLabName:
+		return GitLab{Getenv: getenv, Out: out}, nil
 	case PlainName:
 		return &Plain{Getenv: getenv, Out: out}, nil
 	}
-	return nil, fmt.Errorf("unknown CI %q: use %s or %s", name, GitHubName, PlainName)
+	return nil, fmt.Errorf("unknown CI %q: use %s", name, strings.Join(Names, ", "))
 }
 
-// Detect is GitHub Actions when GITHUB_ACTIONS is "true", else plain.
+// Detect is GitHub Actions when GITHUB_ACTIONS is "true", GitLab when
+// GITLAB_CI is, else plain.
 func Detect(getenv func(string) string, out io.Writer) Context {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 	if getenv("GITHUB_ACTIONS") == "true" {
 		return GitHub{Getenv: getenv}
+	}
+	if getenv("GITLAB_CI") == "true" {
+		return GitLab{Getenv: getenv, Out: out}
 	}
 	return &Plain{Getenv: getenv, Out: out}
 }

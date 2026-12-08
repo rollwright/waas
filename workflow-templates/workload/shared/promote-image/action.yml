@@ -89,59 +89,28 @@ runs:
         checkout_path: .promote-gitops
         must_exist: 'false'   # none or several: build instead
 
-    - name: Read the source environment's image
-      id: source-image
-      if: steps.source.outputs.found == 'true'
-      shell: bash
-      env:
-        TARGET: ${{ inputs.source_target }}
-        SERVICE: ${{ inputs.source_service }}
-        ENVIRONMENT: ${{ inputs.source_environment }}
-      run: waas gitops get --dir .promote-gitops --target "$TARGET" --service "$SERVICE" --environment "$ENVIRONMENT"
-
+    # The image the source environment runs is promoted when its tag names a
+    # commit (build-<run>-sha-<commit>) and no file differs between that commit
+    # and the one being deployed: merge and squash merges alike. Anything else
+    # builds.
     - name: Decide whether to promote
       id: decide
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.github_token }}
+        WAAS_GITHUB_TOKEN: ${{ inputs.github_token }}
+        TARGET: ${{ inputs.source_target }}
         SOURCE_SERVICE: ${{ inputs.source_service }}
         SOURCE_ENV: ${{ inputs.source_environment }}
         REGISTRY: ${{ inputs.artifact_registry }}
-        SOURCE_TAG: ${{ steps.source-image.outputs.tag }}
-        SOURCE_REPOSITORY: ${{ steps.source-image.outputs.repository }}
       run: |
-        set -euo pipefail
-        # The image the source environment runs, as its target's fields hold it
-        tag="$SOURCE_TAG" repo="${SOURCE_REPOSITORY:-$REGISTRY/$SOURCE_SERVICE}"
-        echo "tag=$tag" >> "$GITHUB_OUTPUT"
-        echo "repository=$repo" >> "$GITHUB_OUTPUT"
-        if [[ ! "$tag" =~ -sha-([0-9a-f]{7,40})$ ]]; then
-          echo "[INFO] - No promotable tag for $SOURCE_SERVICE in $SOURCE_ENV ('$tag'): building"
-          echo "promote=false" >> "$GITHUB_OUTPUT"; exit 0
-        fi
-        sha="${BASH_REMATCH[1]}"
-        # Same code: comparing the tag's commit with the one being deployed lists no changed file. Holds for merge
-        # and squash merges alike; a newer dev (staging ahead of what was merged) shows files and builds instead.
-        if ! files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq '.files | length' 2>/dev/null); then
-          echo "[INFO] - Can't compare $sha with $GITHUB_SHA: building"
-          echo "promote=false" >> "$GITHUB_OUTPUT"; exit 0
-        fi
-        if [[ "$files" != "0" ]]; then
-          echo "[INFO] - $SOURCE_ENV's $tag differs from $GITHUB_SHA ($files files): building"
-          echo "promote=false" >> "$GITHUB_OUTPUT"; exit 0
-        fi
-        echo "[INFO] - $SOURCE_ENV's $tag is the code being deployed: promoting"
-        echo "promote=true" >> "$GITHUB_OUTPUT"
+        waas promote decide --dir .promote-gitops --target "$TARGET" --service "$SOURCE_SERVICE" \
+          --environment "$SOURCE_ENV" --default-repository "$REGISTRY/$SOURCE_SERVICE"
 
     - name: Authenticate with Google Cloud
       if: steps.decide.outputs.promote == 'true'
       uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
       with:
         registry: ${{ inputs.artifact_registry }}
-
-    - name: Set up Docker Buildx
-      if: steps.decide.outputs.promote == 'true'
-      uses: docker/setup-buildx-action@v4.0.0
 
     # Only an image this workflow signed is promoted; any other is built
     # again, signed, by the caller.
@@ -164,11 +133,7 @@ runs:
       env:
         SRC: ${{ steps.decide.outputs.repository }}:${{ steps.decide.outputs.tag }}
         DST: ${{ inputs.artifact_registry }}/${{ inputs.service }}:${{ steps.decide.outputs.tag }}
-      run: |
-        set -euo pipefail
-        # A manifest copy inside one registry: the layers are mounted, not pulled and pushed again
-        docker buildx imagetools create --tag "$DST" "$SRC"
-        echo "[INFO] - Promoted $SRC -> $DST"
+      run: waas registry copy "$SRC" "$DST"
 
     - name: Sign the promoted image
       id: sign

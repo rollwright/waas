@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/rollwright/waas/internal/command"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -80,15 +80,16 @@ func TestRun(t *testing.T) {
 		{Name: "last", Run: "ok", Phase: services.PreBuild},
 	}
 	var ran []string
-	fake := func(_ context.Context, c Command, _ io.Writer) error {
-		ran = append(ran, c.Args[len(c.Args)-1])
-		if c.Args[len(c.Args)-1] == "fail" {
-			return errors.New("exit status 1")
+	defer command.Fake(func(c command.Command) command.Result {
+		last := c.Args[len(c.Args)-1]
+		ran = append(ran, last)
+		if last == "fail" {
+			return command.Result{ExitCode: 1}
 		}
-		return nil
-	}
+		return command.Result{}
+	})()
 	var out bytes.Buffer
-	results, err := Run(context.Background(), all, Options{Phase: services.PreBuild, Exec: fake, Out: &out})
+	results, err := Run(context.Background(), all, Options{Phase: services.PreBuild, Out: &out})
 	if err == nil || err.Error() != "pre_build tests failed: lint" {
 		t.Errorf("err = %v", err)
 	}
@@ -105,12 +106,12 @@ func TestRun(t *testing.T) {
 	}
 
 	ran = nil
-	if _, err := Run(context.Background(), all, Options{Phase: services.PostBuild, Exec: fake}); err != nil || len(ran) != 1 {
+	if _, err := Run(context.Background(), all, Options{Phase: services.PostBuild}); err != nil || len(ran) != 1 {
 		t.Errorf("post_build: ran %v, err %v", ran, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Run(ctx, all, Options{Phase: services.PreBuild, Exec: fake}); !errors.Is(err, context.Canceled) {
+	if _, err := Run(ctx, all, Options{Phase: services.PreBuild}); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
 }

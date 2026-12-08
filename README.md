@@ -54,6 +54,7 @@ The workload workflow, [`.github/workflows/waas.yml`](.github/workflows/waas.yml
 3. **Deploy** each service, in parallel, with [`deploy`](workflow-templates/workload/waas/deploy):
    - reads its credentials from Vault;
    - skips the service when its values already hold the tag this run would write, as on a re-run;
+   - checks, pushing nothing, that the registry accepts the image and the GitOps repository accepts the tag (`waas preflight`), so a build that can't land fails before it starts;
    - builds the project with the template for its project type, for `dotnet` and `nx`;
    - builds and publishes the Docker image, and signs it when the services file asks;
    - writes the image (its tag, or the fields [`values`](#where-the-image-is-written) names) to the service's values file in the GitOps repository, only once the image is signed;
@@ -251,6 +252,16 @@ waas gitops write   --dir gitops --service api-staging --environment staging --i
 
 Deploy can promote instead of building: when production deploys code that staging already built, it copies staging's image to the production name and writes production's tag. It does so when the comparison between the commit staging's tag was built from and the commit being deployed lists no changed files; otherwise it builds. The plan gives the environment to promote from (`promote_from_environment`, `promote_from_domain`: the one before in `metadata.environments`); the calling workflow enables promotion by passing them to `deploy` as `promote_from_environment` and `promote_from_service` (`<name>-<domain>`). A service opts out with `"promote": false`. The source environment's image is read the way that environment is written, from its own `values`. Images must take their settings at runtime for this to be safe. With [image signing](#image-signing), only an image with a valid signature is promoted.
 
+The steps are commands, usable outside the actions:
+
+```bash
+waas promote decide --dir gitops --service api-staging --environment staging   # promote, tag, repository, reason
+waas registry copy europe-docker.pkg.dev/p/r/api-staging:build-12-sha-0bf6e22 \
+                   europe-docker.pkg.dev/p/r/api-production:build-12-sha-0bf6e22
+```
+
+`promote decide` compares the commits through GitHub's API inside GitHub Actions (`$WAAS_GITHUB_TOKEN`), and in the checkout with git elsewhere; `--compare` picks. `registry copy` copies a multi-platform image whole, and inside one registry mounts the layers rather than pulling them.
+
 ## Metrics and the dashboard
 
 Every deployment is recorded on the WaaS dashboard: its environment, service, status, duration, commit, image tag and workflow run. `collect-metrics` sends the record to `POST <waas_api_url>/api/deployments` with a workflow API key. The dashboard shows the history and its statistics by environment, service, status and time.
@@ -277,14 +288,20 @@ waas test --phase pre_build -f services/shop --service web
 - `plan` is what a push deploys: the environment its branch takes (name, domain, build configuration), the services there, and the environment it can promote from. Everything comes from the services file; the flags only say where it is, which repository asks, and the branch (`$GITHUB_REF_NAME` by default).
 - `matrix` prints what a repository deploys in every environment.
 - `gitops` finds, reads and writes a service's image in the GitOps repository (see [How it is written](#how-it-is-written)).
+- `promote decide` says whether an environment takes the image the one before it runs (see [Promotion](#promotion)).
+- `registry` asks a registry for an image's `digest`, whether it `exists`, `copy`s images, and checks the right to push (`check-push`), pushing nothing.
+- `preflight` checks, before a build, that its image can be pushed (`--registry`) and its tag written (`--gitops-dir`); every failure is listed.
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
 Each reads the run (repository, branch, commit) from the CI it runs in, and reports there:
 
 - **GitHub Actions**, detected from `GITHUB_ACTIONS`: the run from `GITHUB_*`, and each command sets the step's outputs and summary.
+- **GitLab CI/CD**, detected from `GITLAB_CI`: the run from `CI_PROJECT_NAME`, `CI_PROJECT_PATH`, `CI_COMMIT_REF_NAME`, `CI_COMMIT_SHA` and `CI_PIPELINE_IID`. GitLab has no step outputs, so they are written as a dotenv report to the file `WAAS_OUTPUT` names, each as `WAAS_<NAME>` (`no-changes` is `WAAS_NO_CHANGES`); declare the file as the job's `artifacts:reports:dotenv` and later jobs read the values as variables. The summary is printed to stderr.
 - **Plain**, anywhere else, a laptop or another CI: the run from `WAAS_REPOSITORY`, `WAAS_BRANCH`, `WAAS_COMMIT` and `WAAS_RUN`, and what is unset from git (the repository is the checkout's directory name). There are no outputs; the summary is printed to stderr.
 
-`--ci github` or `--ci plain` overrides the detection. Flags such as `--repository` and `--branch` override the CI.
+`--ci github`, `--ci gitlab` or `--ci plain` overrides the detection. Flags such as `--repository` and `--branch` override the CI.
+
+Registry commands sign in with what Docker has (`docker login`, credential helpers) and, for Google's registries, Google's application default credentials; nothing is configured in WaaS.
 
 Each release publishes the CLI's binaries for Linux and macOS (amd64, arm64) with signed checksums. The actions get it through [`setup-waas`](workflow-templates/shared/setup-waas), which downloads the binary for the runner, verifies the checksums' signature (made by this repository's release workflow, at a version tag) and the binary, and puts `waas` on `PATH`; `version` pins a release, and the default is the latest. To use it in your own workflow:
 

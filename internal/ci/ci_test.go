@@ -2,11 +2,12 @@ package ci
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rollwright/waas/internal/command"
 )
 
 func env(m map[string]string) func(string) string {
@@ -24,6 +25,8 @@ func TestNew(t *testing.T) {
 		{"", env(nil), PlainName},
 		{PlainName, gh, PlainName},
 		{GitHubName, env(nil), GitHubName},
+		{"", env(map[string]string{"GITLAB_CI": "true"}), GitLabName},
+		{GitLabName, gh, GitLabName},
 	} {
 		c, err := New(tc.name, tc.getenv, nil)
 		if err != nil || c.Name() != tc.want {
@@ -65,26 +68,60 @@ func TestGitHub(t *testing.T) {
 	}
 }
 
+func TestGitLab(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "waas.env")
+	var summary bytes.Buffer
+	g := GitLab{Out: &summary, Getenv: env(map[string]string{
+		"CI_PROJECT_NAME": "shop", "CI_PROJECT_PATH": "acme/team/shop", "CI_COMMIT_REF_NAME": "dev",
+		"CI_COMMIT_SHA": "abc", "CI_PIPELINE_IID": "7", "WAAS_OUTPUT": out,
+	})}
+	if g.Repository() != "shop" || g.Slug() != "acme/team/shop" || g.Branch() != "dev" || g.Commit() != "abc" || g.Run() != "7" {
+		t.Errorf("run: %s %s %s %s %s", g.Repository(), g.Slug(), g.Branch(), g.Commit(), g.Run())
+	}
+	if err := g.Output([2]string{"no-changes", "true"}, [2]string{"services", `[{"name":"api"}]`}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(out); string(raw) != "WAAS_NO_CHANGES=true\nWAAS_SERVICES=[{\"name\":\"api\"}]\n" {
+		t.Errorf("dotenv:\n%s", raw)
+	}
+	if err := g.Output([2]string{"a", "one\ntwo"}); err == nil {
+		t.Error("a newline in a dotenv value: no error")
+	}
+	if err := g.Summary("## Hi"); err != nil || summary.String() != "## Hi\n" {
+		t.Errorf("summary %q, %v", summary.String(), err)
+	}
+	// Without WAAS_OUTPUT, outputs go nowhere.
+	if err := (GitLab{Getenv: env(nil)}).Output([2]string{"a", "b"}); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestPlain(t *testing.T) {
 	calls := 0
-	git := func(args ...string) (string, error) {
+	restore := command.Fake(func(c command.Command) command.Result {
 		calls++
-		switch strings.Join(args, " ") {
-		case "rev-parse --show-toplevel":
-			return "/src/shop", nil
-		case "rev-parse --abbrev-ref HEAD":
-			return "feature", nil
-		case "rev-parse HEAD":
-			return "abc123", nil
+		switch strings.Join(c.Args, " ") {
+		case "git rev-parse --show-toplevel":
+			return command.Result{Stdout: "/src/shop\n"}
+		case "git rev-parse --abbrev-ref HEAD":
+			return command.Result{Stdout: "feature\n"}
+		case "git rev-parse HEAD":
+			return command.Result{Stdout: "abc123\n"}
+		case "git remote get-url origin":
+			return command.Result{Stdout: "git@github.com:acme/shop.git\n"}
 		}
-		return "", errors.New("unknown")
-	}
+		return command.Result{ExitCode: 128}
+	})
 	var out bytes.Buffer
-	p := &Plain{Getenv: env(map[string]string{"WAAS_BRANCH": "main", "WAAS_RUN": "3"}), Out: &out, Git: git}
+	p := &Plain{Getenv: env(map[string]string{"WAAS_BRANCH": "main", "WAAS_RUN": "3"}), Out: &out}
 	if p.Repository() != "shop" || p.Branch() != "main" || p.Commit() != "abc123" || p.Run() != "3" {
 		t.Errorf("run: %s %s %s %s", p.Repository(), p.Branch(), p.Commit(), p.Run())
 	}
-	if calls != 3 {
+	if p.Slug() != "acme/shop" {
+		t.Errorf("slug %q", p.Slug())
+	}
+	if calls != 4 {
 		t.Errorf("git asked %d times, want once each", calls)
 	}
 	if err := p.Output([2]string{"a", "b"}); err != nil {
@@ -94,14 +131,36 @@ func TestPlain(t *testing.T) {
 		t.Errorf("summary: %q, %v", out.String(), err)
 	}
 
+	restore()
+
 	// Outside git, and on a detached HEAD, what git can't say is "".
-	detached := &Plain{Getenv: env(nil), Git: func(args ...string) (string, error) {
-		if args[len(args)-1] == "HEAD" && len(args) == 3 {
-			return "HEAD", nil
+	defer command.Fake(func(c command.Command) command.Result {
+		if strings.Join(c.Args, " ") == "git rev-parse --abbrev-ref HEAD" {
+			return command.Result{Stdout: "HEAD\n"}
 		}
-		return "", errors.New("not a git repository")
-	}}
+		return command.Result{ExitCode: 128, Stderr: "not a git repository"}
+	})()
+	detached := &Plain{Getenv: env(nil)}
 	if detached.Repository() != "" || detached.Branch() != "" || detached.Commit() != "" {
 		t.Errorf("detached: %q %q %q", detached.Repository(), detached.Branch(), detached.Commit())
+	}
+}
+
+func TestSlugOf(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://github.com/acme/shop.git": "acme/shop",
+		"https://github.com/acme/shop":     "acme/shop",
+		"git@github.com:acme/shop.git":     "acme/shop",
+		"ssh://git@gitlab.com/g/sub/x.git": "sub/x",
+		"/srv/repos/shop":                  "repos/shop",
+		"shop":                             "",
+	} {
+		if got := slugOf(url); got != want {
+			t.Errorf("%s: %q, want %q", url, got, want)
+		}
+	}
+	g := GitHub{Getenv: env(map[string]string{"GITHUB_REPOSITORY": "acme/shop"})}
+	if g.Slug() != "acme/shop" {
+		t.Errorf("github slug %q", g.Slug())
 	}
 }

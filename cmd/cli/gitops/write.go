@@ -16,7 +16,7 @@ import (
 
 // WriteCmd is waas gitops write.
 func WriteCmd(getCI func() ci.Context) *cobra.Command {
-	var w where
+	var w Where
 	var d deploy
 	var commit, push bool
 	var ref, message string
@@ -28,7 +28,7 @@ func WriteCmd(getCI func() ci.Context) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			_, p, file, doc, err := w.find()
+			_, p, file, doc, err := w.Find()
 			if err != nil {
 				return err
 			}
@@ -36,7 +36,7 @@ func WriteCmd(getCI func() ci.Context) *cobra.Command {
 				if d.image.Repository == "" {
 					return errors.New("the target writes the digest: give --image-digest or --image-repository")
 				}
-				if d.image.Digest, err = registry.Digest(ctx, d.image.Ref()); err != nil {
+				if d.image.Digest, err = (registry.Remote{}).Digest(ctx, d.image.Ref()); err != nil {
 					return err
 				}
 			}
@@ -76,7 +76,7 @@ func WriteCmd(getCI func() ci.Context) *cobra.Command {
 			return getCI().Summary(deploySummary(getCI(), w, d, file, shown, result))
 		},
 	}
-	w.flags(cmd.Flags())
+	w.Flags(cmd.Flags())
 	d.flags(cmd.Flags())
 	f := cmd.Flags()
 	f.StringVar(&d.image.Digest, "image-digest", "", "the image's digest, sha256:… or name@sha256:…; empty, where the target writes it: looked up in the registry")

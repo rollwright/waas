@@ -9,13 +9,13 @@ import (
 
 // TargetCmd is waas gitops target.
 func TargetCmd(getCI func() ci.Context) *cobra.Command {
-	var w where
+	var w Where
 	cmd := &cobra.Command{
 		Use:   "target",
 		Short: "the checked target: the path to check out, the key and the fields",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			t, _, err := w.resolve()
+			t, _, err := w.Resolve()
 			if err != nil {
 				return err
 			}
@@ -25,6 +25,6 @@ func TargetCmd(getCI func() ci.Context) *cobra.Command {
 			return cmdutil.PrintJSON(cmd.OutOrStdout(), t)
 		},
 	}
-	w.flags(cmd.Flags())
+	w.Flags(cmd.Flags())
 	return cmd
 }
