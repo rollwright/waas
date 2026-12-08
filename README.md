@@ -189,6 +189,17 @@ A repository without a file of its own is looked up in the catalog by its name. 
 
 Without `metadata.signing`, nothing is signed. Keyless signing needs `id-token: write` in the calling workflow, as in the example under [Use it](#use-it).
 
+`waas image sign` and `waas image verify` do it, from any CI or a laptop; cosign 2.6 or later must be installed:
+
+```bash
+waas image sign   reg.example/shop/api:build-12-sha-0bf6e22 --key gcpkms://…        # or a key file, its password in COSIGN_PASSWORD
+waas image verify reg.example/shop/api:build-12-sha-0bf6e22 --key cosign.pub
+waas image verify reg.example/shop/api:build-12-sha-0bf6e22 --keyless \
+  --identity '^https://gitlab.com/shop/' --issuer https://gitlab.com
+```
+
+Both resolve the tag to its digest first. Keyless signing takes the CI's OIDC identity as cosign finds it: in GitHub Actions the job's token, anywhere else `SIGSTORE_ID_TOKEN` (in GitLab, an `id_tokens` entry with the audience `sigstore`). `verify` fails on an image without a valid signature; `--no-fail` outputs `verified=false` instead, for the caller to decide.
+
 How the chain holds:
 
 1. **Build and sign.** An image is signed before its tag is written to the GitOps repository: an image that can't be signed never lands.
@@ -256,11 +267,11 @@ The steps are commands, usable outside the actions:
 
 ```bash
 waas promote decide --dir gitops --service api-staging --environment staging   # promote, tag, repository, reason
-waas registry copy europe-docker.pkg.dev/p/r/api-staging:build-12-sha-0bf6e22 \
-                   europe-docker.pkg.dev/p/r/api-production:build-12-sha-0bf6e22
+waas image copy europe-docker.pkg.dev/p/r/api-staging:build-12-sha-0bf6e22 \
+                europe-docker.pkg.dev/p/r/api-production:build-12-sha-0bf6e22
 ```
 
-`promote decide` compares the commits through GitHub's API inside GitHub Actions (`$WAAS_GITHUB_TOKEN`), and in the checkout with git elsewhere; `--compare` picks. `registry copy` copies a multi-platform image whole, and inside one registry mounts the layers rather than pulling them.
+`promote decide` compares the commits through GitHub's API inside GitHub Actions (`$WAAS_GITHUB_TOKEN`), and in the checkout with git elsewhere; `--compare` picks. `image copy` copies a multi-platform image whole, and inside one registry mounts the layers rather than pulling them.
 
 ## Metrics and the dashboard
 
@@ -289,7 +300,7 @@ waas test --phase pre_build -f services/shop --service web
 - `matrix` prints what a repository deploys in every environment.
 - `gitops` finds, reads and writes a service's image in the GitOps repository (see [How it is written](#how-it-is-written)).
 - `promote decide` says whether an environment takes the image the one before it runs (see [Promotion](#promotion)).
-- `registry` asks a registry for an image's `digest`, whether it `exists`, `copy`s images, and checks the right to push (`check-push`), pushing nothing.
+- `image` is everything done to an image: its `digest`, whether it `exists`, `copy`ing it, the right to push to a repository (`check-push`, pushing nothing), and `sign`ing it by digest and `verify`ing its signature, with a key or keyless (see [Image signing](#image-signing)).
 - `preflight` checks, before a build, that its image can be pushed (`--registry`) and its tag written (`--gitops-dir`); every failure is listed.
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 

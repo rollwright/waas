@@ -133,7 +133,7 @@ runs:
       env:
         SRC: ${{ steps.decide.outputs.repository }}:${{ steps.decide.outputs.tag }}
         DST: ${{ inputs.artifact_registry }}/${{ inputs.service }}:${{ steps.decide.outputs.tag }}
-      run: waas registry copy "$SRC" "$DST"
+      run: waas image copy "$SRC" "$DST"
 
     - name: Sign the promoted image
       id: sign
