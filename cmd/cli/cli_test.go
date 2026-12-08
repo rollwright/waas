@@ -1,7 +1,8 @@
-package main
+package cli
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,4 +120,13 @@ func TestPlan_SigningOutputs(t *testing.T) {
 	if got["signing_key"] != "" || got["signing_keyless"] != "" {
 		t.Errorf("unsigned: %v", got)
 	}
+}
+
+// run runs the waas command with args, its output into stdout.
+func run(args []string, stdout io.Writer) error {
+	cmd := Command()
+	cmd.SetArgs(args)
+	cmd.SetOut(stdout)
+	cmd.SetErr(io.Discard)
+	return cmd.Execute()
 }
