@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -17,10 +18,10 @@ func planCmd(a *app) *cobra.Command {
 		Short: "what a push deploys: its branch's environment and the services there",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkRequest("plan", r); err != nil {
+			if err := cmdutil.CheckRequest("plan", r); err != nil {
 				return err
 			}
-			a.fill(&r)
+			cmdutil.Fill(&r, a.ci)
 			if branch == "" {
 				branch = a.ci.Branch()
 			}
@@ -49,10 +50,10 @@ func planCmd(a *app) *cobra.Command {
 			if err := a.ci.Summary(planSummary(branch, p)); err != nil {
 				return err
 			}
-			return printJSON(cmd.OutOrStdout(), p)
+			return cmdutil.PrintJSON(cmd.OutOrStdout(), p)
 		},
 	}
-	requestFlags(cmd.Flags(), &r)
+	cmdutil.RequestFlags(cmd.Flags(), &r)
 	cmd.Flags().StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
 	return cmd
 }

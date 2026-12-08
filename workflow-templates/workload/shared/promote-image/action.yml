@@ -89,6 +89,16 @@ runs:
         checkout_path: .promote-gitops
         must_exist: 'false'   # none or several: build instead
 
+    - name: Read the source environment's image
+      id: source-image
+      if: steps.source.outputs.found == 'true'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.source_target }}
+        SERVICE: ${{ inputs.source_service }}
+        ENVIRONMENT: ${{ inputs.source_environment }}
+      run: waas gitops get --dir .promote-gitops --target "$TARGET" --service "$SERVICE" --environment "$ENVIRONMENT"
+
     - name: Decide whether to promote
       id: decide
       shell: bash
@@ -97,27 +107,12 @@ runs:
         SOURCE_SERVICE: ${{ inputs.source_service }}
         SOURCE_ENV: ${{ inputs.source_environment }}
         REGISTRY: ${{ inputs.artifact_registry }}
-        FOUND: ${{ steps.source.outputs.found }}
-        FILE: ${{ steps.source.outputs.file }}
-        TAG_AT: ${{ steps.source.outputs.tag }}
-        REPOSITORY_AT: ${{ steps.source.outputs.repository }}
-        REF_AT: ${{ steps.source.outputs.ref }}
+        SOURCE_TAG: ${{ steps.source-image.outputs.tag }}
+        SOURCE_REPOSITORY: ${{ steps.source-image.outputs.repository }}
       run: |
         set -euo pipefail
-        # The image the source environment runs, from the fields its target names
-        tag="" repo="$REGISTRY/$SOURCE_SERVICE"
-        if [[ "$FOUND" == "true" ]]; then
-          read_at() { [[ -n "$1" ]] && yq eval "$1 // \"\"" ".promote-gitops/$FILE" || true; }
-          tag=$(read_at "$TAG_AT")
-          if [[ -n "$REPOSITORY_AT" ]]; then
-            r=$(read_at "$REPOSITORY_AT"); [[ -n "$r" ]] && repo="$r"
-          fi
-          if [[ -n "$REF_AT" ]]; then
-            ref=$(read_at "$REF_AT"); ref="${ref%@*}"
-            # registry/name:tag; a colon before the last / is a registry port
-            if [[ "${ref##*/}" == *:* ]]; then tag="${ref##*:}"; repo="${ref%:*}"; fi
-          fi
-        fi
+        # The image the source environment runs, as its target's fields hold it
+        tag="$SOURCE_TAG" repo="${SOURCE_REPOSITORY:-$REGISTRY/$SOURCE_SERVICE}"
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
         echo "repository=$repo" >> "$GITHUB_OUTPUT"
         if [[ ! "$tag" =~ -sha-([0-9a-f]{7,40})$ ]]; then
