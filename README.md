@@ -51,14 +51,16 @@ The workload workflow, [`.github/workflows/waas.yml`](.github/workflows/waas.yml
 
 1. **Validate.** On a pull request, the workflow runs the pull request checks and stops there.
 2. **Plan.** [`plan`](workflow-templates/workload/waas/plan) runs `waas plan`: it reads the services file, finds the environment the branch deploys to (from the file's `metadata.environments`, by default `dev` to staging and `main` to production), and gives that environment's name, domain and build configuration and the services that deploy there. A branch no environment takes deploys nothing.
-3. **Deploy** each service, in parallel, with [`deploy`](workflow-templates/workload/waas/deploy):
-   - loads its secrets (`waas secrets load`) from Vault, Google's Secret Manager or the job's environment;
-   - skips the service when its values already hold the tag this run would write, as on a re-run;
-   - checks, pushing nothing, that the registry accepts the image and the GitOps repository accepts the tag (`waas preflight`), so a build that can't land fails before it starts;
-   - builds the project for its type with `waas build`: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
-   - builds the image with `waas image build` (buildx, or docker where buildx isn't there), with the type's build arguments, runs the `post_build` tests on it, pushes it only when they pass, and signs it when the services file asks;
-   - writes the image (its tag, or the fields [`values`](#where-the-image-is-written) names) to the service's values file in the GitOps repository, only once the image is signed;
+3. **Deploy** each service, in parallel, with [`deploy`](workflow-templates/workload/waas/deploy), which loads its secrets (`waas secrets load`: Vault, Google's Secret Manager or the job's environment) and runs `waas deploy`:
+   - promotes the image the environment before runs, when it was built from the code being deployed (see [Promotion](#promotion));
+   - stops when the values already hold the tag this run would write, as on a re-run;
+   - checks, pushing nothing, that the registry accepts the image and the GitOps repository accepts the tag, so a build that can't land fails before it starts;
+   - runs the `pre_build` tests, then builds the project for its type: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
+   - builds the image (buildx, or docker where buildx isn't there) with the type's build arguments, runs the `post_build` tests on it, and pushes it only when they pass;
+   - signs it when the services file asks, then writes it (its tag, or the fields [`values`](#where-the-image-is-written) names) to the service's values file in the GitOps repository;
    - sends the deployment's metrics to the WaaS dashboard API.
+
+   The action calls `waas deploy` twice: first with `--until decide`, which promotes or stops on an unchanged tag with no toolchain set up; only when a build is needed does it set up .NET, Node or jig and run it again.
 4. **Notify.** Posts the result to Slack when something was deployed.
 
 ## Use it
@@ -301,6 +303,7 @@ waas plan -f services/shop --catalog services/services --repository shop --branc
 waas test --phase pre_build -f services/shop --service web
 waas build --type nx --nx-project web --environment staging
 waas image build reg.example/p/web:build-12-sha-0bf6e22 --type nx --nx-project web --tests "$TESTS"
+waas deploy --service web-staging --environment staging --gitops-repo acme/gitops --type nx --nx-project web
 ```
 
 - `validate` checks a services file and reports every problem.
@@ -308,6 +311,7 @@ waas image build reg.example/p/web:build-12-sha-0bf6e22 --type nx --nx-project w
 - `matrix` prints what a repository deploys in every environment.
 - `gitops` finds, reads and writes a service's image in the GitOps repository (see [How it is written](#how-it-is-written)).
 - `promote decide` says whether an environment takes the image the one before it runs (see [Promotion](#promotion)).
+- `deploy` deploys one service start to finish, in the order above; each step is also its own command. It clones the GitOps repository (`--gitops-repo`, with `$GIT_TOKEN`) or uses a checkout (`--gitops-dir`), so it runs the same in any CI or against a local GitOps repository.
 - `build` builds a service's project by its type; the toolchain (.NET, Node) is the CI's to install. A failed build's error lines go to the summary.
 - `image` is everything done to an image: `build`ing and pushing it (with `post_build` tests, pushed only once they pass), its `digest`, whether it `exists`, `copy`ing it, the right to push to a repository (`check-push`, pushing nothing), and `sign`ing it by digest and `verify`ing its signature, with a key or keyless (see [Image signing](#image-signing)).
 - `secrets load` loads a deploy's secrets `--from` the environment, Vault or Google's Secret Manager, and fails listing every name missing; in GitHub Actions they become the next steps' environment, masked, elsewhere `export` lines to `eval`.

@@ -154,3 +154,47 @@ func TestPush_Retries(t *testing.T) {
 		t.Errorf("gives up: %v", err)
 	}
 }
+
+func TestClone(t *testing.T) {
+	ctx := context.Background()
+	origin, _ := repo(t)
+	dir := filepath.Join(t.TempDir(), "gitops")
+	g, err := Clone(ctx, origin, "", "main", dir, "x-access-token", "secret-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(g.Dir, "values.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if url := sh(t, dir, "git", "remote", "get-url", "origin"); strings.Contains(url, "secret") {
+		t.Errorf("the token is in the URL: %s", url)
+	}
+	// A push from the clone works: the clone carries what it needs.
+	setTag(t, dir, "api", "c")
+	if _, err := (Git{Dir: dir, Author: me}).Commit(ctx, "values.yaml", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Git{Dir: dir, Author: me}).Push(ctx, "main", 1); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Clone(ctx, origin, "", "nope", filepath.Join(t.TempDir(), "x"), "u", "secret-token")
+	if err == nil || strings.Contains(err.Error(), "secret-token") || !strings.Contains(err.Error(), "nope") {
+		t.Errorf("a missing branch: %v", err)
+	}
+}
+
+func TestRepoURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"acme/gitops":                    "https://github.com/acme/gitops.git",
+		"acme/gitops.git":                "https://github.com/acme/gitops.git",
+		"https://gitlab.com/acme/gitops": "https://gitlab.com/acme/gitops",
+		"git@github.com:acme/gitops.git": "git@github.com:acme/gitops.git",
+	} {
+		if got := RepoURL(in, ""); got != want {
+			t.Errorf("RepoURL(%s) = %s; want %s", in, got, want)
+		}
+	}
+	if got := RepoURL("acme/gitops", "gitlab.example"); got != "https://gitlab.example/acme/gitops.git" {
+		t.Errorf("host: %s", got)
+	}
+}

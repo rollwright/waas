@@ -1,0 +1,143 @@
+package deploy
+
+import (
+	"bytes"
+	"context"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	ggcr "github.com/google/go-containerregistry/pkg/registry"
+
+	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/command"
+)
+
+func sh(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := command.Output(context.Background(), command.Command{Args: args, Dir: dir})
+	if err != nil {
+		t.Fatalf("%s: %v", strings.Join(args, " "), err)
+	}
+	return out
+}
+
+// gitopsOrigin is a bare GitOps repository holding api-staging at tag.
+func gitopsOrigin(t *testing.T, tag string) string {
+	t.Helper()
+	if !command.Succeeds(context.Background(), command.Args("git", "--version")) {
+		t.Skip("git not installed")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	dir := t.TempDir()
+	origin, seed := filepath.Join(dir, "origin.git"), filepath.Join(dir, "seed")
+	sh(t, dir, "git", "init", "-q", "--bare", "-b", "main", origin)
+	sh(t, dir, "git", "clone", "-q", origin, seed)
+	values := filepath.Join(seed, "environment", "staging", "backend.yaml")
+	if err := os.MkdirAll(filepath.Dir(values), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(values, []byte("services:\n  api-staging:\n    tag: "+tag+" # pinned by waas\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, seed, "git", "add", ".")
+	sh(t, seed, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed")
+	sh(t, seed, "git", "push", "-q", "origin", "HEAD:main")
+	return origin
+}
+
+// deploy runs waas deploy as GitHub Actions run 12 of commit 0bf6e22…,
+// returning its outputs file and log.
+func deploy(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
+	outFile := filepath.Join(t.TempDir(), "out")
+	gh := ci.GitHub{Getenv: func(k string) string {
+		return map[string]string{
+			"GITHUB_RUN_NUMBER": "12", "GITHUB_SHA": "0bf6e22aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "GITHUB_REPOSITORY": "acme/api",
+			"GITHUB_OUTPUT": outFile, "GITHUB_STEP_SUMMARY": filepath.Join(filepath.Dir(outFile), "summary"),
+		}[k]
+	}}
+	var log bytes.Buffer
+	cmd := Command(func() ci.Context { return gh })
+	cmd.SetArgs(append([]string{"--service", "api-staging", "--environment", "staging", "--registry", "reg.example/p"}, args...))
+	cmd.SetOut(&log)
+	cmd.SetErr(&log)
+	err := cmd.Execute()
+	raw, _ := os.ReadFile(outFile)
+	return string(raw), log.String(), err
+}
+
+func output(raw, key string) string {
+	lines := strings.Split(raw, "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, key+"<<") && i+1 < len(lines) {
+			return lines[i+1]
+		}
+	}
+	return ""
+}
+
+func TestDeploy_DecideAndUnchanged(t *testing.T) {
+	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
+
+	// The values hold this run's tag: a re-run stops, unchanged.
+	out, log, err := deploy(t, "--gitops-repo", origin, "--until", "decide")
+	if err != nil || output(out, "outcome") != "unchanged" || output(out, "no-changes") != "true" || output(out, "status") != "success" {
+		t.Errorf("re-run: %v\n%s\n%s", err, out, log)
+	}
+	// Another tag: a build is needed.
+	out, _, err = deploy(t, "--gitops-repo", origin, "--until", "decide", "--tag", "build-13-sha-1111111")
+	if err != nil || output(out, "outcome") != "build-needed" || output(out, "needs-build") != "true" {
+		t.Errorf("decide: %v\n%s", err, out)
+	}
+	// Failing, the outputs still say so.
+	out, _, err = deploy(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"))
+	if err == nil || output(out, "status") != "failure" {
+		t.Errorf("no repository: %v\n%s", err, out)
+	}
+	for _, args := range [][]string{{"--until", "later", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
+		if _, _, err := deploy(t, args...); err == nil {
+			t.Errorf("%v: no error", args)
+		}
+	}
+}
+
+// TestDeploy_Built deploys for real: a Docker build pushed to a registry in
+// memory, written to a GitOps repository on disk. It runs where Docker does.
+func TestDeploy_Built(t *testing.T) {
+	ctx := context.Background()
+	if !command.Succeeds(ctx, command.Args("docker", "info")) {
+		t.Skip("docker not available")
+	}
+	origin := gitopsOrigin(t, "build-1-sha-aaaaaaa")
+	srv := httptest.NewServer(ggcr.New())
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	app := t.TempDir()
+	if err := os.WriteFile(filepath.Join(app, "Dockerfile"), []byte("FROM scratch\nCOPY note /note\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "note"), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, log, err := deploy(t, "--gitops-repo", origin, "--registry", host+"/shop", "--insecure",
+		"--dockerfile", filepath.Join(app, "Dockerfile"), "--context", app, "--root", app)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	if output(out, "outcome") != "built" || output(out, "image-tag") != "build-12-sha-0bf6e22" {
+		t.Errorf("outputs:\n%s", out)
+	}
+	check := filepath.Join(t.TempDir(), "check")
+	sh(t, filepath.Dir(check), "git", "clone", "-q", origin, check)
+	raw, _ := os.ReadFile(filepath.Join(check, "environment", "staging", "backend.yaml"))
+	if string(raw) != "services:\n  api-staging:\n    tag: build-12-sha-0bf6e22 # pinned by waas\n" {
+		t.Errorf("values:\n%s", raw)
+	}
+	if msg := sh(t, check, "git", "log", "-1", "--format=%an %s"); msg != "waas staging: Update api-staging to build-12-sha-0bf6e22" {
+		t.Errorf("commit: %s", msg)
+	}
+}

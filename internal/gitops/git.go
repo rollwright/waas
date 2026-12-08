@@ -2,8 +2,10 @@ package gitops
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -96,4 +98,55 @@ func (g Git) CanPush(ctx context.Context) error {
 		return fmt.Errorf("can't push to origin: %w", err)
 	}
 	return nil
+}
+
+// Clone clones repo's ref shallowly into dir and returns the checkout.
+// repo is a git URL, or owner/name on host. With a token, git sends it as
+// an HTTP header (user:token, basic), kept in the clone's own configuration
+// so a later pull and push sign in too; it is never in the URL. user is
+// what the host takes with a token: x-access-token for GitHub, oauth2 for
+// GitLab.
+func Clone(ctx context.Context, repo, host, ref, dir, user, token string) (Git, error) {
+	url := RepoURL(repo, host)
+	args := []string{"clone", "--quiet", "--depth", "1", "--single-branch", "--branch", ref}
+	var header []string
+	var basic string
+	if token != "" {
+		basic = base64.StdEncoding.EncodeToString([]byte(user + ":" + token))
+		header = []string{"-c", "http.extraHeader=Authorization: Basic " + basic}
+		args = append(args, "--config", "http.extraHeader=Authorization: Basic "+basic)
+	}
+	g := Git{Dir: filepath.Dir(dir)}
+	if _, err := g.git(ctx, append(append(header, args...), url, dir)...); err != nil {
+		// git's message, never the header
+		return Git{}, fmt.Errorf("cloning %s at %s: %w", url, ref, redact(err, token, basic))
+	}
+	return Git{Dir: dir}, nil
+}
+
+// RepoURL is repo as a git URL: one already (a scheme, user@host:path, or
+// a local path, for a GitOps repository on disk), else owner/name on host,
+// https.
+func RepoURL(repo, host string) string {
+	if strings.Contains(repo, "://") || strings.Contains(repo, "@") || filepath.IsAbs(repo) || strings.HasPrefix(repo, ".") {
+		return repo
+	}
+	if host == "" {
+		host = "github.com"
+	}
+	return "https://" + host + "/" + strings.TrimSuffix(strings.Trim(repo, "/"), ".git") + ".git"
+}
+
+// redact is err with each secret taken out, should git ever echo one.
+func redact(err error, secrets ...string) error {
+	msg := err.Error()
+	for _, s := range secrets {
+		if s != "" {
+			msg = strings.ReplaceAll(msg, s, "***")
+		}
+	}
+	if msg == err.Error() {
+		return err
+	}
+	return errors.New(msg)
 }

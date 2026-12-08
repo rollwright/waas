@@ -113,3 +113,18 @@ func ByDigest(image, digest string, opts ...name.Option) (string, error) {
 	}
 	return ref.Context().Name() + "@" + digest, nil
 }
+
+// From is the signer and verifier a configuration asks for: a key, keyless
+// (verifying identity from issuer, and with repository GitHub's workflow
+// repository claim), or neither, None.
+func From(key string, keyless bool, identity, issuer, repository string) (Signer, Verifier, error) {
+	switch {
+	case key != "" && keyless:
+		return nil, nil, fmt.Errorf("sign with a key or keyless, not both")
+	case key != "":
+		return Key{Ref: key}, Key{Ref: key}, nil
+	case keyless:
+		return Keyless{}, Keyless{Identity: identity, Issuer: issuer, Repository: repository}, nil
+	}
+	return None{}, None{}, nil
+}

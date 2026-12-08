@@ -21,6 +21,15 @@ const (
 	Run = "WAAS_RUN"
 )
 
+// What a deploy is given: the secrets waas secrets load provides.
+const (
+	// ArtifactRegistry is where images go, registry/path: the service's
+	// image is <it>/<service>.
+	ArtifactRegistry = "ARTIFACT_REGISTRY"
+	// GitToken reads and pushes the GitOps repository.
+	GitToken = "GIT_TOKEN"
+)
+
 // Where WaaS reports, and how it signs in.
 const (
 	// Output is the dotenv file outputs go to in GitLab, declared as the

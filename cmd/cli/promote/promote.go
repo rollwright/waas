@@ -47,7 +47,7 @@ included, builds instead.`,
 			if commit == "" {
 				commit = c.Commit()
 			}
-			cmp, err := comparer(c, compare, slug, token, api)
+			cmp, err := Comparer(c, compare, slug, token, api)
 			if err != nil {
 				return err
 			}
@@ -99,7 +99,10 @@ included, builds instead.`,
 	return cmd
 }
 
-func comparer(c ci.Context, how, slug, token, api string) (source.Compare, error) {
+// Comparer is how commits are compared: how is github (its API, with token)
+// or git (this checkout); "" is github inside GitHub Actions, else git.
+// slug "" is the CI's repository.
+func Comparer(c ci.Context, how, slug, token, api string) (source.Compare, error) {
 	if how == "" {
 		how = "git"
 		if c.Name() == ci.GitHubName {
