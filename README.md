@@ -104,6 +104,7 @@ Reference a release: `@v0` follows the latest `v0.x.y`, or pin an exact version 
 | `dotnet_version` | `9.0.x` | .NET SDK version |
 | `node_version` | `22.2.x` | Node.js version |
 | `dashboard_url` | none | Link to a deployment in the GitOps controller, shown in the run's summary. `{environment}` and `{app}` are filled in; `{app}` is the values file the service is in (`environment/<environment>/<app>.yaml`), so one Argo CD application per file links as `https://argocd.example.com/applications/argocd/apps-{app}-{environment}` |
+| `jig_version` | latest | The jig release that runs the services' `jig` tests, such as `v0.1.0` |
 | `dry-run` | `false` | Plan without deploying |
 
 ## The services file
@@ -128,7 +129,27 @@ A services file lists what a repository deploys. It lives in the GitOps reposito
 - `name` is what the service deploys as: its image and, with the environment's domain, its key in the GitOps values.
 - `environments` lists where it deploys. Without it, an entry deploys to `metadata.default_environments`, or to every environment.
 - `repositories` holds a repository's defaults. Each of its entries is laid over them: the entry's own fields win, and objects such as `version` merge key by key.
-- Build options can be set per entry or per repository: `project_type`, `service_type`, `version` (`dotnet`, `node`), `directory`, `nx_project`, `dockerfile`, `docker_target`, `promote`. Fields WaaS does not read are passed through to the deployment.
+- Build options can be set per entry or per repository: `project_type`, `service_type`, `version` (`dotnet`, `node`), `directory`, `nx_project`, `dockerfile`, `docker_target`, `promote`, `tests`. Fields WaaS does not read are passed through to the deployment.
+
+### Tests
+
+`tests` runs a service's tests in its deployment, set per entry or per repository:
+
+```json
+"tests": [
+  { "name": "unit",  "run": "go test ./..." },
+  { "name": "lint",  "run": "make lint", "directory": "src/api", "continue_on_error": true },
+  { "name": "smoke", "jig": "test/jig.yaml", "phase": "post_build" }
+]
+```
+
+- Each test runs a shell command (`run`) or a [jig](https://github.com/intentd/jig) file (`jig`), never both.
+- `phase` says when. `pre_build`, the default, runs after checkout, before anything is built. `post_build` runs once the image is built and loaded, before it is pushed: an image whose tests fail is never published. jig loads the image into its cluster (`jig run <file> -s <image>`).
+- `jig` and `directory` are paths from the repository's root. A test runs in `directory`, the root when unset. Every path is checked before the first test runs, so a missing `post_build` file fails before the build.
+- A failed test fails the deployment, after the phase's other tests have run. With `continue_on_error`, it is reported and the deployment goes on.
+- A service's tests are laid over its repository's by `name`: one named like a repository test replaces it; the rest are kept.
+- Each test gets `WAAS_TEST`, `WAAS_PHASE`, `WAAS_SERVICE` (the service as it deploys, `<name>-<domain>`) and, after the build, `WAAS_IMAGE`.
+- jig is installed when a test uses it: the latest release, or the workflow's `jig_version`. A promoted image is not tested again.
 
 ### Environments and branches
 
@@ -234,11 +255,13 @@ The work on data (reading the services file, deciding what a repository deploys,
 waas validate -f services
 waas matrix -f services/shop --catalog services/services --repository shop
 waas plan -f services/shop --catalog services/services --repository shop --branch dev
+waas test --phase pre_build -f services/shop --service web
 ```
 
 - `validate` checks a services file and reports every problem.
 - `plan` is what a push deploys: the environment its branch takes (name, domain, build configuration), the services there, and the environment it can promote from. Everything comes from the services file; the flags only say where it is, which repository asks, and the branch (`$GITHUB_REF_NAME` by default).
 - `matrix` prints what a repository deploys in every environment.
+- `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
 Inside GitHub Actions, each also sets the step's outputs and summary.
 

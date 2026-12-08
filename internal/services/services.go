@@ -87,7 +87,8 @@ func (f *File) Names() []string {
 // WithDefaults returns e over its repository's defaults: e's own fields win,
 // and fields that are objects on both sides (such as "version") merge key by
 // key. The repository's "branches" and "values" say where it deploys, not
-// how a service builds, and are left out.
+// how a service builds, and are left out. "tests" merge by name (TestsOf),
+// each with its phase filled in.
 func (f *File) WithDefaults(e Entry) Entry {
 	d, _ := f.Repositories[e.Repository()].(map[string]any)
 	_, hasBranches := d["branches"]
@@ -101,7 +102,11 @@ func (f *File) WithDefaults(e Entry) Entry {
 		}
 		d = trimmed
 	}
-	return Entry(merge(d, e))
+	out := Entry(merge(d, e))
+	if tests := mergeTests(TestsOf(d), TestsOf(e)); len(tests) > 0 {
+		out["tests"] = testsValue(tests)
+	}
+	return out
 }
 
 // EnvironmentsOf are the environments e deploys to: its own, else the file's

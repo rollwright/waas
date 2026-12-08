@@ -29,7 +29,7 @@ jobs:
         run: make check
 
       - name: Build
-        run: make dist VERSION=${{ github.ref_name }} && cat dist/checksums.txt
+        run: make dist && cat dist/checksums.txt
 
       - uses: sigstore/cosign-installer@v4.1.3
 

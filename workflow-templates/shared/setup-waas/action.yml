@@ -79,5 +79,5 @@ runs:
 
         echo "$bin" >> "$GITHUB_PATH"
         echo "path=$bin/waas" >> "$GITHUB_OUTPUT"
-        echo "version=$("$bin/waas" version)" >> "$GITHUB_OUTPUT"
-        echo "[INFO] - waas $("$bin/waas" version) ($os/$arch)"
+        echo "version=$("$bin/waas" version --short)" >> "$GITHUB_OUTPUT"
+        echo "[INFO] - waas $("$bin/waas" version --short) ($os/$arch)"

@@ -64,6 +64,13 @@ inputs:
     required: false
     default: ''
 
+  tests:
+    description: >-
+      The service's tests as JSON. With post_build tests the image is built and loaded, they run on it
+      (waas test), and it is pushed only when they pass. Empty: built and pushed in one step
+    required: false
+    default: ''
+
   gitops:
     description: 'Where the image is written in the GitOps repository, as JSON: the "gitops" waas plan gives the service. Empty: the default'
     required: false
@@ -134,6 +141,8 @@ runs:
         GITHUB_PACKAGES: ${{ inputs.github_packages }}
         GITHUB_PACKAGES_TOKEN: ${{ inputs.package_token }}
         NUGET_AUTH: ${{ inputs.github_packages == 'true' && format('Username={0};Password={1}', inputs.package_user || 'github', inputs.package_token) || '' }}
+        TESTS: ${{ inputs.tests }}
+        POST_BUILD_TESTS: ${{ contains(fromJSON(inputs.tests || '[]').*.phase, 'post_build') }}
       run: |
 
         set -euo pipefail
@@ -226,20 +235,27 @@ runs:
           docker buildx ls
 
           echo "[INFO] - ✅ Using Docker Buildx for build..."
-          docker buildx build --push --progress=plain \
+          # With post_build tests: loaded here, pushed once they pass
+          OUTPUT="--push"
+          [[ "$POST_BUILD_TESTS" == "true" ]] && OUTPUT="--load"
+          docker buildx build $OUTPUT --progress=plain \
             -t "$IMAGE:$TAG" \
             -f "${{ inputs.dockerfile }}" \
             $BUILD_ARGS $SECRET_ARGS . 2>&1 | tee "$ERROR_LOG"
+          BUILD_EXIT_CODE=${PIPESTATUS[0]}
         else
           echo "[INFO] - Buildx setup failed, using regular Docker build..."
           docker build \
             -t "$IMAGE:$TAG" \
             -f "${{ inputs.dockerfile }}" \
             $BUILD_ARGS $SECRET_ARGS . 2>&1 | tee "$ERROR_LOG"
-          docker push "$IMAGE:$TAG" 2>&1 | tee -a "$ERROR_LOG"
+          BUILD_EXIT_CODE=${PIPESTATUS[0]}
+          if [[ $BUILD_EXIT_CODE -eq 0 && "$POST_BUILD_TESTS" != "true" ]]; then
+            docker push "$IMAGE:$TAG" 2>&1 | tee -a "$ERROR_LOG"
+            BUILD_EXIT_CODE=${PIPESTATUS[0]}
+          fi
         fi
 
-        BUILD_EXIT_CODE=${PIPESTATUS[0]}
         set -e
         echo "[INFO] - BUILD_EXIT_CODE=$BUILD_EXIT_CODE"
 
@@ -257,6 +273,13 @@ runs:
           fi
           echo '```' >> $GITHUB_STEP_SUMMARY
           exit $BUILD_EXIT_CODE
+        fi
+
+        if [[ "$POST_BUILD_TESTS" == "true" ]]; then
+          echo "[INFO] - ✅ Docker build succeeded: $IMAGE:$TAG; testing it before the push"
+          waas test --phase post_build --image "$IMAGE:$TAG" --tests "$TESTS" --service "${{ inputs.service }}"
+          docker push "$IMAGE:$TAG"
+          echo "[INFO] - ✅ Tested and pushed: $IMAGE:$TAG"
         else
           echo "[INFO] - ✅ Docker build and push succeeded: $IMAGE:$TAG"
         fi
