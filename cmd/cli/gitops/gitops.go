@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -144,10 +143,4 @@ func deploySummary(c ci.Context, w where, d deploy, file, image, result string) 
 		fmt.Fprintf(&b, "\n[View the deployment](%s)\n", url)
 	}
 	return b.String()
-}
-
-func printJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
 }

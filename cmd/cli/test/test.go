@@ -1,4 +1,6 @@
-package cli
+// Package test is the waas test command: it runs a service's tests for one
+// phase.
+package test
 
 import (
 	"fmt"
@@ -8,11 +10,14 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
+	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/tests"
 )
 
-func testCmd(a *app) *cobra.Command {
+// Command is waas test. getCI is the CI it reports to, known once it runs.
+func Command(getCI func() ci.Context) *cobra.Command {
 	var r services.Request
 	var o tests.Options
 	var phase, list string
@@ -34,7 +39,7 @@ reads it. Every path the tests name, whatever their phase, is checked under
 				return fmt.Errorf("test: --phase is %s or %s", services.PreBuild, services.PostBuild)
 			}
 			if !cmd.Flags().Changed("tests") {
-				a.fill(&r)
+				cmdutil.Fill(&r, getCI())
 			}
 			all, err := testsFor(cmd.Flags().Changed("tests"), list, r)
 			if err != nil {
@@ -51,13 +56,13 @@ reads it. Every path the tests name, whatever their phase, is checked under
 			if len(results) == 0 {
 				fmt.Fprintf(o.Out, "no %s tests\n", o.Phase)
 			}
-			if err := a.ci.Summary(testSummary(o.Phase, results)); err != nil {
+			if err := getCI().Summary(testSummary(o.Phase, results)); err != nil {
 				return err
 			}
 			return runErr
 		},
 	}
-	requestFlags(cmd.Flags(), &r)
+	cmdutil.RequestFlags(cmd.Flags(), &r)
 	f := cmd.Flags()
 	f.StringVar(&phase, "phase", "", "the phase to run: pre_build or post_build")
 	f.StringVar(&list, "tests", "", `the tests as JSON, a plan entry's "tests"; set, the services file is not read`)
@@ -77,7 +82,7 @@ func testsFor(fromFlag bool, list string, r services.Request) ([]services.Test, 
 	if r.Service == "" {
 		return nil, fmt.Errorf("test: --tests, or --service with -f")
 	}
-	if err := checkRequest("test", r); err != nil {
+	if err := cmdutil.CheckRequest("test", r); err != nil {
 		return nil, err
 	}
 	m, err := services.Resolve(r)
@@ -93,7 +98,7 @@ func testsFor(fromFlag bool, list string, r services.Request) ([]services.Test, 
 	for _, e := range m.All {
 		names = append(names, e.Name())
 	}
-	return nil, fmt.Errorf("test: no service named %q in %s (it has: %s)", r.Service, sourceOf(m), strings.Join(names, ", "))
+	return nil, fmt.Errorf("test: no service named %q in %s (it has: %s)", r.Service, cmdutil.SourceOf(m), strings.Join(names, ", "))
 }
 
 // testSummary is how phase's tests went, a row each; "" when none ran.

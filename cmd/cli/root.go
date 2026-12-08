@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rollwright/waas/cmd/cli/gitops"
+	"github.com/rollwright/waas/cmd/cli/test"
 	"github.com/rollwright/waas/internal/ci"
 )
 
@@ -32,7 +33,8 @@ func Command() *cobra.Command {
 			return err
 		},
 	}
+	getCI := func() ci.Context { return a.ci }
 	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github or plain (default: github inside GitHub Actions, else plain)")
-	cmd.AddCommand(validateCmd(), planCmd(a), matrixCmd(a), testCmd(a), gitops.Command(func() ci.Context { return a.ci }), versionCmd())
+	cmd.AddCommand(validateCmd(), planCmd(a), matrixCmd(a), test.Command(getCI), gitops.Command(getCI), versionCmd())
 	return cmd
 }

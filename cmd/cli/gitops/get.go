@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/gitops"
 )
@@ -32,7 +33,7 @@ func GetCmd(getCI func() ci.Context) *cobra.Command {
 			if err := getCI().Output([2]string{"found", "true"}, [2]string{"file", file}, [2]string{"tag", img.Tag}, [2]string{"repository", img.Repository}); err != nil {
 				return err
 			}
-			return printJSON(cmd.OutOrStdout(), map[string]string{"file": file, "tag": img.Tag, "repository": img.Repository})
+			return cmdutil.PrintJSON(cmd.OutOrStdout(), map[string]string{"file": file, "tag": img.Tag, "repository": img.Repository})
 		},
 	}
 	w.flags(cmd.Flags())

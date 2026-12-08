@@ -3,6 +3,7 @@ package gitops
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/ci"
 )
 
@@ -21,7 +22,7 @@ func TargetCmd(getCI func() ci.Context) *cobra.Command {
 			if err := getCI().Output(targetOutputs(t)...); err != nil {
 				return err
 			}
-			return printJSON(cmd.OutOrStdout(), t)
+			return cmdutil.PrintJSON(cmd.OutOrStdout(), t)
 		},
 	}
 	w.flags(cmd.Flags())

@@ -3,11 +3,11 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -72,7 +72,7 @@ func planSummary(branch string, p *services.Plan) string {
 		{count(len(p.Services), "service"), strings.Join(names, ", ")},
 		{"Promotes from", promote},
 		{"Images", signing},
-		{"Services file", "`" + sourceOf(p.Matrix) + "`"},
+		{"Services file", "`" + cmdutil.SourceOf(p.Matrix) + "`"},
 	}
 	var b strings.Builder
 	b.WriteString("## Plan\n\n| | |\n|---|---|\n")
@@ -137,12 +137,6 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-func printJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
-}
-
 func splitList(s string) []string {
 	var out []string
 	for _, e := range strings.Split(s, ",") {
@@ -160,11 +154,4 @@ func sortedKeys(m map[string]services.Entries) []string {
 	}
 	slices.Sort(keys)
 	return keys
-}
-
-func sourceOf(m *services.Matrix) string {
-	if m.Source == "" {
-		return "the service name"
-	}
-	return m.Source
 }
