@@ -22,6 +22,7 @@ import (
 	dep "github.com/rollwright/waas/internal/deploy"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
+	"github.com/rollwright/waas/internal/notify"
 	"github.com/rollwright/waas/internal/registry"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
@@ -41,6 +42,7 @@ type flags struct {
 	signKey, identity, issuer, ghRepo string
 	keyless, insecure                 bool
 	dashboardURL                      string
+	result                            string
 }
 
 // Command is waas deploy. getCI is the CI it reports to.
@@ -65,7 +67,9 @@ toolchain. The GitOps repository is cloned from --gitops-repo with
 $GIT_TOKEN, or --gitops-dir is a checkout of it.
 
 Outputs outcome (unchanged, promoted, built or build-needed), status
-(success or failure), duration in seconds, image-tag, image and file.`,
+(success or failure), duration in seconds, image-tag, image and file;
+--result writes the service, environment, outcome, status and image to a
+file as well, failing too, for waas notify --results.`,
 		Example: `  waas deploy --service api-staging --environment staging --gitops-repo acme/gitops \
     --type nx --nx-project api --dockerfile Dockerfile`,
 		Args: cobra.NoArgs,
@@ -89,6 +93,12 @@ Outputs outcome (unchanged, promoted, built or build-needed), status
 			}
 			if oerr := c.Output(outs...); oerr != nil {
 				err = errors.Join(err, oerr)
+			}
+			if f.result != "" {
+				r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status, Image: res.Shown}
+				if werr := r.Write(f.result); werr != nil {
+					err = errors.Join(err, werr)
+				}
 			}
 			if err != nil {
 				return clibuild.Failure(c, "Deploy of "+f.r.Service, err)
@@ -138,6 +148,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
 	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the deployment for the summary; {environment} and {app} are filled in")
 	fs.StringVar(&f.r.Until, "until", "", "decide: stop once a build is known to be needed")
+	fs.StringVar(&f.result, "result", "", "write how the deploy ended to this file, as JSON, for waas notify --results")
 	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/command"
+	"github.com/rollwright/waas/internal/notify"
 )
 
 func sh(t *testing.T, dir string, args ...string) string {
@@ -93,10 +94,15 @@ func TestDeploy_DecideAndUnchanged(t *testing.T) {
 	if err != nil || output(out, "outcome") != "build-needed" || output(out, "needs-build") != "true" {
 		t.Errorf("decide: %v\n%s", err, out)
 	}
-	// Failing, the outputs still say so.
-	out, _, err = deploy(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"))
+	// Failing, the outputs and the result still say so.
+	result := filepath.Join(t.TempDir(), "result.json")
+	out, _, err = deploy(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"), "--result", result)
 	if err == nil || output(out, "status") != "failure" {
 		t.Errorf("no repository: %v\n%s", err, out)
+	}
+	if rs, rerr := notify.Read(filepath.Dir(result)); rerr != nil || len(rs) != 1 ||
+		rs[0] != (notify.Result{Service: "api-staging", Environment: "staging", Status: "failure"}) {
+		t.Errorf("result: %+v %v", rs, rerr)
 	}
 	for _, args := range [][]string{{"--until", "later", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
 		if _, _, err := deploy(t, args...); err == nil {

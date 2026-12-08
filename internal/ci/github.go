@@ -52,6 +52,34 @@ func (g GitHub) Branch() string { return g.env("GITHUB_REF_NAME") }
 func (g GitHub) Commit() string { return g.env("GITHUB_SHA") }
 func (g GitHub) Run() string    { return g.env("GITHUB_RUN_NUMBER") }
 
+// Event is GITHUB_ACTOR, the head commit's message from the event payload
+// (GITHUB_EVENT_PATH; "" for an event without one), GITHUB_RUN_ID, and the
+// run's and the commit's pages.
+func (g GitHub) Event() Event {
+	e := Event{Actor: g.env("GITHUB_ACTOR"), RunID: g.env("GITHUB_RUN_ID")}
+	if server, slug := g.env("GITHUB_SERVER_URL"), g.Slug(); server != "" && slug != "" {
+		if e.RunID != "" {
+			e.URL = server + "/" + slug + "/actions/runs/" + e.RunID
+		}
+		if sha := g.Commit(); sha != "" {
+			e.CommitURL = server + "/" + slug + "/commit/" + sha
+		}
+	}
+	if path := g.env("GITHUB_EVENT_PATH"); path != "" {
+		if raw, err := os.ReadFile(path); err == nil {
+			var payload struct {
+				HeadCommit struct {
+					Message string `json:"message"`
+				} `json:"head_commit"`
+			}
+			if json.Unmarshal(raw, &payload) == nil {
+				e.Message = payload.HeadCommit.Message
+			}
+		}
+	}
+	return e
+}
+
 // Output writes each value as a delimited block, so it may hold newlines.
 func (g GitHub) Output(values ...[2]string) error {
 	path := g.env("GITHUB_OUTPUT")

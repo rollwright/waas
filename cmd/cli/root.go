@@ -9,6 +9,8 @@ import (
 	"github.com/rollwright/waas/cmd/cli/deploy"
 	"github.com/rollwright/waas/cmd/cli/gitops"
 	"github.com/rollwright/waas/cmd/cli/image"
+	"github.com/rollwright/waas/cmd/cli/metrics"
+	"github.com/rollwright/waas/cmd/cli/notify"
 	"github.com/rollwright/waas/cmd/cli/promote"
 	"github.com/rollwright/waas/cmd/cli/secrets"
 	"github.com/rollwright/waas/cmd/cli/test"
@@ -25,7 +27,8 @@ type app struct {
 }
 
 // Command is the waas command: validate, plan, matrix, test, gitops,
-// promote, build, image, deploy, secrets, preflight and version.
+// promote, build, image, deploy, secrets, metrics, notify, preflight and
+// version.
 func Command() *cobra.Command {
 	a := &app{}
 	cmd := &cobra.Command{
@@ -45,7 +48,8 @@ func Command() *cobra.Command {
 		validateCmd(), planCmd(a),
 		matrixCmd(a), test.Command(getCI),
 		gitops.Command(getCI), promote.Command(getCI),
-		build.Command(getCI), image.Command(getCI), deploy.Command(getCI), secrets.Command(getCI), preflightCmd(), versionCmd(),
+		build.Command(getCI), image.Command(getCI), deploy.Command(getCI), secrets.Command(getCI),
+		metrics.Command(getCI), notify.Command(getCI), preflightCmd(), versionCmd(),
 	)
 	return cmd
 }
