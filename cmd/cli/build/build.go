@@ -6,13 +6,13 @@ package build
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/env"
 )
 
 // Flags say which project to build, and how.
@@ -40,7 +40,7 @@ func (p *Flags) Root() string { return p.s.Root }
 // Project is the project the flags name.
 func (p *Flags) Project() (build.Project, error) {
 	s := p.s
-	s.PackageToken = os.Getenv("WAAS_PACKAGE_TOKEN")
+	s.PackageToken = env.Get(env.PackageToken, "")
 	return build.New(p.typ, s)
 }
 

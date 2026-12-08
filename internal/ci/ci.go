@@ -10,6 +10,7 @@
 package ci
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -34,6 +35,13 @@ type Context interface {
 	Output(values ...[2]string) error
 	// Summary adds markdown to the run's summary.
 	Summary(markdown string) error
+	// IDToken is the run's OIDC token for audience ("" is the CI's default
+	// audience), for signing in to Vault or a cloud without a stored secret.
+	IDToken(ctx context.Context, audience string) (string, error)
+	// SetEnv makes values environment variables for the steps after this
+	// one, each masked in the log. set is false when this CI can't: the
+	// caller hands them over itself.
+	SetEnv(values [][2]string) (set bool, err error)
 }
 
 // Names are the CIs New knows.

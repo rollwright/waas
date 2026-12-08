@@ -51,14 +51,21 @@ inputs:
     required: false
     default: ${{ github.event.repository.name }}
   vault_addr:
-    description: 'Vault address. Required if load_default is true'
+    description: 'Vault address, for the GIT_TOKEN that reads the GitOps services file (load_default). Empty: GIT_TOKEN from gcp_project, else the job environment'
     required: false
+    default: ''
   vault_role:
-    description: 'Vault role. Required if load_default is true'
+    description: 'Vault role'
     required: false
+    default: ''
   vault_secret_path:
-    description: 'Vault secret path. Required if load_default is true'
+    description: 'Vault secret path'
     required: false
+    default: ''
+  gcp_project:
+    description: "A Google Cloud project whose Secret Manager holds GIT_TOKEN, when vault_addr is empty"
+    required: false
+    default: ''
 
 outputs:
   regular-service:
@@ -119,113 +126,40 @@ runs:
       env:
         MONOREPO: ${{ inputs.monorepo }}
         LOAD_DEFAULT: ${{ inputs.load_default }}
-        VAULT_ADDR: ${{ inputs.vault_addr }}
-        VAULT_ROLE: ${{ inputs.vault_role }}
-        VAULT_SECRET_PATH: ${{ inputs.vault_secret_path }}
+        SERVICE: ${{ inputs.service }}
+        HAS_SOURCE: ${{ inputs.vault_addr != '' || inputs.gcp_project != '' || env.GIT_TOKEN != '' }}
       run: |
         # load says whether a services file is read. A monorepo always reads
         # one. A polyrepo reads its own when it can reach it: the caller's
-        # (load_default false), or the GitOps repo's with Vault credentials.
-        # Without either it deploys by its name alone, as before.
+        # (load_default false), or the GitOps repo's with a GIT_TOKEN (from
+        # Vault, Secret Manager or the environment). Without either it
+        # deploys by its name alone, as before.
         if [[ "$MONOREPO" == "true" ]]; then
-          echo "monorepo=true" >> $GITHUB_OUTPUT
-          echo "load=true" >> $GITHUB_OUTPUT
+          echo "monorepo=true" >> "$GITHUB_OUTPUT"
+          echo "load=true" >> "$GITHUB_OUTPUT"
         else
-          echo "monorepo=false" >> $GITHUB_OUTPUT
-          echo "service=${{ inputs.service }}" >> $GITHUB_OUTPUT
-          if [[ "$LOAD_DEFAULT" != "true" || ( -n "$VAULT_ADDR" && -n "$VAULT_ROLE" && -n "$VAULT_SECRET_PATH" ) ]]; then
-            echo "load=true" >> $GITHUB_OUTPUT
+          echo "monorepo=false" >> "$GITHUB_OUTPUT"
+          echo "service=$SERVICE" >> "$GITHUB_OUTPUT"
+          if [[ "$LOAD_DEFAULT" != "true" || "$HAS_SOURCE" == "true" ]]; then
+            echo "load=true" >> "$GITHUB_OUTPUT"
           else
-            echo "[INFO] - No Vault credentials: deploying ${{ inputs.service }} by name, without a services file"
-            echo "load=false" >> $GITHUB_OUTPUT
+            echo "[INFO] - No GIT_TOKEN source: deploying $SERVICE by name, without a services file"
+            echo "load=false" >> "$GITHUB_OUTPUT"
           fi
         fi
 
-    - name: Ensure Vault Credentials are Available
-      if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
-      shell: bash
-      env:
-        VAULT_ADDR: ${{ inputs.vault_addr }}
-        VAULT_ROLE: ${{ inputs.vault_role }}
-        VAULT_SECRET_PATH: ${{ inputs.vault_secret_path }}
-      run: |
-        MISSING_VARS=()
-        [ -z "$VAULT_ADDR" ] && MISSING_VARS+=("VAULT_ADDR")
-        [ -z "$VAULT_ROLE" ] && MISSING_VARS+=("VAULT_ROLE")
-        [ -z "$VAULT_SECRET_PATH" ] && MISSING_VARS+=("VAULT_SECRET_PATH")
-
-        if [ ${#MISSING_VARS[@]} -ne 0 ]; then
-          echo "[INFO] - ❌ Missing Vault credential(s): ${MISSING_VARS[*]}"
-          echo "[INFO] - ⚠️ Vault credentials are required if load_default is true"
-
-          # Create step summary
-          echo "## ❌ Vault Credentials Missing" >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
-          for var in "${MISSING_VARS[@]}"; do
-            echo "- $var" >> $GITHUB_STEP_SUMMARY
-          done
-          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## 📝 Next Steps:" >> $GITHUB_STEP_SUMMARY
-          echo "### Available Options:" >> $GITHUB_STEP_SUMMARY
-          echo "#### 1. Default GitOps Repository" >> $GITHUB_STEP_SUMMARY
-          echo "To use the default GitOps repository:" >> $GITHUB_STEP_SUMMARY
-          echo "- Provide vault credentials as inputs" >> $GITHUB_STEP_SUMMARY
-          echo "- Follow the example shown below:" >> $GITHUB_STEP_SUMMARY
-          echo '```yaml' >> $GITHUB_STEP_SUMMARY
-          echo "uses: rollwright/waas/workflow-templates/workload/waas/plan@v0" >> $GITHUB_STEP_SUMMARY
-          echo "with:" >> $GITHUB_STEP_SUMMARY
-          echo "  vault_addr: '<VAULT_ADDR>'" >> $GITHUB_STEP_SUMMARY
-          echo "  vault_role: '<VAULT_ROLE>'" >> $GITHUB_STEP_SUMMARY
-          echo "  vault_secret_path: '<VAULT_SECRET_PATH>'" >> $GITHUB_STEP_SUMMARY
-          echo "  services_file: '<service-file-name>'" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "_Note: \`load_default\` is true by default so you don't need to set it._" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "#### 2. Client (service) Repository" >> $GITHUB_STEP_SUMMARY
-          echo "To use a custom service configuration in the service repository:" >> $GITHUB_STEP_SUMMARY
-          echo "- Set \`load_default\` to false and provide your own \`services_dir\` and \`services_file\`" >> $GITHUB_STEP_SUMMARY
-          echo "- Follow the example shown below:" >> $GITHUB_STEP_SUMMARY
-          echo '```yaml' >> $GITHUB_STEP_SUMMARY
-          echo "uses: rollwright/waas/workflow-templates/workload/waas/plan@v0" >> $GITHUB_STEP_SUMMARY
-          echo "with:" >> $GITHUB_STEP_SUMMARY
-          echo "  load_default: false" >> $GITHUB_STEP_SUMMARY
-          echo "  services_dir: '<path-to-services-dir>'" >> $GITHUB_STEP_SUMMARY
-          echo "  services_file: '<service-file-name>'" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          exit 1
-        else
-          # Validate Vault URL format
-          if [[ ! "$VAULT_ADDR" =~ ^https?:// ]]; then
-              echo "❌ VAULT_ADDR must be a valid URL starting with http:// or https://"
-              echo "❌ VAULT_ADDR must be a valid URL starting with http:// or https://" >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-          fi
-
-          # Validate Vault role format
-          if [[ ! "$VAULT_ROLE" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-              echo "❌ VAULT_ROLE must only contain letters, numbers, underscores, or dashes"
-              echo "❌ VAULT_ROLE must only contain letters, numbers, underscores, or dashes" >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-          fi
-
-          # Validate Vault secret path format
-          if [[ ! "$VAULT_SECRET_PATH" =~ ^[a-zA-Z0-9_./-]+$ ]]; then
-              echo "❌ VAULT_SECRET_PATH must only contain letters, numbers, underscores, dots, slashes, or dashes"
-              echo "❌ VAULT_SECRET_PATH must only contain letters, numbers, underscores, dots, slashes, or dashes" >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-          fi
-          echo "[INFO] - All required Vault credentials are present ✅"
-        fi
-
-    - name: Authenticate with Vault and Retrieve Secrets
+    # The GitOps services file needs GIT_TOKEN; it fails here, saying so,
+    # when no source holds it.
+    - name: Load GIT_TOKEN
       id: secretdata
       if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
-      uses: rollwright/waas/workflow-templates/shared/auth/vault@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@main
       with:
+        names: GIT_TOKEN
         vault_addr: ${{ inputs.vault_addr }}
         vault_role: ${{ inputs.vault_role }}
         vault_secret_path: ${{ inputs.vault_secret_path }}
+        gcp_project: ${{ inputs.gcp_project }}
 
     - name: Checkout GitOps Repository
       uses: actions/checkout@v5
@@ -249,7 +183,7 @@ runs:
         SERVICES_DIR: "${{ inputs.services_dir }}"
         SERVICES_FILE: "${{ inputs.services_file }}"
       run: |
-        echo "[INFO] - Skipping Vault and GitOps repo load (using caller-provided paths)."
+        echo "[INFO] - Using the caller's services file, not the GitOps one."
         echo "[INFO] - 📁 Directory: $SERVICES_DIR"
         echo "[INFO] - 📝 File: $SERVICES_FILE"
 

@@ -2,6 +2,7 @@ package ci
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rollwright/waas/internal/command"
+	"github.com/rollwright/waas/internal/env"
 )
 
 // PlainName names any CI WaaS does not know, and a laptop.
@@ -38,11 +40,11 @@ func (p *Plain) env(key string) string {
 
 func (*Plain) Name() string { return PlainName }
 
-func (p *Plain) Repository() string { return p.or("WAAS_REPOSITORY", "repository") }
-func (p *Plain) Slug() string       { return p.or("WAAS_SLUG", "slug") }
-func (p *Plain) Branch() string     { return p.or("WAAS_BRANCH", "branch") }
-func (p *Plain) Commit() string     { return p.or("WAAS_COMMIT", "commit") }
-func (p *Plain) Run() string        { return p.env("WAAS_RUN") }
+func (p *Plain) Repository() string { return p.or(env.Repository, "repository") }
+func (p *Plain) Slug() string       { return p.or(env.Slug, "slug") }
+func (p *Plain) Branch() string     { return p.or(env.Branch, "branch") }
+func (p *Plain) Commit() string     { return p.or(env.Commit, "commit") }
+func (p *Plain) Run() string        { return p.env(env.Run) }
 
 // Output does nothing: outside a CI there are no step outputs.
 func (*Plain) Output(...[2]string) error { return nil }
@@ -100,3 +102,14 @@ func slugOf(url string) string {
 func git(args ...string) (string, error) {
 	return command.Output(context.Background(), command.Command{Args: append([]string{"git"}, args...), Timeout: 5 * time.Second})
 }
+
+// IDToken is $WAAS_ID_TOKEN, set by hand.
+func (p *Plain) IDToken(context.Context, string) (string, error) {
+	if t := p.env(env.IDToken); t != "" {
+		return t, nil
+	}
+	return "", fmt.Errorf("no OIDC token: set %s", env.IDToken)
+}
+
+// SetEnv can't: the caller hands the values over.
+func (p *Plain) SetEnv([][2]string) (bool, error) { return false, nil }

@@ -1,0 +1,49 @@
+// Package env names every environment variable WaaS reads as its own
+// setting. A flag that one defaults is read through Get, and the flag wins.
+//
+// The variables a CI sets about its run (GITHUB_*, CI_*) are not here: each
+// is read by that CI's file in internal/ci, and nowhere else.
+package env
+
+import "os"
+
+// The run, outside a CI WaaS knows (the plain CI); unset, git is asked.
+const (
+	// Repository is the repository's name, without its owner.
+	Repository = "WAAS_REPOSITORY"
+	// Slug is the repository's owner/name.
+	Slug = "WAAS_SLUG"
+	// Branch is the branch the run is for.
+	Branch = "WAAS_BRANCH"
+	// Commit is the commit the run is for.
+	Commit = "WAAS_COMMIT"
+	// Run is the run's number.
+	Run = "WAAS_RUN"
+)
+
+// Where WaaS reports, and how it signs in.
+const (
+	// Output is the dotenv file outputs go to in GitLab, declared as the
+	// job's artifacts:reports:dotenv.
+	Output = "WAAS_OUTPUT"
+	// IDToken is the OIDC token where the CI can't be asked for one: in
+	// GitLab an id_tokens entry the job declares, anywhere else set by hand.
+	IDToken = "WAAS_ID_TOKEN"
+	// GitHubToken reads the repository through GitHub's API, comparing
+	// commits for promotion.
+	GitHubToken = "WAAS_GITHUB_TOKEN"
+	// PackageToken is the credential for private NuGet sources.
+	PackageToken = "WAAS_PACKAGE_TOKEN"
+	// VaultAddr is Vault's address; Vault's own name for it.
+	VaultAddr = "VAULT_ADDR"
+	// VaultToken signs in to Vault instead of a JWT login; Vault's own name.
+	VaultToken = "VAULT_TOKEN"
+)
+
+// Get is key's value, or def when it is unset or empty.
+func Get(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
