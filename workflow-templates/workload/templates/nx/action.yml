@@ -23,135 +23,29 @@ inputs:
 
 outputs:
   build-status:
-    description: 'Whether the action was successful or not'
-    value: ${{ steps.verify-artifacts.outputs.build-status }}
+    description: "'success' or 'failure'"
+    value: ${{ steps.build.outcome }}
 
 runs:
   using: "composite"
   steps:
-
-    # -------------------------
-    # Setup Node + Dependencies
-    # -------------------------
     - name: Setup Node.js
       uses: actions/setup-node@v6.3.0
       with:
         node-version: ${{ inputs.node_version }}
         cache: 'npm'
 
-    - name: Install dependencies
-      shell: bash
-      run: npm install --legacy-peer-deps
+    - name: Set up the WaaS CLI
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
 
-    # -------------------------
-    # Nx Build with Error Capture + OOM Retry
-    # -------------------------
+    # npm install, nx build with the environment as its configuration, then
+    # the artifacts checked; a failure's error lines go to the summary.
     - name: Build Nx project
-      id: build-nx
+      id: build
       shell: bash
       env:
         NX_PROJECT: ${{ inputs.nx_project }}
         ENVIRONMENT: ${{ inputs.environment }}
-        NX_CLOUD_ENABLE: ${{ inputs.enable_nx_cloud }}
-      run: |
-        echo "[INFO] Running Nx build for project: $NX_PROJECT"
-        echo "[INFO] Nx Cloud enabled: $NX_CLOUD_ENABLE"
-        BUILD_OUT=$(mktemp)
-        BUILD_CMD="npx nx build $NX_PROJECT --configuration=$ENVIRONMENT"
-
-        run_nx() {
-          set +e
-          $BUILD_CMD 2>&1 | tee "$BUILD_OUT"
-          EXIT_CODE=${PIPESTATUS[0]}  # Get the exit code of the build command, not tee
-          set -e
-        }
-
-        # First attempt
-        run_nx
-
-        # Strip ANSI escape codes
-        CLEAN_OUTPUT=$(cat "$BUILD_OUT" | sed -r "s/\x1B\[[0-9;]*[mK]//g" 2>/dev/null || true)
-
-        # Check if build failed
-        if [ $EXIT_CODE -ne 0 ]; then
-          # Extract first meaningful error
-          ERROR_LINE=$(echo "$CLEAN_OUTPUT" | grep -iE "FATAL ERROR|Error:|ERROR:|ERR!|TypeError|ReferenceError|Cannot find module|heap out of memory" | head -n 1 || true)
-          
-          if [ -z "$ERROR_LINE" ]; then
-            ERROR_LINE="Unknown error — see context below"
-          fi
-
-          # Extract 15 lines of context around the error
-          ERROR_CONTEXT=$(echo "$CLEAN_OUTPUT" | grep -iEA15 "FATAL ERROR|Error:|ERROR:|ERR!|TypeError|ReferenceError|Cannot find module|heap out of memory" || true)
-
-          echo "## ❌ Nx Build Failed" >> $GITHUB_STEP_SUMMARY
-          echo "**Project:** $NX_PROJECT" >> $GITHUB_STEP_SUMMARY
-          echo "**Environment:** $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Error" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "$ERROR_LINE" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Context" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "$ERROR_CONTEXT" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-
-          echo "build-status=failure" >> $GITHUB_OUTPUT
-          exit 1
-        fi
-
-        echo "[SUCCESS] Nx build completed"
-        echo "build-status=success" >> $GITHUB_OUTPUT
-
-    # -------------------------
-    # Verify Artifacts
-    # -------------------------
-    - name: Wait for File System Sync
-      shell: bash
-      if: success()
-      run: |
-        echo "[INFO] - Waiting for file system to sync..."
-        sleep 5
-        sync
-
-    - name: Verify Build Artifacts
-      id: verify-artifacts
-      shell: bash
-      if: always()
-      env:
-        NX_PROJECT: ${{ inputs.nx_project }}
         ARTIFACT_DIR: ${{ inputs.artifact_dir }}
-      run: |
-        echo "=== Verifying Build Artifacts ==="
-
-        if [ ! -d "$ARTIFACT_DIR" ]; then
-          echo "## ❌ Build Verification Failed" >> $GITHUB_STEP_SUMMARY
-          echo "**Error**: Artifact directory '$ARTIFACT_DIR' not found" >> $GITHUB_STEP_SUMMARY
-          echo "build-status=failure" >> $GITHUB_OUTPUT
-          exit 1
-        fi
-
-        if [ "$NX_PROJECT" = "all" ]; then
-          if [ -z "$(ls -A "$ARTIFACT_DIR")" ]; then
-            echo "## ❌ Build Verification Failed" >> $GITHUB_STEP_SUMMARY
-            echo "**Error**: Artifact directory '$ARTIFACT_DIR' is empty" >> $GITHUB_STEP_SUMMARY
-            echo "build-status=failure" >> $GITHUB_OUTPUT
-            exit 1
-          fi
-          echo "build-status=success" >> $GITHUB_OUTPUT
-          exit 0
-        fi
-
-        PROJECT_PATH="$ARTIFACT_DIR/apps/$NX_PROJECT"
-
-        if [ ! -d "$PROJECT_PATH" ]; then
-          echo "## ❌ Build Verification Failed" >> $GITHUB_STEP_SUMMARY
-          echo "**Error**: Project '$NX_PROJECT' not found in artifact directory" >> $GITHUB_STEP_SUMMARY
-          echo "build-status=failure" >> $GITHUB_OUTPUT
-          exit 1
-        fi
-
-        echo "[SUCCESS] Build artifacts verified"
-        echo "build-status=success" >> $GITHUB_OUTPUT
+        NX_CLOUD_ENABLE: ${{ inputs.enable_nx_cloud }}
+      run: waas build --type nx --nx-project "$NX_PROJECT" --environment "$ENVIRONMENT" --artifact-dir "$ARTIFACT_DIR"

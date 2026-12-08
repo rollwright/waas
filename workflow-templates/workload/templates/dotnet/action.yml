@@ -26,8 +26,8 @@ inputs:
 
 outputs:
   build-status:
-    description: 'Whether the action was successful or not'
-    value: ${{ steps.verify-artifacts.outputs.build-status }}
+    description: "'success' or 'failure'"
+    value: ${{ steps.build.outcome }}
 
 runs:
   using: "composite"
@@ -37,56 +37,18 @@ runs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: ${{ inputs.dotnet_version }}
-    
+
+    - name: Set up the WaaS CLI
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    # Checks <directory>/<directory>.csproj and restores it; private GitHub
+    # Packages feeds get the token, one nuget.config source key each.
     - name: Verify and Restore .NET Project
-      id: verify-dotnet-project
-      if: always()
+      id: build
       shell: bash
       env:
-        GITHUB_PACKAGES: ${{ inputs.github_packages }}
-        NUGET_SOURCES: ${{ inputs.nuget_sources }}
+        DIRECTORY: ${{ inputs.directory }}
+        NUGET_SOURCES: ${{ inputs.github_packages == 'true' && inputs.nuget_sources || '' }}
         PACKAGE_USER: ${{ inputs.package_user }}
-        PACKAGE_TOKEN: ${{ inputs.package_token }}
-      run: |
-        set -euo pipefail
-
-        # Credentials for private GitHub Packages feeds, one variable per nuget.config source key
-        if [[ "$GITHUB_PACKAGES" == "true" ]]; then
-          if [[ -z "$NUGET_SOURCES" || -z "$PACKAGE_TOKEN" ]]; then
-            echo "[ERROR] - github_packages needs nuget_sources and a package token"
-            exit 1
-          fi
-          for source in ${NUGET_SOURCES//,/ }; do
-            if [[ ! "$source" =~ ^[A-Za-z0-9_]+$ ]]; then
-              echo "[ERROR] - NuGet source key '$source' must contain only letters, digits and underscores"
-              exit 1
-            fi
-            export "NuGetPackageSourceCredentials_${source}=Username=${PACKAGE_USER:-github};Password=${PACKAGE_TOKEN}"
-            echo "[INFO] - 🔑 GitHub Packages credentials set for NuGet source '$source'"
-          done
-        fi
-
-        PROJECT_DIR="${{ inputs.directory }}"
-        EXPECTED_PROJECT_FILE="$PROJECT_DIR/$PROJECT_DIR.csproj"
-        
-        echo "[INFO] - 🔍 Verifying project structure..."
-        echo "[INFO] - Project directory: $PROJECT_DIR"
-        echo "[INFO] - Expected project file: $EXPECTED_PROJECT_FILE"
-        
-        # Check if project exists with expected naming pattern
-        if [ ! -f "$EXPECTED_PROJECT_FILE" ]; then
-          echo "[WARN] - ❌ Project file not found at expected location: $EXPECTED_PROJECT_FILE"
-          echo ""
-          echo "[INFO] - 📁 Available projects in repository:"
-          find . -name "*.csproj" -type f | grep -v "obj/" | grep -v "bin/" | sed 's|^\./||' | sort
-          echo "build-status=failure" >> $GITHUB_OUTPUT
-          exit 1
-        fi
-        
-        echo "[INFO] - ✅ Project verified: $EXPECTED_PROJECT_FILE"
-        
-        # Restore dependencies
-        echo "[INFO] - 📦 Restoring dependencies..."
-        dotnet restore "$PROJECT_DIR" --verbosity quiet
-        echo "[INFO] - ✅ $PROJECT_DIR Dependencies restored successfully"
-        echo "build-status=success" >> $GITHUB_OUTPUT
+        WAAS_PACKAGE_TOKEN: ${{ inputs.package_token }}
+      run: waas build --type dotnet --directory "$DIRECTORY" --nuget-source "$NUGET_SOURCES" --package-user "$PACKAGE_USER"

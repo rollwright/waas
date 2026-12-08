@@ -1,5 +1,6 @@
-// Package image is the waas image command: an image's digest, whether it
-// exists, copying it, the right to push, and signing and verifying it. The
+// Package image is the waas image command: building an image, its digest,
+// whether it exists, copying it, the right to push, and signing and
+// verifying it. The
 // registry is any OCI registry, signed in to with the credentials Docker has
 // (docker login, credential helpers) and, for Google's registries, Google's
 // application default credentials.
@@ -16,10 +17,10 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	var insecure bool
 	cmd := &cobra.Command{
 		Use:   "image",
-		Short: "ask about an image, copy it, sign it and verify it",
+		Short: "build an image, ask about it, copy it, sign it and verify it",
 	}
 	cmd.PersistentFlags().BoolVar(&insecure, "insecure", false, "allow plain HTTP, for a local registry")
 	cmd.AddCommand(registryCmds(getCI, &insecure)...)
-	cmd.AddCommand(signCmd(getCI, &insecure), verifyCmd(getCI, &insecure))
+	cmd.AddCommand(buildCmd(getCI), signCmd(getCI, &insecure), verifyCmd(getCI, &insecure))
 	return cmd
 }
