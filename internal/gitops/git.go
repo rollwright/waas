@@ -109,15 +109,15 @@ func (g Git) CanPush(ctx context.Context) error {
 func Clone(ctx context.Context, repo, host, ref, dir, user, token string) (Git, error) {
 	url := RepoURL(repo, host)
 	args := []string{"clone", "--quiet", "--depth", "1", "--single-branch", "--branch", ref}
-	var header []string
 	var basic string
 	if token != "" {
+		// --config is in force for the clone's own fetch too: given as -c as
+		// well, git sends the header twice, and a host refuses that.
 		basic = base64.StdEncoding.EncodeToString([]byte(user + ":" + token))
-		header = []string{"-c", "http.extraHeader=Authorization: Basic " + basic}
 		args = append(args, "--config", "http.extraHeader=Authorization: Basic "+basic)
 	}
 	g := Git{Dir: filepath.Dir(dir)}
-	if _, err := g.git(ctx, append(append(header, args...), url, dir)...); err != nil {
+	if _, err := g.git(ctx, append(args, url, dir)...); err != nil {
 		// git's message, never the header
 		return Git{}, fmt.Errorf("cloning %s at %s: %w", url, ref, redact(err, token, basic))
 	}

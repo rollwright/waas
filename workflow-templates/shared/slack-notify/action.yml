@@ -9,7 +9,7 @@ inputs:
     description: "Service name. Empty: the repository's name"
     required: false
   environment:
-    description: 'Environment to update (development, staging, production or IaC). With results: the deploys\' environment'
+    description: "Environment to update (development, staging, production or IaC). With results: the deploys' environment"
     required: false
     default: 'IaC'
   webhook_url:

@@ -8,7 +8,10 @@ on:
       - 'internal/**'
       - 'Makefile'
       - 'install.sh'
-      - '.github/workflows/go.yml'
+      - 'workflow-templates/**'
+      - 'gitlab/**'
+      - 'examples/**'
+      - '.github/workflows/**'
   push:
     branches: [main]
     paths:
@@ -16,6 +19,8 @@ on:
       - 'cmd/**'
       - 'internal/**'
       - 'install.sh'
+      - 'workflow-templates/**'
+      - 'gitlab/**'
 
 jobs:
   test:

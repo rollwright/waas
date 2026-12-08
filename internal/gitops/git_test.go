@@ -2,6 +2,9 @@ package gitops
 
 import (
 	"context"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,6 +183,32 @@ func TestClone(t *testing.T) {
 	_, err = Clone(ctx, origin, "", "nope", filepath.Join(t.TempDir(), "x"), "u", "secret-token")
 	if err == nil || strings.Contains(err.Error(), "secret-token") || !strings.Contains(err.Error(), "nope") {
 		t.Errorf("a missing branch: %v", err)
+	}
+}
+
+// TestClone_OverHTTP clones from a server, as from GitHub or GitLab: git
+// sends the token as one Authorization header, never two (a host refuses a
+// duplicate), and never in the URL.
+func TestClone_OverHTTP(t *testing.T) {
+	repo(t) // git, configured for tests
+	var auths [][]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auths = append(auths, r.Header.Values("Authorization"))
+		http.Error(w, "no repository here", http.StatusNotFound)
+	}))
+	defer srv.Close()
+	_, err := Clone(context.Background(), srv.URL+"/acme/gitops.git", "", "main", filepath.Join(t.TempDir(), "x"), "x-access-token", "secret-token")
+	if err == nil || strings.Contains(err.Error(), "secret-token") {
+		t.Fatalf("err = %v", err)
+	}
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:secret-token"))
+	if len(auths) == 0 {
+		t.Fatal("git asked nothing")
+	}
+	for _, got := range auths {
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("Authorization headers %q, want one %q", got, want)
+		}
 	}
 }
 
