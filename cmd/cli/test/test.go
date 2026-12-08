@@ -3,6 +3,7 @@
 package test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,14 +53,7 @@ reads it. Every path the tests name, whatever their phase, is checked under
 				return err
 			}
 			o.Out = cmd.OutOrStdout()
-			results, runErr := tests.Run(cmd.Context(), all, o)
-			if len(results) == 0 {
-				fmt.Fprintf(o.Out, "no %s tests\n", o.Phase)
-			}
-			if err := getCI().Summary(testSummary(o.Phase, results)); err != nil {
-				return err
-			}
-			return runErr
+			return Run(cmd.Context(), getCI(), all, o)
 		},
 	}
 	cmdutil.RequestFlags(cmd.Flags(), &r)
@@ -71,6 +65,19 @@ reads it. Every path the tests name, whatever their phase, is checked under
 	f.StringVar(&o.Jig, "jig", "jig", "the jig binary")
 	_ = cmd.MarkFlagRequired("phase")
 	return cmd
+}
+
+// Run runs all's tests for o.Phase, and adds how they went to c's summary.
+// The paths are checked already (tests.Check).
+func Run(ctx context.Context, c ci.Context, all []services.Test, o tests.Options) error {
+	results, runErr := tests.Run(ctx, all, o)
+	if len(results) == 0 && o.Out != nil {
+		fmt.Fprintf(o.Out, "no %s tests\n", o.Phase)
+	}
+	if err := c.Summary(testSummary(o.Phase, results)); err != nil {
+		return err
+	}
+	return runErr
 }
 
 // testsFor are the tests to run: fromFlag's list, else the --service

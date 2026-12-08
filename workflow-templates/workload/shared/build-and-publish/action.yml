@@ -126,162 +126,47 @@ runs:
           image=moby/buildkit:buildx-stable-1
       continue-on-error: true
 
+    - name: Set up the WaaS CLI
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    # buildx where it was set up, else docker build. With post_build tests,
+    # the image is loaded, tested, and pushed only once they pass. The type's
+    # build arguments (dotnet ASPNETCORE_ENVIRONMENT, BUILD_CONFIGURATION,
+    # SERVICE_DIR; nx NX_PROJECT) come from waas; GitHub Packages access is two
+    # build secrets, github_token and nuget_auth, never build arguments.
     - name: Build and Publish Docker image
       id: build-and-publish
       shell: bash
       env:
+        IMAGE: ${{ inputs.artifact_registry }}/${{ inputs.service }}
+        TAG: ${{ inputs.image_tag }}
+        SERVICE: ${{ inputs.service }}
+        PROJECT_TYPE: ${{ inputs.project_type }}
+        DIRECTORY: ${{ inputs.directory }}
+        NX_PROJECT: ${{ inputs.nx_project }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        BUILD_CONFIGURATION: ${{ inputs.build_configuration }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        DOCKER_TARGET: ${{ inputs.docker_target }}
+        ERROR_LOG: ${{ inputs.error_log }}
+        TESTS: ${{ inputs.tests }}
         GITHUB_PACKAGES: ${{ inputs.github_packages }}
         GITHUB_PACKAGES_TOKEN: ${{ inputs.package_token }}
         NUGET_AUTH: ${{ inputs.github_packages == 'true' && format('Username={0};Password={1}', inputs.package_user || 'github', inputs.package_token) || '' }}
-        TESTS: ${{ inputs.tests }}
-        POST_BUILD_TESTS: ${{ contains(fromJSON(inputs.tests || '[]').*.phase, 'post_build') }}
       run: |
-
         set -euo pipefail
-
-        # Build secrets (never build arguments: those are stored in the image's history)
-        SECRET_ARGS=""
+        secrets=()
         if [[ "$GITHUB_PACKAGES" == "true" ]]; then
-          if [[ -z "$GITHUB_PACKAGES_TOKEN" ]]; then
-            echo "[ERROR] - github_packages needs a package token"
-            exit 1
-          fi
-          SECRET_ARGS="--secret id=github_token,env=GITHUB_PACKAGES_TOKEN --secret id=nuget_auth,env=NUGET_AUTH"
-          echo "[INFO] - 🔑 Build secrets: github_token, nuget_auth"
+          [[ -n "$GITHUB_PACKAGES_TOKEN" ]] || { echo "::error::github_packages needs a package token"; exit 1; }
+          secrets=(--secret id=github_token,env=GITHUB_PACKAGES_TOKEN --secret id=nuget_auth,env=NUGET_AUTH)
         fi
-
-        # Construct the image name and tag
-        IMAGE="${{ inputs.artifact_registry }}/${{ inputs.service }}"
-        TAG="${{ inputs.image_tag }}"
-        ERROR_LOG="${{ inputs.error_log }}"
-        
-        # Check if NX_PROJECT, ASPNETCORE_ENVIRONMENT or BUILD_CONFIGURATION are provided and build accordingly
-        BUILD_ARGS=""
-        
-        # Add NX_PROJECT if provided
-        if [[ -n "${{ inputs.nx_project }}" && "${{ inputs.project_type }}" == "nx" ]]; then
-          BUILD_ARGS="$BUILD_ARGS --build-arg NX_PROJECT=${{ inputs.nx_project }}"
-        fi
-
-        # Add ASPNETCORE_ENVIRONMENT if provided
-        if [[ -n "${{ inputs.environment }}" ]]; then
-          if [[ "${{ inputs.project_type }}" == "dotnet" || "${{ inputs.project_type }}" == ".net" ]]; then
-            BUILD_ARGS="$BUILD_ARGS --build-arg ASPNETCORE_ENVIRONMENT=${{ inputs.environment }}"
-          fi
-          # Display Deployment Environment
-          echo "---------------------------------"
-          echo "::ASPNETCORE_ENVIRONMENT::${{ inputs.environment }}"
-          echo "---------------------------------"
-        fi
-
-        # Add BUILD_CONFIGURATION if provided
-        if [[ -n "${{ inputs.build_configuration }}" ]]; then
-          if [[ "${{ inputs.project_type }}" == "dotnet" || "${{ inputs.project_type }}" == ".net" ]]; then
-            BUILD_ARGS="$BUILD_ARGS --build-arg BUILD_CONFIGURATION=${{ inputs.build_configuration }}"
-          fi
-
-          # Display Build Configuration
-          echo "---------------------------------"
-          echo "::BUILD_CONFIGURATION::${{ inputs.build_configuration }}"
-          echo "---------------------------------"
-        fi
-
-        # Build a named stage of a multi-stage Dockerfile, e.g. the API of a
-        # Dockerfile that also has a CLI stage
-        if [[ -n "${{ inputs.docker_target }}" ]]; then
-          BUILD_ARGS="$BUILD_ARGS --target ${{ inputs.docker_target }}"
-        fi
-
-        # Add SERVICE_DIR if provided
-        if [[ -n "${{ inputs.directory }}" ]]; then
-          if [[ "${{ inputs.project_type }}" == "dotnet" || "${{ inputs.project_type }}" == ".net" ]]; then
-            BUILD_ARGS="$BUILD_ARGS --build-arg SERVICE_DIR=${{ inputs.directory }}"
-          fi
-
-          # Display Build Configuration
-          echo "---------------------------------"
-          echo "::SERVICE_DIR::${{ inputs.directory }}"
-          echo "---------------------------------"
-        fi
-
-        # Display build information
-        echo "---------------------------------"
-        echo "[INFO] - Building: $IMAGE:$TAG"
-        echo "[INFO] -  Build Arguments: $BUILD_ARGS"
-        echo "[INFO] -  Dockerfile: ${{ inputs.dockerfile }}"
-        if [[ -n "${{ inputs.environment }}" ]]; then
-          echo "[INFO] -  Environment: ${{ inputs.environment }}"
-        fi
-        if [[ -n "${{ inputs.build_configuration }}" ]]; then
-          echo "[INFO] -  Build Configuration: ${{ inputs.build_configuration }}"
-        fi
-        echo "---------------------------------"
-
-        # Conditionally use Buildx if setup was successful, otherwise use regular Docker
-        set +e
-        if [[ "${{ steps.setup-buildx.outcome }}" == "success" ]]; then
-          echo "[INFO] - ✅ Buildx Detected"
-          echo "[INFO] - Buildx version:"
-          docker buildx version
-          echo "[INFO] - Buildx instances:"
-          docker buildx ls
-
-          echo "[INFO] - ✅ Using Docker Buildx for build..."
-          # With post_build tests: loaded here, pushed once they pass
-          OUTPUT="--push"
-          [[ "$POST_BUILD_TESTS" == "true" ]] && OUTPUT="--load"
-          docker buildx build $OUTPUT --progress=plain \
-            -t "$IMAGE:$TAG" \
-            -f "${{ inputs.dockerfile }}" \
-            $BUILD_ARGS $SECRET_ARGS . 2>&1 | tee "$ERROR_LOG"
-          BUILD_EXIT_CODE=${PIPESTATUS[0]}
-        else
-          echo "[INFO] - Buildx setup failed, using regular Docker build..."
-          docker build \
-            -t "$IMAGE:$TAG" \
-            -f "${{ inputs.dockerfile }}" \
-            $BUILD_ARGS $SECRET_ARGS . 2>&1 | tee "$ERROR_LOG"
-          BUILD_EXIT_CODE=${PIPESTATUS[0]}
-          if [[ $BUILD_EXIT_CODE -eq 0 && "$POST_BUILD_TESTS" != "true" ]]; then
-            docker push "$IMAGE:$TAG" 2>&1 | tee -a "$ERROR_LOG"
-            BUILD_EXIT_CODE=${PIPESTATUS[0]}
-          fi
-        fi
-
-        set -e
-        echo "[INFO] - BUILD_EXIT_CODE=$BUILD_EXIT_CODE"
-
-        if [[ $BUILD_EXIT_CODE -ne 0 ]]; then
-          echo "[INFO] - ❌ Docker build failed with exit code $BUILD_EXIT_CODE"
-
-          # Export to step summary
-          echo "## ❌ ${{ inputs.service }} - Docker build failed" >> $GITHUB_STEP_SUMMARY
-          echo "### Exit Code: $BUILD_EXIT_CODE" >> $GITHUB_STEP_SUMMARY
-          echo "### 🛑 Error Log:" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          if ! grep -iE "(error|failed|not found|undefined)" "$ERROR_LOG" | tail -n 50 >> $GITHUB_STEP_SUMMARY; then
-            echo "(No matching error keywords found, showing last 50 log lines)" >> $GITHUB_STEP_SUMMARY
-            tail -n 50 "$ERROR_LOG" >> $GITHUB_STEP_SUMMARY
-          fi
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          exit $BUILD_EXIT_CODE
-        fi
-
-        if [[ "$POST_BUILD_TESTS" == "true" ]]; then
-          echo "[INFO] - ✅ Docker build succeeded: $IMAGE:$TAG; testing it before the push"
-          waas test --phase post_build --image "$IMAGE:$TAG" --tests "$TESTS" --service "${{ inputs.service }}"
-          docker push "$IMAGE:$TAG"
-          echo "[INFO] - ✅ Tested and pushed: $IMAGE:$TAG"
-        else
-          echo "[INFO] - ✅ Docker build and push succeeded: $IMAGE:$TAG"
-        fi
-
-        # Make image tag available in GITHUB_ENV
-        echo "IMAGE_TAG=$TAG" >> $GITHUB_ENV
-
-        # Set outputs
-        echo "image_tag=$TAG" >> $GITHUB_OUTPUT
-        echo "image_uri=$IMAGE:$TAG" >> $GITHUB_OUTPUT
+        waas image build "$IMAGE:$TAG" --dockerfile "$DOCKERFILE" --target "$DOCKER_TARGET" \
+          --type "${PROJECT_TYPE:-none}" --directory "$DIRECTORY" --nx-project "$NX_PROJECT" \
+          --environment "$ENVIRONMENT" --configuration "$BUILD_CONFIGURATION" \
+          --tests "$TESTS" --service "$SERVICE" --log "$ERROR_LOG" "${secrets[@]}"
+        echo "IMAGE_TAG=$TAG" >> "$GITHUB_ENV"
+        echo "image_tag=$TAG" >> "$GITHUB_OUTPUT"
+        echo "image_uri=$IMAGE:$TAG" >> "$GITHUB_OUTPUT"
 
     # Signed before its tag is written: an image that can't be signed never
     # lands in the GitOps repository.

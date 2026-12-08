@@ -55,8 +55,8 @@ The workload workflow, [`.github/workflows/waas.yml`](.github/workflows/waas.yml
    - reads its credentials from Vault;
    - skips the service when its values already hold the tag this run would write, as on a re-run;
    - checks, pushing nothing, that the registry accepts the image and the GitOps repository accepts the tag (`waas preflight`), so a build that can't land fails before it starts;
-   - builds the project with the template for its project type, for `dotnet` and `nx`;
-   - builds and publishes the Docker image, and signs it when the services file asks;
+   - builds the project for its type with `waas build`: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
+   - builds the image with `waas image build` (buildx, or docker where buildx isn't there), with the type's build arguments, runs the `post_build` tests on it, pushes it only when they pass, and signs it when the services file asks;
    - writes the image (its tag, or the fields [`values`](#where-the-image-is-written) names) to the service's values file in the GitOps repository, only once the image is signed;
    - sends the deployment's metrics to the WaaS dashboard API.
 4. **Notify.** Posts the result to Slack when something was deployed.
@@ -293,6 +293,8 @@ waas validate -f services
 waas matrix -f services/shop --catalog services/services --repository shop
 waas plan -f services/shop --catalog services/services --repository shop --branch dev
 waas test --phase pre_build -f services/shop --service web
+waas build --type nx --nx-project web --environment staging
+waas image build reg.example/p/web:build-12-sha-0bf6e22 --type nx --nx-project web --tests "$TESTS"
 ```
 
 - `validate` checks a services file and reports every problem.
@@ -300,7 +302,8 @@ waas test --phase pre_build -f services/shop --service web
 - `matrix` prints what a repository deploys in every environment.
 - `gitops` finds, reads and writes a service's image in the GitOps repository (see [How it is written](#how-it-is-written)).
 - `promote decide` says whether an environment takes the image the one before it runs (see [Promotion](#promotion)).
-- `image` is everything done to an image: its `digest`, whether it `exists`, `copy`ing it, the right to push to a repository (`check-push`, pushing nothing), and `sign`ing it by digest and `verify`ing its signature, with a key or keyless (see [Image signing](#image-signing)).
+- `build` builds a service's project by its type; the toolchain (.NET, Node) is the CI's to install. A failed build's error lines go to the summary.
+- `image` is everything done to an image: `build`ing and pushing it (with `post_build` tests, pushed only once they pass), its `digest`, whether it `exists`, `copy`ing it, the right to push to a repository (`check-push`, pushing nothing), and `sign`ing it by digest and `verify`ing its signature, with a key or keyless (see [Image signing](#image-signing)).
 - `preflight` checks, before a build, that its image can be pushed (`--registry`) and its tag written (`--gitops-dir`); every failure is listed.
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
