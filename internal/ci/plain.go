@@ -18,7 +18,7 @@ import (
 const PlainName = "plain"
 
 // Plain is a run in a CI WaaS does not know. The run is WAAS_REPOSITORY,
-// WAAS_SLUG, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN; one unset is asked of git
+// WAAS_SLUG, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN, and its Event; one unset is asked of git
 // in the working directory (the repository is its top directory's name, the
 // slug owner/name from origin's URL), and is "" without one. Outputs go nowhere; the summary is printed to Out.
 type Plain struct {
@@ -45,6 +45,13 @@ func (p *Plain) Slug() string       { return p.or(env.Slug, "slug") }
 func (p *Plain) Branch() string     { return p.or(env.Branch, "branch") }
 func (p *Plain) Commit() string     { return p.or(env.Commit, "commit") }
 func (p *Plain) Run() string        { return p.env(env.Run) }
+
+// Event is WAAS_ACTOR, WAAS_COMMIT_MESSAGE, WAAS_RUN_ID and WAAS_RUN_URL;
+// the actor and message unset, git's user and its last commit's message.
+func (p *Plain) Event() Event {
+	return Event{Actor: p.or(env.Actor, "actor"), Message: p.or(env.CommitMessage, "message"),
+		RunID: p.env(env.RunID), URL: p.env(env.RunURL)}
+}
 
 // Output does nothing: outside a CI there are no step outputs.
 func (*Plain) Output(...[2]string) error { return nil }
@@ -77,6 +84,12 @@ func (p *Plain) askGit() {
 	}
 	if c, err := run("rev-parse", "HEAD"); err == nil {
 		p.git["commit"] = c
+	}
+	if m, err := run("log", "-1", "--format=%B"); err == nil {
+		p.git["message"] = m
+	}
+	if a, err := run("config", "user.name"); err == nil {
+		p.git["actor"] = a
 	}
 	if u, err := run("remote", "get-url", "origin"); err == nil {
 		p.git["slug"] = slugOf(u)

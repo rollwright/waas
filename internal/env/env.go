@@ -19,6 +19,14 @@ const (
 	Commit = "WAAS_COMMIT"
 	// Run is the run's number.
 	Run = "WAAS_RUN"
+	// RunID is the CI's id of the run.
+	RunID = "WAAS_RUN_ID"
+	// RunURL is the run's page.
+	RunURL = "WAAS_RUN_URL"
+	// Actor is who started the run.
+	Actor = "WAAS_ACTOR"
+	// CommitMessage is the commit's message.
+	CommitMessage = "WAAS_COMMIT_MESSAGE"
 )
 
 // What a deploy is given: the secrets waas secrets load provides.
@@ -47,6 +55,12 @@ const (
 	VaultAddr = "VAULT_ADDR"
 	// VaultToken signs in to Vault instead of a JWT login; Vault's own name.
 	VaultToken = "VAULT_TOKEN"
+	// APIURL is the WaaS API deployments are recorded to; unset, none are.
+	APIURL = "WAAS_API_URL"
+	// APIKey is the WaaS API's key.
+	APIKey = "WAAS_API_KEY"
+	// SlackWebhook is the Slack incoming webhook notices go to.
+	SlackWebhook = "SLACK_WEBHOOK_URL"
 )
 
 // Get is key's value, or def when it is unset or empty.

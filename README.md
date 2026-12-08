@@ -58,10 +58,10 @@ The workload workflow, [`.github/workflows/waas.yml`](.github/workflows/waas.yml
    - runs the `pre_build` tests, then builds the project for its type: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
    - builds the image (buildx, or docker where buildx isn't there) with the type's build arguments, runs the `post_build` tests on it, and pushes it only when they pass;
    - signs it when the services file asks, then writes it (its tag, or the fields [`values`](#where-the-image-is-written) names) to the service's values file in the GitOps repository;
-   - sends the deployment's metrics to the WaaS dashboard API.
+   - sends the deployment's metrics to the WaaS dashboard API (`waas metrics record`), and keeps how the deploy ended for the run's notice.
 
    The action calls `waas deploy` twice: first with `--until decide`, which promotes or stops on an unchanged tag with no toolchain set up; only when a build is needed does it set up .NET, Node or jig and run it again.
-4. **Notify.** Posts the result to Slack when something was deployed.
+4. **Notify.** Posts one notice for the run to Slack (`waas notify --results`), from every service's result: a line for each, failed when any deploy failed. It is sent only when a deploy changed something or failed.
 
 ## Use it
 
@@ -283,7 +283,7 @@ waas image copy europe-docker.pkg.dev/p/r/api-staging:build-12-sha-0bf6e22 \
 
 ## Metrics and the dashboard
 
-Every deployment is recorded on the WaaS dashboard: its environment, service, status, duration, commit, image tag and workflow run. `collect-metrics` sends the record to `POST <waas_api_url>/api/deployments` with a workflow API key. The dashboard shows the history and its statistics by environment, service, status and time.
+Every deployment is recorded on the WaaS dashboard: its environment, service, status, duration, commit, image tag and workflow run. `collect-metrics` (`waas metrics record`) sends the record to `POST <waas_api_url>/api/deployments` with the key in `X-API-Key`; without a URL nothing is sent. The dashboard shows the history and its statistics by environment, service, status and time.
 
 ## Infrastructure
 
@@ -315,6 +315,8 @@ waas deploy --service web-staging --environment staging --gitops-repo acme/gitop
 - `build` builds a service's project by its type; the toolchain (.NET, Node) is the CI's to install. A failed build's error lines go to the summary.
 - `image` is everything done to an image: `build`ing and pushing it (with `post_build` tests, pushed only once they pass), its `digest`, whether it `exists`, `copy`ing it, the right to push to a repository (`check-push`, pushing nothing), and `sign`ing it by digest and `verify`ing its signature, with a key or keyless (see [Image signing](#image-signing)).
 - `secrets load` loads a deploy's secrets `--from` the environment, Vault or Google's Secret Manager, and fails listing every name missing; in GitHub Actions they become the next steps' environment, masked, elsewhere `export` lines to `eval`.
+- `metrics record` records one service's deploy with the WaaS API (`--url`, `$WAAS_API_URL`; the key `$WAAS_API_KEY`). Who started the run, the commit's message and the run's link come from the CI.
+- `notify` posts how a run went to a Slack incoming webhook (`$SLACK_WEBHOOK_URL`): the title of its `--kind`, `--status`, who started it, and links to the commit and the run. With `--results`, the files `deploy --result` wrote for each service, it posts once for the whole run, and only when something changed or failed.
 - `preflight` checks, before a build, that its image can be pushed (`--registry`) and its tag written (`--gitops-dir`); every failure is listed.
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
@@ -322,7 +324,7 @@ Each reads the run (repository, branch, commit) from the CI it runs in, and repo
 
 - **GitHub Actions**, detected from `GITHUB_ACTIONS`: the run from `GITHUB_*`, and each command sets the step's outputs and summary.
 - **GitLab CI/CD**, detected from `GITLAB_CI`: the run from `CI_PROJECT_NAME`, `CI_PROJECT_PATH`, `CI_COMMIT_REF_NAME`, `CI_COMMIT_SHA` and `CI_PIPELINE_IID`. GitLab has no step outputs, so they are written as a dotenv report to the file `WAAS_OUTPUT` names, each as `WAAS_<NAME>` (`no-changes` is `WAAS_NO_CHANGES`); declare the file as the job's `artifacts:reports:dotenv` and later jobs read the values as variables. The OIDC token, for a Vault login, is `WAAS_ID_TOKEN`: declare it as an `id_tokens` entry. The summary is printed to stderr.
-- **Plain**, anywhere else, a laptop or another CI: the run from `WAAS_REPOSITORY`, `WAAS_BRANCH`, `WAAS_COMMIT` and `WAAS_RUN`, and what is unset from git (the repository is the checkout's directory name). There are no outputs; the summary is printed to stderr. An OIDC token, for a Vault login, is `WAAS_ID_TOKEN`.
+- **Plain**, anywhere else, a laptop or another CI: the run from `WAAS_REPOSITORY`, `WAAS_BRANCH`, `WAAS_COMMIT` and `WAAS_RUN` (and for notices and records `WAAS_ACTOR`, `WAAS_COMMIT_MESSAGE`, `WAAS_RUN_ID` and `WAAS_RUN_URL`), and what is unset from git (the repository is the checkout's directory name). There are no outputs; the summary is printed to stderr. An OIDC token, for a Vault login, is `WAAS_ID_TOKEN`.
 
 `--ci github`, `--ci gitlab` or `--ci plain` overrides the detection. Flags such as `--repository` and `--branch` override the CI.
 

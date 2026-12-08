@@ -228,7 +228,8 @@ runs:
           --dockerfile "$DOCKERFILE" --docker-target "$DOCKER_TARGET" --tests "$TESTS"
           --signing-key "$SIGNING_KEY" --signing-keyless="$SIGNING_KEYLESS"
           --signing-identity "$SIGNING_IDENTITY" --signing-issuer "$SIGNING_ISSUER"
-          --dashboard-url "$DASHBOARD_URL")
+          --dashboard-url "$DASHBOARD_URL" --result "$RUNNER_TEMP/waas-result/result.json")
+        mkdir -p "$RUNNER_TEMP/waas-result"
         if [[ "$PROMOTE" == "true" ]]; then
           args+=(--promote-from-service "$FROM_SERVICE" --promote-from-environment "$FROM_ENVIRONMENT"
             --promote-from-gitops "$FROM_GITOPS")
@@ -309,3 +310,14 @@ runs:
         waas_api_url: ${{ env.WAAS_API_URL }}
         waas_api_key: ${{ env.WAAS_API_KEY }}
       continue-on-error: true
+
+    # How this service's deploy ended, for the run's one notice (waas notify
+    # --results): the notify job downloads every waas-result-* artifact.
+    - name: Keep the result
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: waas-result-${{ inputs.environment }}-${{ inputs.service }}
+        path: ${{ runner.temp }}/waas-result/result.json
+        if-no-files-found: ignore
+        retention-days: 1

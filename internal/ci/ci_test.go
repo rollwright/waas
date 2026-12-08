@@ -115,18 +115,25 @@ func TestPlain(t *testing.T) {
 			return command.Result{Stdout: "abc123\n"}
 		case "git remote get-url origin":
 			return command.Result{Stdout: "git@github.com:acme/shop.git\n"}
+		case "git log -1 --format=%B":
+			return command.Result{Stdout: "Fix it\n\nBody\n"}
+		case "git config user.name":
+			return command.Result{Stdout: "Dev\n"}
 		}
 		return command.Result{ExitCode: 128}
 	})
 	var out bytes.Buffer
-	p := &Plain{Getenv: vars(map[string]string{"WAAS_BRANCH": "main", "WAAS_RUN": "3"}), Out: &out}
+	p := &Plain{Getenv: vars(map[string]string{"WAAS_BRANCH": "main", "WAAS_RUN": "3", "WAAS_RUN_URL": "https://ci/3"}), Out: &out}
 	if p.Repository() != "shop" || p.Branch() != "main" || p.Commit() != "abc123" || p.Run() != "3" {
 		t.Errorf("run: %s %s %s %s", p.Repository(), p.Branch(), p.Commit(), p.Run())
 	}
 	if p.Slug() != "acme/shop" {
 		t.Errorf("slug %q", p.Slug())
 	}
-	if calls != 4 {
+	if e := p.Event(); e != (Event{Actor: "Dev", Message: "Fix it\n\nBody", URL: "https://ci/3"}) {
+		t.Errorf("event %+v", e)
+	}
+	if calls != 6 {
 		t.Errorf("git asked %d times, want once each", calls)
 	}
 	if err := p.Output([2]string{"a", "b"}); err != nil {
@@ -216,5 +223,28 @@ func TestSetEnv(t *testing.T) {
 		if set, err := c.SetEnv([][2]string{{"A", "b"}}); set || err != nil {
 			t.Errorf("%s: %v, %v", c.Name(), set, err)
 		}
+	}
+}
+
+func TestEvent(t *testing.T) {
+	payload := filepath.Join(t.TempDir(), "event.json")
+	if err := os.WriteFile(payload, []byte(`{"head_commit":{"message":"Merge pull request #1\n\nFix"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := GitHub{Getenv: vars(map[string]string{"GITHUB_ACTOR": "dev", "GITHUB_RUN_ID": "99", "GITHUB_REPOSITORY": "acme/shop",
+		"GITHUB_SERVER_URL": "https://github.com", "GITHUB_EVENT_PATH": payload, "GITHUB_SHA": "abc"})}
+	want := Event{Actor: "dev", Message: "Merge pull request #1\n\nFix", RunID: "99", URL: "https://github.com/acme/shop/actions/runs/99",
+		CommitURL: "https://github.com/acme/shop/commit/abc"}
+	if e := g.Event(); e != want {
+		t.Errorf("github %+v", e)
+	}
+	if e := (GitHub{Getenv: vars(nil)}).Event(); e != (Event{}) {
+		t.Errorf("github, nothing set: %+v", e)
+	}
+	l := GitLab{Getenv: vars(map[string]string{"GITLAB_USER_LOGIN": "dev", "CI_COMMIT_MESSAGE": "Fix", "CI_PIPELINE_ID": "7",
+		"CI_PIPELINE_URL": "https://gitlab.com/acme/shop/-/pipelines/7", "CI_PROJECT_URL": "https://gitlab.com/acme/shop", "CI_COMMIT_SHA": "abc"})}
+	if e := l.Event(); e != (Event{Actor: "dev", Message: "Fix", RunID: "7", URL: "https://gitlab.com/acme/shop/-/pipelines/7",
+		CommitURL: "https://gitlab.com/acme/shop/-/commit/abc"}) {
+		t.Errorf("gitlab %+v", e)
 	}
 }

@@ -1,5 +1,8 @@
 name: 'Collect Deployment Metrics'
-description: 'Collects deployment metrics and sends to dashboard API'
+description: >-
+  Records one service's deploy with the WaaS API (waas metrics record): a POST to <waas_api_url>/api/deployments.
+  The commit, who started the run, the commit's message and the run's link come from the run. No waas_api_url:
+  nothing is recorded.
 inputs:
   service_type:
     description: 'Service type'
@@ -15,7 +18,7 @@ inputs:
     description: 'Deployment status'
     required: true
   duration:
-    description: 'Deployment duration'
+    description: 'Deployment duration, in seconds'
     required: false
     default: '0'
   waas_api_url:
@@ -25,97 +28,28 @@ inputs:
     description: 'WaaS API Key'
     required: false
   image_tag:
-    description: 'New image tag to build and publish'
+    description: 'The image tag deployed'
     required: true
 
 runs:
   using: 'composite'
   steps:
-    - name: Collect Metrics and Update WaaS Dashboard
-      id: update-waas-dashboard
-      if: always()
+    - name: Set up the WaaS CLI
+      if: always() && inputs.waas_api_url != ''
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    - name: Record the deployment
+      if: always() && inputs.waas_api_url != ''
       shell: bash
       env:
         SERVICE: ${{ inputs.service }}
         SERVICE_TYPE: ${{ inputs.service_type }}
         STATUS: ${{ inputs.status }}
-        DURATION: ${{ inputs.duration }}
+        DURATION: ${{ inputs.duration || '0' }}
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE_TAG: ${{ inputs.image_tag }}
         WAAS_API_URL: ${{ inputs.waas_api_url }}
         WAAS_API_KEY: ${{ inputs.waas_api_key }}
-        COMMIT_HASH: ${{ github.sha }}
-        COMMIT_AUTHOR: ${{ github.actor }}
-        PIPELINE_ID: ${{ github.run_id }}
-        COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        ACTIONS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        REPOSITORY: ${{ github.event.repository.name }}
       run: |
-        set -e
-
-        SHORT_HASH=$(echo "${COMMIT_HASH::7}")
-        TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%S.%6N")
-
-        echo "[INFO] - 🧩 Service: $SERVICE"
-        echo "[INFO] - 🧭 Type: $SERVICE_TYPE"
-        echo "[INFO] - 📋 Image Tag: $IMAGE_TAG"
-        echo "[INFO] - 🏛️ Repository: $REPOSITORY"
-        echo "[INFO] - 🚦 Status: $STATUS"
-        echo "[INFO] - 👤 Commit Author: $COMMIT_AUTHOR"
-        echo "[INFO] - ⏳ Commit Hash: $SHORT_HASH"
-        echo "[INFO] - 📝 Commit Message: $COMMIT_MESSAGE"
-        echo "[INFO] - 🤖 Action URL: $ACTIONS_URL"
-        echo "[INFO] - ⏳ Timestamp: $TIMESTAMP"
-        echo "[INFO] - ⏱️ Duration: $DURATION"
-        echo "[INFO] - 🌎 Environment: $ENVIRONMENT"
-
-        echo "Sending metrics to WaaS Dashboard..."
-        echo "----------------------------------------"
-
-        # Use jq to properly format the JSON with escaped characters
-        JSON_PAYLOAD=$(jq -n \
-          --arg environment "$ENVIRONMENT" \
-          --arg service "$SERVICE" \
-          --arg service_type "$SERVICE_TYPE" \
-          --arg status "$STATUS" \
-          --argjson duration_seconds "$DURATION" \
-          --arg timestamp "$TIMESTAMP" \
-          --arg commit_hash "$SHORT_HASH" \
-          --arg commit_author "$COMMIT_AUTHOR" \
-          --arg commit_message "$COMMIT_MESSAGE" \
-          --arg actions_url "$ACTIONS_URL" \
-          --arg image_tag "$IMAGE_TAG" \
-          --arg pipeline_id "$PIPELINE_ID" \
-          --arg triggered_by "$COMMIT_AUTHOR" \
-          '{
-            environment: $environment,
-            service: $service,
-            service_type: $service_type,
-            status: $status,
-            duration_seconds: $duration_seconds,
-            timestamp: $timestamp,
-            commit_hash: $commit_hash,
-            commit_author: $commit_author,
-            commit_message: $commit_message,
-            actions_url: $actions_url,
-            image_tag: $image_tag,
-            pipeline_id: $pipeline_id,
-            triggered_by: $triggered_by
-          }')
-
-        echo "Payload being sent:"
-        echo "$JSON_PAYLOAD"
-        echo "----------------------------------------"
-
-        curl -s -w "\nHTTP %{http_code}\n" -o response.txt \
-          -X POST "$WAAS_API_URL/api/deployments" \
-          -H "Content-Type: application/json" \
-          -H "X-API-Key: $WAAS_API_KEY" \
-          -d "$JSON_PAYLOAD"
-
-        echo "----------------------------------------"
-        echo "[RESPONSE BODY]"
-        cat response.txt
-        echo "----------------------------------------"
-
-        echo "View Workflow metrics here: "$WAAS_API_URL""
+        waas metrics record --service "$SERVICE" --service-type "$SERVICE_TYPE" --environment "$ENVIRONMENT" \
+          --status "$STATUS" --duration "$DURATION" --image-tag "$IMAGE_TAG"

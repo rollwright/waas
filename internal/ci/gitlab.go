@@ -47,6 +47,17 @@ func (g GitLab) Commit() string { return g.env("CI_COMMIT_SHA") }
 // Run is CI_PIPELINE_IID, the pipeline's number in its project.
 func (g GitLab) Run() string { return g.env("CI_PIPELINE_IID") }
 
+// Event is GITLAB_USER_LOGIN, CI_COMMIT_MESSAGE, CI_PIPELINE_ID,
+// CI_PIPELINE_URL, and the commit's page under CI_PROJECT_URL.
+func (g GitLab) Event() Event {
+	e := Event{Actor: g.env("GITLAB_USER_LOGIN"), Message: g.env("CI_COMMIT_MESSAGE"),
+		RunID: g.env("CI_PIPELINE_ID"), URL: g.env("CI_PIPELINE_URL")}
+	if project, sha := g.env("CI_PROJECT_URL"), g.Commit(); project != "" && sha != "" {
+		e.CommitURL = project + "/-/commit/" + sha
+	}
+	return e
+}
+
 // Output appends KEY=value lines. A dotenv report holds one line per value,
 // so a value with a newline is an error.
 func (g GitLab) Output(values ...[2]string) error {

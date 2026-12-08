@@ -31,6 +31,8 @@ type Context interface {
 	Commit() string
 	// Run is the run's number; "" unknown.
 	Run() string
+	// Event is who started the run and where it is, for notices and records.
+	Event() Event
 	// Output sets the step's outputs, in order. A value may hold any text.
 	Output(values ...[2]string) error
 	// Summary adds markdown to the run's summary.
@@ -42,6 +44,20 @@ type Context interface {
 	// one, each masked in the log. set is false when this CI can't: the
 	// caller hands them over itself.
 	SetEnv(values [][2]string) (set bool, err error)
+}
+
+// Event is who started a run and where to see it; a field "" is unknown.
+type Event struct {
+	// Actor is who started the run: a user's login.
+	Actor string
+	// Message is the commit's message.
+	Message string
+	// RunID is the CI's id of the run, unique across the CI.
+	RunID string
+	// URL is the run's page.
+	URL string
+	// CommitURL is the commit's page.
+	CommitURL string
 }
 
 // Names are the CIs New knows.
