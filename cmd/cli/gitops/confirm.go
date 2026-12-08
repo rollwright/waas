@@ -12,7 +12,7 @@ import (
 
 // ConfirmCmd is waas gitops confirm.
 func ConfirmCmd(getCI func() ci.Context) *cobra.Command {
-	var w where
+	var w Where
 	var d deploy
 	cmd := &cobra.Command{
 		Use:   "confirm",
@@ -22,7 +22,7 @@ but the digest, which is only known once the image is built. A target writing
 only the digest never holds it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, p, file, doc, err := w.find()
+			_, p, file, doc, err := w.Find()
 			if err != nil {
 				return err
 			}
@@ -41,7 +41,7 @@ only the digest never holds it.`,
 			return getCI().Summary(deploySummary(getCI(), w, d, file, d.image.Shown(p), "unchanged, the tag is already set"))
 		},
 	}
-	w.flags(cmd.Flags())
+	w.Flags(cmd.Flags())
 	d.flags(cmd.Flags())
 	return cmd
 }

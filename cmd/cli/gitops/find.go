@@ -10,18 +10,18 @@ import (
 
 // FindCmd is waas gitops find.
 func FindCmd(getCI func() ci.Context) *cobra.Command {
-	var w where
+	var w Where
 	mustExist := true
 	cmd := &cobra.Command{
 		Use:   "find",
 		Short: "the values file holding the service",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			t, _, err := w.resolve()
+			t, _, err := w.Resolve()
 			if err != nil {
 				return err
 			}
-			_, _, file, _, err := w.find()
+			_, _, file, _, err := w.Find()
 			if ok, err := found(err, mustExist, cmd); !ok {
 				if err == nil {
 					err = getCI().Output(append(targetOutputs(t), [2]string{"found", "false"}, [2]string{"file", ""})...)
@@ -32,7 +32,7 @@ func FindCmd(getCI func() ci.Context) *cobra.Command {
 			return getCI().Output(append(targetOutputs(t), [2]string{"found", "true"}, [2]string{"file", file})...)
 		},
 	}
-	w.flags(cmd.Flags())
+	w.Flags(cmd.Flags())
 	cmd.Flags().BoolVar(&mustExist, "must-exist", true, "fail unless exactly one values file holds the service; false: found=false instead")
 	return cmd
 }

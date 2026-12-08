@@ -34,21 +34,22 @@ order and blank lines stay as they are.`,
 	return cmd
 }
 
-// where is the flags saying where a service's image is: the GitOps
+// Where is the flags saying where a service's image is: the GitOps
 // checkout, and the target in it.
-type where struct {
+type Where struct {
 	dir, target, service, environment string
 }
 
-func (w *where) flags(fs *pflag.FlagSet) {
+// Flags adds --dir, --target, --service and --environment to fs.
+func (w *Where) Flags(fs *pflag.FlagSet) {
 	fs.StringVar(&w.dir, "dir", ".", "the checkout of the GitOps repository")
 	fs.StringVar(&w.target, "target", "", `where the image is written, as JSON, the "gitops" waas plan gives the service (empty: the tag at services.<service>.tag under environment/<environment>)`)
 	fs.StringVar(&w.service, "service", "", "the service's values key, such as api-staging, for the default target")
 	fs.StringVar(&w.environment, "environment", "", "the environment, for the default target and the commit message")
 }
 
-// resolve is the checked target: --target, else the default.
-func (w *where) resolve() (gitops.Target, gitops.Paths, error) {
+// Resolve is the checked target: --target, else the default.
+func (w *Where) Resolve() (gitops.Target, gitops.Paths, error) {
 	var t gitops.Target
 	if w.target == "" || w.target == "null" {
 		var err error
@@ -66,9 +67,9 @@ func (w *where) resolve() (gitops.Target, gitops.Paths, error) {
 	return t, p, err
 }
 
-// find resolves the target and finds and reads its values file.
-func (w *where) find() (gitops.Target, gitops.Paths, string, *gitops.Doc, error) {
-	t, p, err := w.resolve()
+// Find resolves the target and finds and reads its values file.
+func (w *Where) Find() (gitops.Target, gitops.Paths, string, *gitops.Doc, error) {
+	t, p, err := w.Resolve()
 	if err != nil {
 		return t, p, "", nil, err
 	}
@@ -120,7 +121,7 @@ func (d *deploy) flags(fs *pflag.FlagSet) {
 
 // deploySummary is the deployment as a small table, with a link to it when
 // there is a dashboard.
-func deploySummary(c ci.Context, w where, d deploy, file, image, result string) string {
+func deploySummary(c ci.Context, w Where, d deploy, file, image, result string) string {
 	commit := c.Commit()
 	if len(commit) > 7 {
 		commit = commit[:7]

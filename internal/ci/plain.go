@@ -4,29 +4,30 @@ import (
 	"context"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rollwright/waas/internal/command"
 )
 
-// PlainName names any CI but GitHub Actions, and a laptop.
+// PlainName names any CI WaaS does not know, and a laptop.
 const PlainName = "plain"
 
-// Plain is a run outside GitHub Actions. The run is WAAS_REPOSITORY,
-// WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN; one unset is asked of git in the
-// working directory (the repository is its top directory's name), and is ""
-// without one. Outputs go nowhere; the summary is printed to Out.
+// Plain is a run in a CI WaaS does not know. The run is WAAS_REPOSITORY,
+// WAAS_SLUG, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN; one unset is asked of git
+// in the working directory (the repository is its top directory's name, the
+// slug owner/name from origin's URL), and is "" without one. Outputs go nowhere; the summary is printed to Out.
 type Plain struct {
 	Getenv func(string) string
 	Out    io.Writer
-	// Git runs git with args and returns its output; nil runs git.
-	Git func(args ...string) (string, error)
 
 	once sync.Once
 	git  map[string]string
 }
+
+var _ Context = (*Plain)(nil)
 
 func (p *Plain) env(key string) string {
 	if p.Getenv == nil {
@@ -38,6 +39,7 @@ func (p *Plain) env(key string) string {
 func (*Plain) Name() string { return PlainName }
 
 func (p *Plain) Repository() string { return p.or("WAAS_REPOSITORY", "repository") }
+func (p *Plain) Slug() string       { return p.or("WAAS_SLUG", "slug") }
 func (p *Plain) Branch() string     { return p.or("WAAS_BRANCH", "branch") }
 func (p *Plain) Commit() string     { return p.or("WAAS_COMMIT", "commit") }
 func (p *Plain) Run() string        { return p.env("WAAS_RUN") }
@@ -63,10 +65,7 @@ func (p *Plain) or(key, what string) string {
 }
 
 func (p *Plain) askGit() {
-	run := p.Git
-	if run == nil {
-		run = git
-	}
+	run := git
 	p.git = map[string]string{}
 	if top, err := run("rev-parse", "--show-toplevel"); err == nil && top != "" {
 		p.git["repository"] = filepath.Base(top)
@@ -77,11 +76,27 @@ func (p *Plain) askGit() {
 	if c, err := run("rev-parse", "HEAD"); err == nil {
 		p.git["commit"] = c
 	}
+	if u, err := run("remote", "get-url", "origin"); err == nil {
+		p.git["slug"] = slugOf(u)
+	}
+}
+
+// slugOf is owner/name from a remote's URL: https://host/owner/name.git or
+// git@host:owner/name.git; "" for anything else.
+func slugOf(url string) string {
+	url = strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git")
+	if i := strings.Index(url, "://"); i >= 0 {
+		url = url[i+3:]
+	} else if i := strings.Index(url, ":"); i >= 0 && !strings.Contains(url[:i], "/") {
+		url = url[:i] + "/" + url[i+1:]
+	}
+	parts := strings.Split(url, "/")
+	if len(parts) < 3 {
+		return ""
+	}
+	return parts[len(parts)-2] + "/" + parts[len(parts)-1]
 }
 
 func git(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", args...).Output()
-	return strings.TrimSpace(string(out)), err
+	return command.Output(context.Background(), command.Command{Args: append([]string{"git"}, args...), Timeout: 5 * time.Second})
 }

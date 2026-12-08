@@ -1,14 +1,13 @@
 package gitops
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/rollwright/waas/internal/command"
 )
 
 // Git runs git in a checkout of the GitOps repository.
@@ -18,37 +17,25 @@ type Git struct {
 	// Author is who commits, and who rebases a commit when pushing: every
 	// git call gets it, so no git configuration is needed.
 	Author Author
-	// Run runs git with args in Dir, env added to its environment, and
-	// returns its output; nil runs git.
-	Run func(ctx context.Context, dir string, env []string, args ...string) (string, error)
 	// Wait is the pause before another push; 0 is 5 seconds.
 	Wait time.Duration
 }
 
+// git runs git with args in g.Dir, as g.Author; a non-zero exit is an error
+// with git's output.
 func (g Git) git(ctx context.Context, args ...string) (string, error) {
-	run := g.Run
-	if run == nil {
-		run = runGit
-	}
-	env := []string{
-		"GIT_AUTHOR_NAME=" + g.Author.Name, "GIT_AUTHOR_EMAIL=" + g.Author.Email,
-		"GIT_COMMITTER_NAME=" + g.Author.Name, "GIT_COMMITTER_EMAIL=" + g.Author.Email,
-	}
-	return run(ctx, g.Dir, env, args...)
-}
-
-func runGit(ctx context.Context, dir string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
-	text := strings.TrimSpace(out.String())
+	r, err := command.Run(ctx, command.Command{
+		Args: append([]string{"git"}, args...),
+		Dir:  g.Dir,
+		Env: map[string]string{
+			"GIT_AUTHOR_NAME": g.Author.Name, "GIT_AUTHOR_EMAIL": g.Author.Email,
+			"GIT_COMMITTER_NAME": g.Author.Name, "GIT_COMMITTER_EMAIL": g.Author.Email,
+		},
+	})
 	if err != nil {
-		return text, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, text)
+		return "", err
 	}
-	return text, nil
+	return strings.TrimSpace(r.Output), r.Err()
 }
 
 // Author is who a commit is by.
@@ -98,4 +85,15 @@ func (g Git) Push(ctx context.Context, ref string, attempts int) error {
 		}
 	}
 	return errors.Join(fmt.Errorf("pushing to origin/%s failed %d times", ref, attempts), last)
+}
+
+// CanPush checks that the checkout's credentials may push to origin,
+// pushing nothing. The dry run names a branch that doesn't exist, so a
+// checkout behind origin (someone pushed meanwhile) is no false alarm:
+// what is asked is the right to write.
+func (g Git) CanPush(ctx context.Context) error {
+	if _, err := g.git(ctx, "push", "--dry-run", "origin", "HEAD:refs/heads/waas-preflight"); err != nil {
+		return fmt.Errorf("can't push to origin: %w", err)
+	}
+	return nil
 }

@@ -3,18 +3,19 @@ package gitops
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rollwright/waas/internal/command"
 )
 
 // repo makes a bare origin holding values.yaml, and returns it with a
 // clone of it.
 func repo(t *testing.T) (origin, clone string) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
+	if !command.Succeeds(context.Background(), command.Args("git", "--version")) {
 		t.Skip("git not installed")
 	}
 	// No git configuration, as on a CI runner: waas must bring the identity.
@@ -41,13 +42,14 @@ func clonedFrom(t *testing.T, origin string) string {
 
 func sh(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%s: %v\n%s", strings.Join(args, " "), err, out)
+	r, err := command.Run(context.Background(), command.Command{Args: args, Dir: dir})
+	if err == nil {
+		err = r.Err()
 	}
-	return strings.TrimSpace(string(out))
+	if err != nil {
+		t.Fatalf("%s: %v", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(r.Stdout)
 }
 
 func setTag(t *testing.T, dir, service, tag string) {
@@ -87,8 +89,17 @@ func TestCommitAndPush(t *testing.T) {
 	if changed, err := g.Commit(ctx, "values.yaml", "staging: Update api to b"); err != nil || !changed {
 		t.Fatalf("changed: %v, %v", changed, err)
 	}
+	if err := g.CanPush(ctx); err != nil {
+		t.Fatalf("can push: %v", err)
+	}
+	if err := (Git{Dir: t.TempDir()}).CanPush(ctx); err == nil {
+		t.Error("not a checkout: can push")
+	}
 	if err := g.Push(ctx, "main", 3); err != nil {
 		t.Fatal(err)
+	}
+	if out := sh(t, clone, "git", "ls-remote", "origin", "waas-preflight"); out != "" {
+		t.Errorf("the dry run created a branch: %s", out)
 	}
 	check := clonedFrom(t, origin)
 	got, _ := os.ReadFile(filepath.Join(check, "values.yaml"))
@@ -124,19 +135,21 @@ func TestPush_Conflict(t *testing.T) {
 
 func TestPush_Retries(t *testing.T) {
 	pushes := 0
-	g := Git{Dir: ".", Wait: time.Millisecond, Run: func(_ context.Context, _ string, _ []string, args ...string) (string, error) {
-		if args[0] == "push" {
+	fail := 2
+	defer command.Fake(func(c command.Command) command.Result {
+		if c.Args[1] == "push" {
 			pushes++
-			if pushes < 3 {
-				return "", os.ErrPermission
+			if pushes <= fail {
+				return command.Result{ExitCode: 1, Output: "rejected"}
 			}
 		}
-		return "", nil
-	}}
+		return command.Result{}
+	})()
+	g := Git{Dir: ".", Wait: time.Millisecond}
 	if err := g.Push(context.Background(), "main", 3); err != nil || pushes != 3 {
 		t.Errorf("third push: %v after %d", err, pushes)
 	}
-	pushes = -10
+	pushes, fail = 0, 10
 	if err := g.Push(context.Background(), "main", 2); err == nil || !strings.Contains(err.Error(), "failed 2 times") {
 		t.Errorf("gives up: %v", err)
 	}

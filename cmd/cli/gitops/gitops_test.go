@@ -2,14 +2,15 @@ package gitops
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/command"
 )
 
 // run runs waas gitops with args, reporting to GitHub Actions as the
@@ -55,20 +56,21 @@ func outputs(t *testing.T, args ...string) map[string]string {
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	r, err := command.Run(context.Background(), command.Command{Args: append([]string{"git"}, args...), Dir: dir})
+	if err == nil {
+		err = r.Err()
 	}
-	return strings.TrimSpace(string(out))
+	if err != nil {
+		t.Fatalf("git %s: %v", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(r.Stdout)
 }
 
 // gitopsRepo is a bare GitOps repository with one values file, and a
 // checkout of it.
 func gitopsRepo(t *testing.T) (origin, checkout string) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
+	if !command.Succeeds(context.Background(), command.Args("git", "--version")) {
 		t.Skip("git not installed")
 	}
 	// No git configuration, as on a CI runner: waas must bring the identity.

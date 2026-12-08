@@ -18,6 +18,8 @@ type GitHub struct {
 	Getenv func(string) string
 }
 
+var _ Context = GitHub{}
+
 func (g GitHub) env(key string) string {
 	if g.Getenv == nil {
 		return os.Getenv(key)
@@ -32,6 +34,9 @@ func (g GitHub) Repository() string {
 	full := g.env("GITHUB_REPOSITORY")
 	return full[strings.LastIndex(full, "/")+1:]
 }
+
+// Slug is GITHUB_REPOSITORY, owner/name.
+func (g GitHub) Slug() string { return g.env("GITHUB_REPOSITORY") }
 
 func (g GitHub) Branch() string { return g.env("GITHUB_REF_NAME") }
 func (g GitHub) Commit() string { return g.env("GITHUB_SHA") }

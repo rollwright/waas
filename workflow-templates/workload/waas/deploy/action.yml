@@ -197,6 +197,22 @@ runs:
         git_ref: ${{ inputs.git_ref }}
         dashboard_url: ${{ inputs.dashboard_url }}
     
+    # Before the build, while the GitOps checkout confirm made is still here:
+    # the registry accepts the image and the GitOps repository takes the tag.
+    # A build that can't land fails now, not at its end.
+    - name: Authenticate with Google Cloud
+      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
+      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
+      with:
+        registry: ${{ env.ARTIFACT_REGISTRY }}
+
+    - name: Preflight
+      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
+      shell: bash
+      env:
+        REPOSITORY: ${{ env.ARTIFACT_REGISTRY }}/${{ inputs.service }}
+      run: waas preflight --registry "$REPOSITORY" --gitops-dir .
+
     - name: Set start timestamp
       id: start-time
       if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'

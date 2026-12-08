@@ -10,11 +10,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/rollwright/waas/internal/command"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -29,9 +29,6 @@ type Command struct {
 // String is the command as a shell would read it.
 func (c Command) String() string { return strings.Join(c.Args, " ") }
 
-// Exec runs c, writing its output to out; a non-zero exit is an error.
-type Exec func(ctx context.Context, c Command, out io.Writer) error
-
 // Options say what to run and where.
 type Options struct {
 	// Root is the repository's root: test paths start there.
@@ -44,8 +41,6 @@ type Options struct {
 	Image string
 	// Jig is the jig binary; "" is "jig" on PATH.
 	Jig string
-	// Exec runs each command; nil runs it as a process.
-	Exec Exec
 	// Out gets each test's output.
 	Out io.Writer
 }
@@ -138,10 +133,6 @@ func Of(tests []services.Test, phase services.Phase) []services.Test {
 // returns how each went. The error is non-nil when one failed that does not
 // continue on error, or ctx ended.
 func Run(ctx context.Context, tests []services.Test, o Options) ([]Result, error) {
-	run := o.Exec
-	if run == nil {
-		run = execute
-	}
 	out := o.Out
 	if out == nil {
 		out = io.Discard
@@ -155,7 +146,7 @@ func Run(ctx context.Context, tests []services.Test, o Options) ([]Result, error
 		c := CommandFor(t, o)
 		fmt.Fprintf(out, "▶ %s (%s): %s\n", t.Name, t.Phase, c)
 		start := time.Now()
-		err := run(ctx, c, out)
+		err := execute(ctx, c, out)
 		r := Result{Test: t, Command: c, Duration: time.Since(start), Err: err}
 		results = append(results, r)
 		switch {
@@ -174,11 +165,12 @@ func Run(ctx context.Context, tests []services.Test, o Options) ([]Result, error
 	return results, nil
 }
 
-// execute runs c as a process.
+// execute runs c, its output streamed to out; a non-zero exit is an error.
 func execute(ctx context.Context, c Command, out io.Writer) error {
-	cmd := exec.CommandContext(ctx, c.Args[0], c.Args[1:]...)
-	cmd.Dir = c.Dir
-	cmd.Env = append(os.Environ(), c.Env...)
-	cmd.Stdout, cmd.Stderr = out, out
-	return cmd.Run()
+	env := map[string]string{}
+	for _, kv := range c.Env {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	return command.Exec(ctx, command.Command{Args: c.Args, Dir: c.Dir, Env: env, Stream: out})
 }
