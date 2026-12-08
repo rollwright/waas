@@ -1,7 +1,4 @@
-// Package registry is the waas registry command: what an image registry
-// holds, and copying between registries, with the credentials docker or
-// Google's application default credentials give.
-package registry
+package image
 
 import (
 	"fmt"
@@ -13,16 +10,11 @@ import (
 	"github.com/rollwright/waas/internal/registry"
 )
 
-// Command is waas registry. getCI is the CI it reports to.
-func Command(getCI func() ci.Context) *cobra.Command {
-	var insecure bool
-	reg := func() registry.Registry { return registry.Remote{Insecure: insecure} }
-	cmd := &cobra.Command{
-		Use:   "registry",
-		Short: "ask an image registry about images, and copy them",
-	}
-	cmd.PersistentFlags().BoolVar(&insecure, "insecure", false, "allow plain HTTP, for a local registry")
-	cmd.AddCommand(
+// registryCmds are what waas image asks of the registry: digest, exists,
+// copy and check-push.
+func registryCmds(getCI func() ci.Context, insecure *bool) []*cobra.Command {
+	reg := func() registry.Registry { return registry.Remote{Insecure: *insecure} }
+	return []*cobra.Command{
 		&cobra.Command{
 			Use:   "digest IMAGE",
 			Short: "the image's digest, sha256:…",
@@ -73,6 +65,5 @@ func Command(getCI func() ci.Context) *cobra.Command {
 				return nil
 			},
 		},
-	)
-	return cmd
+	}
 }
