@@ -9,7 +9,7 @@ import (
 	"syscall"
 
 	"github.com/rollwright/waas/cmd/cli"
-	"github.com/rollwright/waas/internal/actions"
+	"github.com/rollwright/waas/internal/ci"
 )
 
 func main() {
@@ -17,7 +17,9 @@ func main() {
 	defer stop()
 	if err := cli.Command().ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "❌", err)
-		_ = actions.Summary("## WaaS failed\n\n```\n" + err.Error() + "\n```")
+		// In a CI with a summary, the failure is there too; plain has
+		// printed it already.
+		_ = ci.Detect(os.Getenv, nil).Summary("## WaaS failed\n\n```\n" + err.Error() + "\n```")
 		os.Exit(1)
 	}
 }

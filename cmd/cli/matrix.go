@@ -5,11 +5,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/rollwright/waas/internal/actions"
 	"github.com/rollwright/waas/internal/services"
 )
 
-func matrixCmd() *cobra.Command {
+func matrixCmd(a *app) *cobra.Command {
 	var r services.Request
 	var envs string
 	cmd := &cobra.Command{
@@ -20,6 +19,7 @@ func matrixCmd() *cobra.Command {
 			if err := checkRequest("matrix", r); err != nil {
 				return err
 			}
+			a.fill(&r)
 			r.Environments = splitList(envs)
 			m, err := services.Resolve(r)
 			if err != nil {
@@ -29,10 +29,10 @@ func matrixCmd() *cobra.Command {
 			for _, env := range sortedKeys(m.Environments) {
 				summary += fmt.Sprintf("| %s | %d |\n", env, len(m.Environments[env]))
 			}
-			if err := actions.Output(matrixOutputs(m)...); err != nil {
+			if err := a.ci.Output(matrixOutputs(m)...); err != nil {
 				return err
 			}
-			if err := actions.Summary(summary); err != nil {
+			if err := a.ci.Summary(summary); err != nil {
 				return err
 			}
 			return printJSON(cmd.OutOrStdout(), m)

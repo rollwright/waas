@@ -2,16 +2,14 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
 
-	"github.com/rollwright/waas/internal/actions"
 	"github.com/rollwright/waas/internal/services"
 )
 
-func planCmd() *cobra.Command {
+func planCmd(a *app) *cobra.Command {
 	var r services.Request
 	var branch string
 	cmd := &cobra.Command{
@@ -21,6 +19,10 @@ func planCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkRequest("plan", r); err != nil {
 				return err
+			}
+			a.fill(&r)
+			if branch == "" {
+				branch = a.ci.Branch()
 			}
 			p, err := services.PlanPush(r, branch)
 			if err != nil {
@@ -41,16 +43,16 @@ func planCmd() *cobra.Command {
 				[2]string{"promote_from_domain", from.Domain},
 			)
 			outs = append(outs, signingOutputs(p.Signing)...)
-			if err := actions.Output(outs...); err != nil {
+			if err := a.ci.Output(outs...); err != nil {
 				return err
 			}
-			if err := actions.Summary(planSummary(branch, p)); err != nil {
+			if err := a.ci.Summary(planSummary(branch, p)); err != nil {
 				return err
 			}
 			return printJSON(cmd.OutOrStdout(), p)
 		},
 	}
 	requestFlags(cmd.Flags(), &r)
-	cmd.Flags().StringVar(&branch, "branch", os.Getenv("GITHUB_REF_NAME"), "the branch pushed to (default: $GITHUB_REF_NAME)")
+	cmd.Flags().StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
 	return cmd
 }

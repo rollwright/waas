@@ -1,20 +1,37 @@
 package cli
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
+
+	"github.com/rollwright/waas/internal/ci"
 )
 
 // binary is the program's name, as it prints it.
 const binary = "waas"
 
+// app is what every command shares: the CI it runs in, set before it runs.
+type app struct {
+	ciName string
+	ci     ci.Context
+}
+
 // Command is the waas command: validate, plan, matrix, test and version.
 func Command() *cobra.Command {
+	a := &app{}
 	cmd := &cobra.Command{
 		Use:           binary,
 		Short:         "waas does the data work of WaaS's workflows",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			var err error
+			a.ci, err = ci.New(a.ciName, os.Getenv, cmd.ErrOrStderr())
+			return err
+		},
 	}
-	cmd.AddCommand(validateCmd(), planCmd(), matrixCmd(), testCmd(), versionCmd())
+	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github or plain (default: github inside GitHub Actions, else plain)")
+	cmd.AddCommand(validateCmd(), planCmd(a), matrixCmd(a), testCmd(a), versionCmd())
 	return cmd
 }

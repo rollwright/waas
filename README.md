@@ -263,7 +263,12 @@ waas test --phase pre_build -f services/shop --service web
 - `matrix` prints what a repository deploys in every environment.
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
-Inside GitHub Actions, each also sets the step's outputs and summary.
+Each reads the run (repository, branch, commit) from the CI it runs in, and reports there:
+
+- **GitHub Actions**, detected from `GITHUB_ACTIONS`: the run from `GITHUB_*`, and each command sets the step's outputs and summary.
+- **Plain**, anywhere else, a laptop or another CI: the run from `WAAS_REPOSITORY`, `WAAS_BRANCH`, `WAAS_COMMIT` and `WAAS_RUN`, and what is unset from git (the repository is the checkout's directory name). There are no outputs; the summary is printed to stderr.
+
+`--ci github` or `--ci plain` overrides the detection. Flags such as `--repository` and `--branch` override the CI.
 
 Each release publishes the CLI's binaries for Linux and macOS (amd64, arm64) with signed checksums. The actions get it through [`setup-waas`](workflow-templates/shared/setup-waas), which downloads the binary for the runner, verifies the checksums' signature (made by this repository's release workflow, at a version tag) and the binary, and puts `waas` on `PATH`; `version` pins a release, and the default is the latest. To use it in your own workflow:
 
