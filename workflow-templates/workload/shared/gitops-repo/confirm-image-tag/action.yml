@@ -56,71 +56,21 @@ runs:
         gitops_repo: ${{ inputs.gitops_repo }}
         git_ref: ${{ inputs.git_ref }}
 
+    # Every field the target writes but the digest, which is only known once
+    # the image is built; when they all match, the summary says so.
     - name: Confirm if Image Tag Needs Update
       id: confirm-image-tag
       shell: bash
       env:
-        FILE: ${{ steps.find.outputs.file }}
-        TAG_AT: ${{ steps.find.outputs.tag }}
-        REPOSITORY_AT: ${{ steps.find.outputs.repository }}
-        REF_AT: ${{ steps.find.outputs.ref }}
-        IMAGE_TAG: ${{ inputs.image_tag }}
-        IMAGE_REPOSITORY: ${{ inputs.image_repository }}
-      run: |
-        set -euo pipefail
-        # Each field the run would write, beside what the file holds; any difference deploys.
-        same=true compared=0
-        check() {
-          local at="$1" want="$2" have
-          [[ -n "$at" ]] || return 0
-          compared=$((compared + 1))
-          have=$(yq eval "$at // \"\"" "$FILE")
-          echo "[DEBUG] ℹ️ $at: '$have', this run: '$want'"
-          [[ "$have" == "$want" ]] || same=false
-        }
-        check "$TAG_AT" "$IMAGE_TAG"
-        check "$REPOSITORY_AT" "$IMAGE_REPOSITORY"
-        check "$REF_AT" "$IMAGE_REPOSITORY:$IMAGE_TAG"
-        # A digest alone can't be compared before the build: deploy.
-        [[ "$compared" -gt 0 ]] || same=false
-
-        if [[ "$same" == "true" ]]; then
-          echo "✅ The values already hold this run's image"
-        else
-          echo "ℹ️ Updating to this run's image"
-        fi
-        echo "no-changes=$same" >> "$GITHUB_OUTPUT"
-        echo "NO_CHANGES=$same" >> "$GITHUB_ENV"
-
-    - name: Add Success Message
-      if: success() && steps.confirm-image-tag.outputs.no-changes == 'true'
-      shell: bash
-      env:
-        DASHBOARD_URL: ${{ inputs.dashboard_url }}
-        VALUES_FILE: ${{ steps.find.outputs.file }}
+        TARGET: ${{ inputs.target }}
         SERVICE: ${{ inputs.service }}
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE_TAG: ${{ inputs.image_tag }}
-        RESULT: unchanged, the tag is already set
+        IMAGE_REPOSITORY: ${{ inputs.image_repository }}
+        DASHBOARD_URL: ${{ inputs.dashboard_url }}
       run: |
-        app=$(basename "$VALUES_FILE" .yaml)
-        {
-          echo "## Deploy"
-          echo ""
-          echo "| | |"
-          echo "|---|---|"
-          echo "| Service | \`$SERVICE\` |"
-          echo "| Environment | $ENVIRONMENT |"
-          echo "| Image | \`$IMAGE_TAG\` |"
-          echo "| Commit | \`${GITHUB_SHA::7}\` |"
-          echo "| Result | $RESULT |"
-          echo "| GitOps | \`$VALUES_FILE\` |"
-          if [[ -n "$DASHBOARD_URL" ]]; then
-            url="${DASHBOARD_URL//\{environment\}/$ENVIRONMENT}"
-            echo ""
-            echo "[View the deployment](${url//\{app\}/$app})"
-          fi
-        } >> "$GITHUB_STEP_SUMMARY"
+        waas gitops confirm --dir . --target "$TARGET" --service "$SERVICE" --environment "$ENVIRONMENT" \
+          --image-tag "$IMAGE_TAG" --image-repository "$IMAGE_REPOSITORY" --dashboard-url "$DASHBOARD_URL"
 
     - name: Add Failure Message
       if: failure()

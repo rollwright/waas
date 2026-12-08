@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/gitops"
 	"github.com/rollwright/waas/internal/ci"
 )
 
@@ -17,7 +18,7 @@ type app struct {
 	ci     ci.Context
 }
 
-// Command is the waas command: validate, plan, matrix, test and version.
+// Command is the waas command: validate, plan, matrix, test, gitops and version.
 func Command() *cobra.Command {
 	a := &app{}
 	cmd := &cobra.Command{
@@ -32,6 +33,6 @@ func Command() *cobra.Command {
 		},
 	}
 	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github or plain (default: github inside GitHub Actions, else plain)")
-	cmd.AddCommand(validateCmd(), planCmd(a), matrixCmd(a), testCmd(a), versionCmd())
+	cmd.AddCommand(validateCmd(), planCmd(a), matrixCmd(a), testCmd(a), gitops.Command(func() ci.Context { return a.ci }), versionCmd())
 	return cmd
 }

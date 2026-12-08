@@ -232,6 +232,21 @@ repositories:
 
 `waas plan` gives each service the result, with placeholders filled in, as `gitops` (where its image is written) and `gitops_from` (where it is read in the environment it promotes from); pass them to `deploy` as `gitops` and `promote_from_gitops`. Without them, `deploy` writes the default. A re-run skips the build when every field already holds this run's image; the digest is not compared, since it is known only after the build.
 
+### How it is written
+
+`waas gitops` does the writing, on any checkout of the GitOps repository, so the same commands work against a local clone:
+
+```bash
+waas gitops find    --dir gitops --service api-staging --environment staging    # the values file holding it
+waas gitops confirm --dir gitops --service api-staging --environment staging --image-tag build-12-sha-0bf6e22
+waas gitops write   --dir gitops --service api-staging --environment staging --image-tag build-12-sha-0bf6e22 --push
+```
+
+- A write changes only the bytes of the fields it writes. Comments, quoting, key order, anchors and blank lines stay as they were, so the commit's diff is those lines alone. A missing field is added as the first entry of its service.
+- A value shared through a YAML anchor, or reached through an alias, is refused: writing it would change every service that shares it.
+- `--push` commits, then pushes with a rebase on whatever was pushed meanwhile, retrying; a rebase that conflicts stops, since another run wrote the same field.
+- `--target` takes plan's `gitops` as JSON; without it, the default target for `--service` and `--environment`.
+
 ## Promotion
 
 Deploy can promote instead of building: when production deploys code that staging already built, it copies staging's image to the production name and writes production's tag. It does so when the comparison between the commit staging's tag was built from and the commit being deployed lists no changed files; otherwise it builds. The plan gives the environment to promote from (`promote_from_environment`, `promote_from_domain`: the one before in `metadata.environments`); the calling workflow enables promotion by passing them to `deploy` as `promote_from_environment` and `promote_from_service` (`<name>-<domain>`). A service opts out with `"promote": false`. The source environment's image is read the way that environment is written, from its own `values`. Images must take their settings at runtime for this to be safe. With [image signing](#image-signing), only an image with a valid signature is promoted.
@@ -261,6 +276,7 @@ waas test --phase pre_build -f services/shop --service web
 - `validate` checks a services file and reports every problem.
 - `plan` is what a push deploys: the environment its branch takes (name, domain, build configuration), the services there, and the environment it can promote from. Everything comes from the services file; the flags only say where it is, which repository asks, and the branch (`$GITHUB_REF_NAME` by default).
 - `matrix` prints what a repository deploys in every environment.
+- `gitops` finds, reads and writes a service's image in the GitOps repository (see [How it is written](#how-it-is-written)).
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
 Each reads the run (repository, branch, commit) from the CI it runs in, and reports there:

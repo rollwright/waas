@@ -113,14 +113,6 @@ outputs:
 runs:
   using: "composite"
   steps:     
-    - name: Install yq
-      shell: bash
-      run: |
-        set -euo pipefail
-
-        sudo wget -qO /usr/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
-        sudo chmod +x /usr/bin/yq
-
     - name: Authenticate with Google Cloud
       uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
       with:
