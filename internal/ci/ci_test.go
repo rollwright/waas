@@ -2,30 +2,35 @@ package ci
 
 import (
 	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rollwright/waas/internal/command"
+	"github.com/rollwright/waas/internal/env"
 )
 
-func env(m map[string]string) func(string) string {
+func vars(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
 func TestNew(t *testing.T) {
-	gh := env(map[string]string{"GITHUB_ACTIONS": "true"})
+	gh := vars(map[string]string{"GITHUB_ACTIONS": "true"})
 	for _, tc := range []struct {
 		name   string
 		getenv func(string) string
 		want   string
 	}{
 		{"", gh, GitHubName},
-		{"", env(nil), PlainName},
+		{"", vars(nil), PlainName},
 		{PlainName, gh, PlainName},
-		{GitHubName, env(nil), GitHubName},
-		{"", env(map[string]string{"GITLAB_CI": "true"}), GitLabName},
+		{GitHubName, vars(nil), GitHubName},
+		{"", vars(map[string]string{"GITLAB_CI": "true"}), GitLabName},
 		{GitLabName, gh, GitLabName},
 	} {
 		c, err := New(tc.name, tc.getenv, nil)
@@ -33,7 +38,7 @@ func TestNew(t *testing.T) {
 			t.Errorf("New(%q) = %v, %v; want %s", tc.name, c, err, tc.want)
 		}
 	}
-	if _, err := New("jenkins", env(nil), nil); err == nil {
+	if _, err := New("jenkins", vars(nil), nil); err == nil {
 		t.Error("an unknown CI is an error")
 	}
 }
@@ -41,7 +46,7 @@ func TestNew(t *testing.T) {
 func TestGitHub(t *testing.T) {
 	dir := t.TempDir()
 	out, summary := filepath.Join(dir, "out"), filepath.Join(dir, "summary")
-	g := GitHub{Getenv: env(map[string]string{
+	g := GitHub{Getenv: vars(map[string]string{
 		"GITHUB_REPOSITORY": "acme/shop", "GITHUB_REF_NAME": "dev", "GITHUB_SHA": "abc", "GITHUB_RUN_NUMBER": "7",
 		"GITHUB_OUTPUT": out, "GITHUB_STEP_SUMMARY": summary,
 	})}
@@ -62,7 +67,7 @@ func TestGitHub(t *testing.T) {
 		t.Errorf("summary: %q", raw)
 	}
 	// Without the files, nothing is written.
-	none := GitHub{Getenv: env(nil)}
+	none := GitHub{Getenv: vars(nil)}
 	if err := none.Output([2]string{"a", "b"}); err != nil || none.Summary("x") != nil {
 		t.Error("no files: no error")
 	}
@@ -72,7 +77,7 @@ func TestGitLab(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "waas.env")
 	var summary bytes.Buffer
-	g := GitLab{Out: &summary, Getenv: env(map[string]string{
+	g := GitLab{Out: &summary, Getenv: vars(map[string]string{
 		"CI_PROJECT_NAME": "shop", "CI_PROJECT_PATH": "acme/team/shop", "CI_COMMIT_REF_NAME": "dev",
 		"CI_COMMIT_SHA": "abc", "CI_PIPELINE_IID": "7", "WAAS_OUTPUT": out,
 	})}
@@ -92,7 +97,7 @@ func TestGitLab(t *testing.T) {
 		t.Errorf("summary %q, %v", summary.String(), err)
 	}
 	// Without WAAS_OUTPUT, outputs go nowhere.
-	if err := (GitLab{Getenv: env(nil)}).Output([2]string{"a", "b"}); err != nil {
+	if err := (GitLab{Getenv: vars(nil)}).Output([2]string{"a", "b"}); err != nil {
 		t.Error(err)
 	}
 }
@@ -114,7 +119,7 @@ func TestPlain(t *testing.T) {
 		return command.Result{ExitCode: 128}
 	})
 	var out bytes.Buffer
-	p := &Plain{Getenv: env(map[string]string{"WAAS_BRANCH": "main", "WAAS_RUN": "3"}), Out: &out}
+	p := &Plain{Getenv: vars(map[string]string{"WAAS_BRANCH": "main", "WAAS_RUN": "3"}), Out: &out}
 	if p.Repository() != "shop" || p.Branch() != "main" || p.Commit() != "abc123" || p.Run() != "3" {
 		t.Errorf("run: %s %s %s %s", p.Repository(), p.Branch(), p.Commit(), p.Run())
 	}
@@ -140,7 +145,7 @@ func TestPlain(t *testing.T) {
 		}
 		return command.Result{ExitCode: 128, Stderr: "not a git repository"}
 	})()
-	detached := &Plain{Getenv: env(nil)}
+	detached := &Plain{Getenv: vars(nil)}
 	if detached.Repository() != "" || detached.Branch() != "" || detached.Commit() != "" {
 		t.Errorf("detached: %q %q %q", detached.Repository(), detached.Branch(), detached.Commit())
 	}
@@ -159,8 +164,57 @@ func TestSlugOf(t *testing.T) {
 			t.Errorf("%s: %q, want %q", url, got, want)
 		}
 	}
-	g := GitHub{Getenv: env(map[string]string{"GITHUB_REPOSITORY": "acme/shop"})}
+	g := GitHub{Getenv: vars(map[string]string{"GITHUB_REPOSITORY": "acme/shop"})}
 	if g.Slug() != "acme/shop" {
 		t.Errorf("github slug %q", g.Slug())
+	}
+}
+
+func TestIDToken(t *testing.T) {
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer req" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"value":"jwt-for-`+r.URL.Query().Get("audience")+`"}`)
+	}))
+	defer srv.Close()
+	g := GitHub{Getenv: vars(map[string]string{"ACTIONS_ID_TOKEN_REQUEST_URL": srv.URL + "/token?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "req"})}
+	if tok, err := g.IDToken(ctx, "vault"); err != nil || tok != "jwt-for-vault" {
+		t.Errorf("github: %q, %v", tok, err)
+	}
+	if _, err := (GitHub{Getenv: vars(nil)}).IDToken(ctx, ""); err == nil || !strings.Contains(err.Error(), "id-token: write") {
+		t.Errorf("github without the permission: %v", err)
+	}
+	for _, c := range []Context{GitLab{Getenv: vars(map[string]string{env.IDToken: "gl"})}, &Plain{Getenv: vars(map[string]string{env.IDToken: "gl"})}} {
+		if tok, err := c.IDToken(ctx, ""); err != nil || tok != "gl" {
+			t.Errorf("%s: %q, %v", c.Name(), tok, err)
+		}
+	}
+	if _, err := (GitLab{Getenv: vars(nil)}).IDToken(ctx, ""); err == nil || !strings.Contains(err.Error(), env.IDToken) {
+		t.Errorf("gitlab without it: %v", err)
+	}
+}
+
+func TestSetEnv(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "env")
+	var masks bytes.Buffer
+	g := GitHub{Stdout: &masks, Getenv: vars(map[string]string{"GITHUB_ENV": file})}
+	set, err := g.SetEnv([][2]string{{"GIT_TOKEN", "tok"}, {"KEY", "line1\nline2"}})
+	if err != nil || !set {
+		t.Fatal(set, err)
+	}
+	if masks.String() != "::add-mask::tok\n::add-mask::line1\n::add-mask::line2\n" {
+		t.Errorf("masks:\n%s", masks.String())
+	}
+	raw, _ := os.ReadFile(file)
+	if !strings.HasPrefix(string(raw), "GIT_TOKEN<<WAAS_") || !strings.Contains(string(raw), "\nline1\nline2\n") {
+		t.Errorf("GITHUB_ENV:\n%s", raw)
+	}
+	for _, c := range []Context{GitLab{}, &Plain{}} {
+		if set, err := c.SetEnv([][2]string{{"A", "b"}}); set || err != nil {
+			t.Errorf("%s: %v, %v", c.Name(), set, err)
+		}
 	}
 }

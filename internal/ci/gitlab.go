@@ -1,6 +1,9 @@
 package ci
 
 import (
+	"github.com/rollwright/waas/internal/env"
+
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -47,7 +50,7 @@ func (g GitLab) Run() string { return g.env("CI_PIPELINE_IID") }
 // Output appends KEY=value lines. A dotenv report holds one line per value,
 // so a value with a newline is an error.
 func (g GitLab) Output(values ...[2]string) error {
-	path := g.env("WAAS_OUTPUT")
+	path := g.env(env.Output)
 	if path == "" {
 		return nil
 	}
@@ -83,3 +86,14 @@ func (g GitLab) Summary(markdown string) error {
 	_, err := io.WriteString(g.Out, markdown+"\n")
 	return err
 }
+
+// IDToken is $WAAS_ID_TOKEN (an id_tokens entry); the audience is the job's to declare.
+func (g GitLab) IDToken(context.Context, string) (string, error) {
+	if t := g.env(env.IDToken); t != "" {
+		return t, nil
+	}
+	return "", fmt.Errorf("no OIDC token: set %s (GitLab: id_tokens)", env.IDToken)
+}
+
+// SetEnv can't: the caller hands the values over.
+func (g GitLab) SetEnv([][2]string) (bool, error) { return false, nil }

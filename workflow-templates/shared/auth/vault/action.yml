@@ -1,5 +1,8 @@
 name: 'Authenticate with Vault'
-description: 'Reusable Authentication action'
+description: >-
+  Loads what a deploy needs from Vault into the environment of the steps after, masked: a JWT login with the
+  workflow's OIDC token (id-token: write), then the names as keys of vault_secret_path. Kept for callers of this
+  path; shared/secrets also reads the environment or Google's Secret Manager.
 inputs:
   vault_addr:
     description: 'Vault address'
@@ -10,22 +13,18 @@ inputs:
   vault_secret_path:
     description: 'Vault secret path'
     required: true
+  names:
+    description: 'Comma-separated names to load. Empty: what a deploy reads'
+    required: false
+    default: ''
 
 runs:
   using: "composite"
   steps:
-    - name: Retrieve Secrets 
-      id: secretdata
-      uses: hashicorp/vault-action@v4
+    - name: Retrieve Secrets
+      uses: rollwright/waas/workflow-templates/shared/secrets@main
       with:
-        method: jwt
-        url: ${{ inputs.vault_addr }}
-        role: ${{ inputs.vault_role }}
-        secrets: |
-          ${{ inputs.vault_secret_path }} ARTIFACT_REGISTRY;
-          ${{ inputs.vault_secret_path }} GIT_TOKEN;
-          ${{ inputs.vault_secret_path }} GKE_PROJECT;
-          ${{ inputs.vault_secret_path }} WORKLOAD_SA_EMAIL;
-          ${{ inputs.vault_secret_path }} WORKLOAD_IDENTITY_PROVIDER;
-          ${{ inputs.vault_secret_path }} WAAS_API_KEY;
-          ${{ inputs.vault_secret_path }} WAAS_API_URL;
+        names: ${{ inputs.names }}
+        vault_addr: ${{ inputs.vault_addr }}
+        vault_role: ${{ inputs.vault_role }}
+        vault_secret_path: ${{ inputs.vault_secret_path }}

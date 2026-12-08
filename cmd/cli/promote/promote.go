@@ -5,7 +5,6 @@ package promote
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -13,6 +12,7 @@ import (
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/cmd/cli/gitops"
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/env"
 	igitops "github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/promote"
 	"github.com/rollwright/waas/internal/source"
@@ -94,7 +94,7 @@ included, builds instead.`,
 	f.StringVar(&commit, "commit", "", "the commit being deployed (default: the CI's)")
 	f.StringVar(&compare, "compare", "", "how commits are compared: github (its API) or git (this checkout) (default: github inside GitHub Actions, else git)")
 	f.StringVar(&slug, "slug", "", "the repository compared, owner/name (default: the CI's)")
-	f.StringVar(&token, "token", os.Getenv("WAAS_GITHUB_TOKEN"), "a token reading the repository, for --compare github (default: $WAAS_GITHUB_TOKEN)")
+	f.StringVar(&token, "token", env.Get(env.GitHubToken, ""), "a token reading the repository, for --compare github (default: $WAAS_GITHUB_TOKEN)")
 	f.StringVar(&api, "api", "", "GitHub's API address (default: https://api.github.com)")
 	return cmd
 }

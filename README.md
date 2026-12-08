@@ -52,7 +52,7 @@ The workload workflow, [`.github/workflows/waas.yml`](.github/workflows/waas.yml
 1. **Validate.** On a pull request, the workflow runs the pull request checks and stops there.
 2. **Plan.** [`plan`](workflow-templates/workload/waas/plan) runs `waas plan`: it reads the services file, finds the environment the branch deploys to (from the file's `metadata.environments`, by default `dev` to staging and `main` to production), and gives that environment's name, domain and build configuration and the services that deploy there. A branch no environment takes deploys nothing.
 3. **Deploy** each service, in parallel, with [`deploy`](workflow-templates/workload/waas/deploy):
-   - reads its credentials from Vault;
+   - loads its secrets (`waas secrets load`) from Vault, Google's Secret Manager or the job's environment;
    - skips the service when its values already hold the tag this run would write, as on a re-run;
    - checks, pushing nothing, that the registry accepts the image and the GitOps repository accepts the tag (`waas preflight`), so a build that can't land fails before it starts;
    - builds the project for its type with `waas build`: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
@@ -84,7 +84,13 @@ jobs:
     secrets: inherit
 ```
 
-The repository needs the secrets `VAULT_ADDR`, `VAULT_ROLE` and `VAULT_SECRET_PATH`: Vault holds the tokens for the GitOps repository and the registry.
+A deploy reads `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMAIL`, `WORKLOAD_IDENTITY_PROVIDER`, `WAAS_API_KEY` and `WAAS_API_URL`. Keep them where suits you:
+
+- **Repository or organization secrets** of those names, passed with `secrets: inherit`. No secret store needed.
+- **Vault:** the secrets `VAULT_ADDR`, `VAULT_ROLE` and `VAULT_SECRET_PATH` instead. WaaS logs in with the workflow's OIDC token (`id-token: write`) and reads the names as keys of that secret, KV 1 or 2.
+- **Google's Secret Manager:** a secret of each name, read with the job's Google credentials (`gcp_project` on `deploy`).
+
+A name that isn't there fails the deploy at its first step, listing every one missing. Values are masked in the log. Outside GitHub Actions, `eval "$(waas secrets load --from vault …)"` exports them in the shell.
 
 An organization can also keep its own copy of `waas.yml` in its GitOps repository, with its own defaults, and have its service repositories call that. The copy uses WaaS's actions as they are.
 
@@ -304,14 +310,15 @@ waas image build reg.example/p/web:build-12-sha-0bf6e22 --type nx --nx-project w
 - `promote decide` says whether an environment takes the image the one before it runs (see [Promotion](#promotion)).
 - `build` builds a service's project by its type; the toolchain (.NET, Node) is the CI's to install. A failed build's error lines go to the summary.
 - `image` is everything done to an image: `build`ing and pushing it (with `post_build` tests, pushed only once they pass), its `digest`, whether it `exists`, `copy`ing it, the right to push to a repository (`check-push`, pushing nothing), and `sign`ing it by digest and `verify`ing its signature, with a key or keyless (see [Image signing](#image-signing)).
+- `secrets load` loads a deploy's secrets `--from` the environment, Vault or Google's Secret Manager, and fails listing every name missing; in GitHub Actions they become the next steps' environment, masked, elsewhere `export` lines to `eval`.
 - `preflight` checks, before a build, that its image can be pushed (`--registry`) and its tag written (`--gitops-dir`); every failure is listed.
 - `test` runs a service's tests for one phase (see [Tests](#tests)): from the services file, or from a plan entry's `tests` with `--tests`. `--image` is the image a `post_build` test checks.
 
 Each reads the run (repository, branch, commit) from the CI it runs in, and reports there:
 
 - **GitHub Actions**, detected from `GITHUB_ACTIONS`: the run from `GITHUB_*`, and each command sets the step's outputs and summary.
-- **GitLab CI/CD**, detected from `GITLAB_CI`: the run from `CI_PROJECT_NAME`, `CI_PROJECT_PATH`, `CI_COMMIT_REF_NAME`, `CI_COMMIT_SHA` and `CI_PIPELINE_IID`. GitLab has no step outputs, so they are written as a dotenv report to the file `WAAS_OUTPUT` names, each as `WAAS_<NAME>` (`no-changes` is `WAAS_NO_CHANGES`); declare the file as the job's `artifacts:reports:dotenv` and later jobs read the values as variables. The summary is printed to stderr.
-- **Plain**, anywhere else, a laptop or another CI: the run from `WAAS_REPOSITORY`, `WAAS_BRANCH`, `WAAS_COMMIT` and `WAAS_RUN`, and what is unset from git (the repository is the checkout's directory name). There are no outputs; the summary is printed to stderr.
+- **GitLab CI/CD**, detected from `GITLAB_CI`: the run from `CI_PROJECT_NAME`, `CI_PROJECT_PATH`, `CI_COMMIT_REF_NAME`, `CI_COMMIT_SHA` and `CI_PIPELINE_IID`. GitLab has no step outputs, so they are written as a dotenv report to the file `WAAS_OUTPUT` names, each as `WAAS_<NAME>` (`no-changes` is `WAAS_NO_CHANGES`); declare the file as the job's `artifacts:reports:dotenv` and later jobs read the values as variables. The OIDC token, for a Vault login, is `WAAS_ID_TOKEN`: declare it as an `id_tokens` entry. The summary is printed to stderr.
+- **Plain**, anywhere else, a laptop or another CI: the run from `WAAS_REPOSITORY`, `WAAS_BRANCH`, `WAAS_COMMIT` and `WAAS_RUN`, and what is unset from git (the repository is the checkout's directory name). There are no outputs; the summary is printed to stderr. An OIDC token, for a Vault login, is `WAAS_ID_TOKEN`.
 
 `--ci github`, `--ci gitlab` or `--ci plain` overrides the detection. Flags such as `--repository` and `--branch` override the CI.
 
@@ -331,7 +338,7 @@ Each release publishes the CLI's binaries for Linux and macOS (amd64, arm64) wit
 | `.github/workflows/` | The reusable workflows: `waas.yml` (workloads), `iac-workflow-as-a-service.yml` (Terraform); `docs/architecture.md` |
 | `workflow-templates/workload/` | Workload actions: loading services, routing, deploying, project templates, GitOps updates, metrics |
 | `workflow-templates/infrastructure/` | Terraform actions: setup, plan, apply, security scans |
-| `workflow-templates/shared/` | `setup-waas`, `sign-image` and `verify-image` (cosign), Vault and gcloud authentication, Slack, pull request checks |
+| `workflow-templates/shared/` | `setup-waas`, `sign-image` and `verify-image` (cosign), `secrets` (and the Vault wrapper), gcloud authentication, Slack, pull request checks |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and its build |
 | `examples/` | A minimal setup, and a real platform's workflow and catalog |
 | `assets/` | The logo, `waas.svg` |

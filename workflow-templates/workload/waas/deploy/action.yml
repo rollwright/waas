@@ -52,14 +52,25 @@ inputs:
     required: false
     default: 'main'
   vault_addr:
-    description: 'Vault address'
-    required: true
+    description: 'Vault address. Empty: the secrets come from gcp_project, else from the job environment'
+    required: false
+    default: ''
   vault_role:
     description: 'Vault role'
-    required: true
+    required: false
+    default: ''
   vault_secret_path:
     description: 'Vault secret path'
-    required: true
+    required: false
+    default: ''
+  gcp_project:
+    description: "A Google Cloud project whose Secret Manager holds the secrets, when vault_addr is empty"
+    required: false
+    default: ''
+  secret_names:
+    description: 'Comma-separated names the deploy loads. Empty: ARTIFACT_REGISTRY, GIT_TOKEN, the Workload Identity settings and the WaaS API'
+    required: false
+    default: ''
   github_packages:
     description: >-
       Give the restore and the image build read access to GitHub Packages with the workflow's GITHUB_TOKEN
@@ -146,13 +157,17 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Authenticate with Vault and Retrieve Secrets 
+    # From Vault, Secret Manager or the job environment: every name the
+    # deploy reads must be there, or it fails here listing them.
+    - name: Load secrets
       id: secretdata
-      uses: rollwright/waas/workflow-templates/shared/auth/vault@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@main
       with:
+        names: ${{ inputs.secret_names }}
         vault_addr: ${{ inputs.vault_addr }}
         vault_role: ${{ inputs.vault_role }}
         vault_secret_path: ${{ inputs.vault_secret_path }}
+        gcp_project: ${{ inputs.gcp_project }}
 
     # The run's image tag, worked out once: every step below uses this value.
     - name: Image tag

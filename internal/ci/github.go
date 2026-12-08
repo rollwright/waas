@@ -1,9 +1,15 @@
 package ci
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	neturl "net/url"
 	"os"
 	"strings"
 )
@@ -16,6 +22,10 @@ const GitHubName = "github"
 // to GITHUB_STEP_SUMMARY. Either file unset, writing it does nothing.
 type GitHub struct {
 	Getenv func(string) string
+	// Stdout gets the workflow commands (masks); nil is os.Stdout.
+	Stdout io.Writer
+	// Client asks for the OIDC token; nil is http.DefaultClient.
+	Client *http.Client
 }
 
 var _ Context = GitHub{}
@@ -80,4 +90,62 @@ func delimiter() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return "WAAS_" + hex.EncodeToString(b)
+}
+
+// IDToken asks the job's token service, which needs id-token: write.
+func (g GitHub) IDToken(ctx context.Context, audience string) (string, error) {
+	url, bearer := g.env("ACTIONS_ID_TOKEN_REQUEST_URL"), g.env("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+	if url == "" || bearer == "" {
+		return "", errors.New("no OIDC token: the job needs permissions: id-token: write")
+	}
+	if audience != "" {
+		url += "&audience=" + neturl.QueryEscape(audience)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	client := g.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("asking for the OIDC token: %w", err)
+	}
+	defer resp.Body.Close()
+	var body struct {
+		Value string `json:"value"`
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("asking for the OIDC token: %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.Value == "" {
+		return "", fmt.Errorf("the OIDC token response holds no token: %v", err)
+	}
+	return body.Value, nil
+}
+
+// SetEnv masks every line of each value, then appends them to GITHUB_ENV.
+func (g GitHub) SetEnv(values [][2]string) (bool, error) {
+	path := g.env("GITHUB_ENV")
+	if path == "" {
+		return false, nil
+	}
+	out := g.Stdout
+	if out == nil {
+		out = os.Stdout
+	}
+	var b strings.Builder
+	for _, kv := range values {
+		for _, line := range strings.Split(kv[1], "\n") {
+			if strings.TrimSpace(line) != "" {
+				fmt.Fprintf(out, "::add-mask::%s\n", line)
+			}
+		}
+		delim := delimiter()
+		fmt.Fprintf(&b, "%s<<%s\n%s\n%s\n", kv[0], delim, kv[1], delim)
+	}
+	return true, appendTo(path, b.String())
 }
