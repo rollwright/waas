@@ -34,6 +34,9 @@ func (p *Flags) Bind(f *pflag.FlagSet) {
 	f.StringVar(&p.s.PackageUser, "package-user", "", "dotnet: the user for the NuGet sources (default github); the token is $WAAS_PACKAGE_TOKEN")
 }
 
+// Environment is --environment.
+func (p *Flags) Environment() string { return p.s.Environment }
+
 // Root is the repository's root.
 func (p *Flags) Root() string { return p.s.Root }
 

@@ -139,20 +139,20 @@ inputs:
 
 outputs:
   duration:
-    description: 'Duration of the Deployment'
-    value: ${{ steps.calculate-duration.outputs.duration }}
+    description: 'How long the deploy took, in seconds'
+    value: ${{ steps.deploy.outputs.duration || steps.decide.outputs.duration }}
   no-changes:
-    description: 'Toggle to skip build and publish if image is up-to-date'
-    value: ${{ steps.confirm-image-tag.outputs.no-changes || 'false' }}
+    description: "'true' when the values already held this run's image"
+    value: ${{ steps.decide.outputs.no-changes || 'false' }}
   promoted:
     description: "'true' when the source environment's image was promoted instead of built"
-    value: ${{ steps.promote.outputs.promoted || 'false' }}
-  projectStatus:
-    description: 'Project build status'
-    value: ${{ steps.determine-project-status.outputs.projectStatus }}
+    value: ${{ steps.decide.outputs.promoted || 'false' }}
+  build-status:
+    description: "'success' or 'failure'"
+    value: ${{ steps.deploy.outputs.status || steps.decide.outputs.status }}
   status:
-    description: 'Docker build status'
-    value: ${{ steps.determine-project-status.outputs.projectStatus }}
+    description: "'success' or 'failure'"
+    value: ${{ steps.deploy.outputs.status || steps.decide.outputs.status }}
 
 runs:
   using: "composite"
@@ -169,120 +169,99 @@ runs:
         vault_secret_path: ${{ inputs.vault_secret_path }}
         gcp_project: ${{ inputs.gcp_project }}
 
-    # The run's image tag, worked out once: every step below uses this value.
-    - name: Image tag
-      id: image-tag
-      shell: bash
-      run: echo "tag=build-$GITHUB_RUN_NUMBER-sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-    - name: Promote the source environment's image
-      id: promote
-      if: inputs.promote == 'true' && inputs.promote_from_service != '' && inputs.promote_from_environment != ''
-      uses: rollwright/waas/workflow-templates/workload/shared/promote-image@main
-      with:
-        service: ${{ inputs.service }}
-        source_service: ${{ inputs.promote_from_service }}
-        source_environment: ${{ inputs.promote_from_environment }}
-        environment: ${{ inputs.environment }}
-        target: ${{ inputs.gitops }}
-        source_target: ${{ inputs.promote_from_gitops }}
-        artifact_registry: ${{ env.ARTIFACT_REGISTRY }}
-        git_token: ${{ env.GIT_TOKEN }}
-        gitops_repo: ${{ inputs.gitops_repo }}
-        git_ref: ${{ inputs.git_ref }}
-        dashboard_url: ${{ inputs.dashboard_url }}
-        signing_key: ${{ inputs.signing_key }}
-        signing_keyless: ${{ inputs.signing_keyless }}
-        signing_identity: ${{ inputs.signing_identity }}
-        signing_issuer: ${{ inputs.signing_issuer }}
-        github_token: ${{ github.token }}
-
-    - name: Confirm if Image Tag Needs Update
-      id: confirm-image-tag
-      if: steps.promote.outputs.promoted != 'true'
-      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/confirm-image-tag@main
-      with:
-        image_tag: ${{ steps.image-tag.outputs.tag }}
-        image_repository: ${{ env.ARTIFACT_REGISTRY }}/${{ inputs.service }}
-        target: ${{ inputs.gitops }}
-        service: ${{ inputs.service }}
-        environment: ${{ inputs.environment }}
-        git_token: ${{ env.GIT_TOKEN }}
-        gitops_repo: ${{ inputs.gitops_repo }}
-        git_ref: ${{ inputs.git_ref }}
-        dashboard_url: ${{ inputs.dashboard_url }}
-    
-    # Before the build, while the GitOps checkout confirm made is still here:
-    # the registry accepts the image and the GitOps repository takes the tag.
-    # A build that can't land fails now, not at its end.
-    - name: Authenticate with Google Cloud
-      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
-      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
-      with:
-        registry: ${{ env.ARTIFACT_REGISTRY }}
-
-    - name: Preflight
-      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
-      shell: bash
-      env:
-        REPOSITORY: ${{ env.ARTIFACT_REGISTRY }}/${{ inputs.service }}
-      run: waas preflight --registry "$REPOSITORY" --gitops-dir .
-
-    - name: Set start timestamp
-      id: start-time
-      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
-      shell: bash
-      run: |
-        echo "timestamp=$EPOCHSECONDS" >> "$GITHUB_OUTPUT"
-
     - name: Validate project type
-      id: validate-project-type
-      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
       shell: bash
       env:
         PROJECT_TYPE: ${{ inputs.project_type }}
         SUPPORTED_TYPES: ${{ inputs.project_list }}
       run: |
-        VALID_PROJECT_TYPE="false"
-
-        echo "[INFO] - Raw project type: $PROJECT_TYPE"
-        echo "[INFO] - Supported types: ${SUPPORTED_TYPES[*]}"
-
-        # Convert to lowercase
-        PROJECT_TYPE=$(echo "$PROJECT_TYPE" | tr '[:upper:]' '[:lower:]')
-        echo "[INFO] - Normalized project type: $PROJECT_TYPE"
-
-        # Convert SUPPORTED_TYPES string → bash array
-        eval "SUPPORTED_ARRAY=${SUPPORTED_TYPES}"
-
-        # Validate project type
-        if [[ ! " ${SUPPORTED_ARRAY[@]} " =~ " ${PROJECT_TYPE} " ]]; then
-          echo "[INFO] - ❌ Unsupported project type: $PROJECT_TYPE"
-          echo "[INFO] - ✅ Supported types: ${SUPPORTED_ARRAY[*]}"
-          echo "## ❌ Unsupported project type: $PROJECT_TYPE" >> $GITHUB_STEP_SUMMARY
-          echo "✅ Supported types: ${SUPPORTED_ARRAY[*]}" >> $GITHUB_STEP_SUMMARY
+        type=$(echo "$PROJECT_TYPE" | tr '[:upper:]' '[:lower:]')
+        eval "supported=${SUPPORTED_TYPES}"
+        if [[ ! " ${supported[*]} " =~ " ${type} " ]]; then
+          echo "::error::Unsupported project type: $PROJECT_TYPE (supported: ${supported[*]})"
+          echo "## ❌ Unsupported project type: $PROJECT_TYPE" >> "$GITHUB_STEP_SUMMARY"
           exit 1
-        else
-          echo "[INFO] - ✅ Valid project type: $PROJECT_TYPE"
-          VALID_PROJECT_TYPE="true"
         fi
 
-        echo "project-type=$PROJECT_TYPE" >> $GITHUB_OUTPUT
-        echo "valid-project-type=$VALID_PROJECT_TYPE" >> $GITHUB_OUTPUT
-    
+    - name: Authenticate with Google Cloud
+      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
+      with:
+        registry: ${{ env.ARTIFACT_REGISTRY }}
+
+    # waas deploy runs twice: this first call promotes, or stops when the
+    # values hold this run's image already, before any toolchain is set up.
+    # Its arguments are kept for the second call, which builds.
+    - name: Promote, or decide to build
+      id: decide
+      shell: bash
+      env:
+        SERVICE: ${{ inputs.service }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        GITOPS: ${{ inputs.gitops }}
+        GITOPS_REPO: ${{ inputs.gitops_repo }}
+        GIT_REF: ${{ inputs.git_ref }}
+        PROMOTE: ${{ inputs.promote == 'true' && inputs.promote_from_service != '' && inputs.promote_from_environment != '' }}
+        FROM_SERVICE: ${{ inputs.promote_from_service }}
+        FROM_ENVIRONMENT: ${{ inputs.promote_from_environment }}
+        FROM_GITOPS: ${{ inputs.promote_from_gitops }}
+        PROJECT_TYPE: ${{ inputs.project_type }}
+        DIRECTORY: ${{ inputs.directory }}
+        NX_PROJECT: ${{ inputs.nx_project }}
+        BUILD_CONFIGURATION: ${{ inputs.build_configuration }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        DOCKER_TARGET: ${{ inputs.docker_target }}
+        GITHUB_PACKAGES: ${{ inputs.github_packages }}
+        NUGET_SOURCES: ${{ inputs.nuget_sources }}
+        PACKAGE_USER: ${{ github.actor }}
+        TESTS: ${{ inputs.tests }}
+        SIGNING_KEY: ${{ inputs.signing_key }}
+        SIGNING_KEYLESS: ${{ inputs.signing_keyless == 'true' }}
+        SIGNING_IDENTITY: ${{ inputs.signing_identity }}
+        SIGNING_ISSUER: ${{ inputs.signing_issuer }}
+        DASHBOARD_URL: ${{ inputs.dashboard_url }}
+        WAAS_GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        args=(--service "$SERVICE" --environment "$ENVIRONMENT" --gitops "$GITOPS"
+          --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF"
+          --type "$PROJECT_TYPE" --directory "$DIRECTORY" --nx-project "$NX_PROJECT" --configuration "$BUILD_CONFIGURATION"
+          --dockerfile "$DOCKERFILE" --docker-target "$DOCKER_TARGET" --tests "$TESTS"
+          --signing-key "$SIGNING_KEY" --signing-keyless="$SIGNING_KEYLESS"
+          --signing-identity "$SIGNING_IDENTITY" --signing-issuer "$SIGNING_ISSUER"
+          --dashboard-url "$DASHBOARD_URL")
+        if [[ "$PROMOTE" == "true" ]]; then
+          args+=(--promote-from-service "$FROM_SERVICE" --promote-from-environment "$FROM_ENVIRONMENT"
+            --promote-from-gitops "$FROM_GITOPS")
+        fi
+        # GitHub Packages: credentials for the NuGet sources and two build
+        # secrets, github_token and nuget_auth; never build arguments.
+        if [[ "$GITHUB_PACKAGES" == "true" ]]; then
+          args+=(--nuget-source "$NUGET_SOURCES" --package-user "$PACKAGE_USER"
+            --secret id=github_token,env=WAAS_PACKAGE_TOKEN --secret id=nuget_auth,env=NUGET_AUTH)
+        fi
+        printf '%s\0' "${args[@]}" > "$RUNNER_TEMP/waas-deploy-args"
+        waas deploy "${args[@]}" --until decide
+
     - name: Checkout Repository
-      if: steps.promote.outputs.promoted != 'true' && steps.confirm-image-tag.outputs.no-changes != 'true'
-      id: checkout-repository
+      if: steps.decide.outputs.needs-build == 'true'
       uses: actions/checkout@v5
 
-    # The tests run from this checkout. waas checks every path they name
-    # before the first runs, so a missing post_build file fails before the build.
-    - name: Set up the WaaS CLI
-      if: steps.checkout-repository.outcome == 'success' && inputs.tests != ''
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+    # The toolchain the build needs, only when there is one to run.
+    - name: Setup .NET
+      if: steps.decide.outputs.needs-build == 'true' && (inputs.project_type == 'dotnet' || inputs.project_type == '.net')
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ inputs.dotnet_version }}
+
+    - name: Setup Node.js
+      if: steps.decide.outputs.needs-build == 'true' && inputs.project_type == 'nx'
+      uses: actions/setup-node@v6.3.0
+      with:
+        node-version: ${{ inputs.node_version }}
+        cache: 'npm'
 
     - name: Set up jig
-      if: steps.checkout-repository.outcome == 'success' && join(fromJSON(inputs.tests || '[]').*.jig, '') != ''
+      if: steps.decide.outputs.needs-build == 'true' && join(fromJSON(inputs.tests || '[]').*.jig, '') != ''
       shell: bash
       env:
         JIG_VERSION: ${{ inputs.jig_version }}
@@ -293,141 +272,40 @@ runs:
         curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
         echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
 
-    - name: Tests before the build
-      id: pre-build-tests
-      if: steps.checkout-repository.outcome == 'success' && inputs.tests != ''
+    - name: Set up Docker Buildx
+      if: steps.decide.outputs.needs-build == 'true'
+      uses: docker/setup-buildx-action@v4.0.0
+      with:
+        driver-opts: |
+          image=moby/buildkit:buildx-stable-1
+      continue-on-error: true   # without buildx, waas builds with docker build
+
+    # Preflight, the pre_build tests, the project and image builds, the
+    # post_build tests, the push, signing, and the GitOps write.
+    - name: Build and deploy
+      id: deploy
+      if: steps.decide.outputs.needs-build == 'true'
       shell: bash
       env:
-        TESTS: ${{ inputs.tests }}
-        SERVICE: ${{ inputs.service }}
-      run: waas test --phase pre_build --tests "$TESTS" --service "$SERVICE"
-
-    - name: Build .NET Project
-      id: build-dotnet
-      if: >
-        steps.validate-project-type.outputs.project-type == 'dotnet' || 
-        steps.validate-project-type.outputs.project-type == '.net'
-      uses: rollwright/waas/workflow-templates/workload/templates/dotnet@main
-      with:
-        directory: ${{ inputs.directory }}
-        dotnet_version: ${{ inputs.dotnet_version }}
-        github_packages: ${{ inputs.github_packages }}
-        nuget_sources: ${{ inputs.nuget_sources }}
-        package_user: ${{ github.actor }}
-        package_token: ${{ github.token }}
-
-    - name: Build Nx Project
-      id: build-nx
-      if: steps.validate-project-type.outputs.project-type == 'nx'
-      uses: rollwright/waas/workflow-templates/workload/templates/nx@main
-      with:
-        nx_project: ${{ inputs.nx_project }}
-        environment: ${{ inputs.environment }}
-        node_version: ${{ inputs.node_version }}
-
-    - name: Determine project status
-      id: determine-project-status
-      if: failure()
-      shell: bash
-      env:
-        projectStatus: failure
+        WAAS_GITHUB_TOKEN: ${{ github.token }}
+        WAAS_PACKAGE_TOKEN: ${{ github.token }}
+        NUGET_AUTH: ${{ inputs.github_packages == 'true' && format('Username={0};Password={1}', github.actor, github.token) || '' }}
       run: |
-        echo "[INFO] Final project status determined: $projectStatus"
-        echo "projectStatus=$projectStatus" >> $GITHUB_OUTPUT
-
-    - name: Build and Publish Docker Image
-      id: build-and-publish
-      if: >
-        steps.confirm-image-tag.outputs.no-changes!= 'true' && 
-        steps.validate-project-type.outputs.valid-project-type == 'true'
-      uses: rollwright/waas/workflow-templates/workload/shared/build-and-publish@main
-      with:
-        image_tag: ${{ steps.image-tag.outputs.tag }}
-        artifact_registry: ${{ env.ARTIFACT_REGISTRY }}
-        build_configuration: ${{ inputs.build_configuration }}
-        directory: ${{ inputs.directory }}
-        dockerfile: ${{ inputs.dockerfile }}
-        docker_target: ${{ inputs.docker_target }}
-        environment: ${{ inputs.environment }}
-        git_token: ${{ env.GIT_TOKEN }}
-        gitops_repo: ${{ inputs.gitops_repo }}
-        git_ref: ${{ inputs.git_ref }}
-        dashboard_url: ${{ inputs.dashboard_url }}
-        signing_key: ${{ inputs.signing_key }}
-        signing_keyless: ${{ inputs.signing_keyless }}
-        signing_identity: ${{ inputs.signing_identity }}
-        signing_issuer: ${{ inputs.signing_issuer }}
-        nx_project: ${{ inputs.nx_project }}
-        project_type: ${{ inputs.project_type }}
-        service: ${{ inputs.service }}
-        gitops: ${{ inputs.gitops }}
-        tests: ${{ inputs.tests }}
-        github_packages: ${{ inputs.github_packages }}
-        package_user: ${{ github.actor }}
-        package_token: ${{ github.token }}
-
-    - name: Calculate duration
-      id: calculate-duration
-      if: >
-        always() && 
-        steps.confirm-image-tag.outputs.no-changes!= 'true' && 
-        steps.validate-project-type.outputs.valid-project-type == 'true'
-      shell: bash
-      run: |
-        echo "Start time from outputs: ${{ steps.start-time.outputs.timestamp }}"
-        echo "Current time (EPOCHSECONDS): $EPOCHSECONDS"
-        echo "Current time (date +%s): $(date +%s)"
-        
-        current_time=$EPOCHSECONDS
-        start_time=${{ steps.start-time.outputs.timestamp }}
-        duration=$((current_time - start_time))
-        
-        echo "Calculated duration: $duration seconds"
-        echo "duration=$duration" >> $GITHUB_OUTPUT
-
-    - name: Determine docker build status
-      id: determine-status
-      if: >
-        always() &&
-        steps.confirm-image-tag.outputs.no-changes != 'true' && 
-        steps.validate-project-type.outputs.valid-project-type == 'true'
-      shell: bash
-      run: |
-        if [[ "${{ steps.build-and-publish.outcome }}" == "success" ]]; then
-          status="success"
-        elif [[ "${{ steps.build-and-publish.outcome }}" == "failure" ]]; then
-          status="failure"
-        else
-          status="unknown"
-        fi
-
-        # 1. Prefer output if build step reported failure
-        if [[ -n "${{ steps.determine-project-status.outputs.projectStatus }}" ]]; then
-          status="${{ steps.determine-project-status.outputs.projectStatus }}"
-        fi
-
-        # 2. Override with explicit output from build-and-publish if available
-        if [[ -n "${{ steps.build-and-publish.outputs.status }}" ]]; then
-          status="${{ steps.build-and-publish.outputs.status }}"
-        fi
-
-        echo "[INFO] Final status determined: $status"
-        echo "status=$status" >> $GITHUB_OUTPUT
+        set -euo pipefail
+        mapfile -d '' args < "$RUNNER_TEMP/waas-deploy-args"
+        waas deploy "${args[@]}"
 
     - name: Collect Metrics for ${{ inputs.service }}
       id: collect-metrics
-      if: >
-        always() &&
-        steps.confirm-image-tag.outputs.no-changes!= 'true' && 
-        steps.validate-project-type.outputs.valid-project-type == 'true'
+      if: always() && steps.decide.outputs.no-changes != 'true' && steps.decide.outputs.outcome != ''
       uses: rollwright/waas/workflow-templates/workload/utils/collect-metrics@main
       with:
         service: ${{ inputs.service }}
         service_type: ${{ inputs.service_type }}
         environment: ${{ inputs.environment }}
-        status: ${{ steps.determine-status.outputs.status }}
-        duration: ${{ steps.calculate-duration.outputs.duration }}
-        image_tag: ${{ steps.build-and-publish.outputs.image_tag }}
+        status: ${{ steps.deploy.outputs.status || steps.decide.outputs.status }}
+        duration: ${{ steps.deploy.outputs.duration || steps.decide.outputs.duration }}
+        image_tag: ${{ steps.deploy.outputs.image-tag || steps.decide.outputs.image-tag }}
         waas_api_url: ${{ env.WAAS_API_URL }}
         waas_api_key: ${{ env.WAAS_API_KEY }}
       continue-on-error: true

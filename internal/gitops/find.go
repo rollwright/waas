@@ -137,3 +137,25 @@ func Find(dir, path string, key Path) (string, error) {
 	}
 	return matches[0], nil
 }
+
+// Open checks t, then finds, reads and parses the values file in dir that
+// holds its key. A key no file holds, or several do, is a *NotFound.
+func Open(dir string, t Target) (Paths, string, *Doc, error) {
+	p, err := Check(t)
+	if err != nil {
+		return p, "", nil, err
+	}
+	file, err := Find(dir, t.Path, p.Key)
+	if err != nil {
+		return p, "", nil, err
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, file))
+	if err != nil {
+		return p, file, nil, err
+	}
+	doc, err := Parse(raw)
+	if err != nil {
+		return p, file, nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return p, file, doc, nil
+}

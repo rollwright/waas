@@ -99,3 +99,25 @@ func (i Image) WithBuildArgs(args [][2]string) Image {
 	i.BuildArgs = withArgs(i.BuildArgs, args)
 	return i
 }
+
+// Docker builds on this machine: the project's commands, then the image
+// with buildx where it is installed, else docker build.
+type Docker struct{}
+
+// Project builds p; a type without a project build does nothing.
+func (Docker) Project(ctx context.Context, p Project, out io.Writer) error {
+	if _, none := p.(None); none {
+		return nil
+	}
+	return Run(ctx, p, out)
+}
+
+// Image builds img, and pushes it unless img.Load.
+func (Docker) Image(ctx context.Context, img Image, out io.Writer) error {
+	return img.Build(ctx, Buildx(ctx), out)
+}
+
+// Push pushes a loaded img.
+func (Docker) Push(ctx context.Context, img Image, out io.Writer) error {
+	return img.Push(ctx, out)
+}

@@ -8,15 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/rollwright/waas/internal/ci"
+	dep "github.com/rollwright/waas/internal/deploy"
 	"github.com/rollwright/waas/internal/gitops"
 )
 
@@ -69,23 +67,12 @@ func (w *Where) Resolve() (gitops.Target, gitops.Paths, error) {
 
 // Find resolves the target and finds and reads its values file.
 func (w *Where) Find() (gitops.Target, gitops.Paths, string, *gitops.Doc, error) {
-	t, p, err := w.Resolve()
+	t, _, err := w.Resolve()
 	if err != nil {
-		return t, p, "", nil, err
+		return t, gitops.Paths{}, "", nil, err
 	}
-	file, err := gitops.Find(w.dir, t.Path, p.Key)
-	if err != nil {
-		return t, p, "", nil, err
-	}
-	raw, err := os.ReadFile(filepath.Join(w.dir, file))
-	if err != nil {
-		return t, p, file, nil, err
-	}
-	doc, err := gitops.Parse(raw)
-	if err != nil {
-		return t, p, file, nil, fmt.Errorf("%s: %w", file, err)
-	}
-	return t, p, file, doc, nil
+	p, file, doc, err := gitops.Open(w.dir, t)
+	return t, p, file, doc, err
 }
 
 func targetOutputs(t gitops.Target) [][2]string {
@@ -119,29 +106,8 @@ func (d *deploy) flags(fs *pflag.FlagSet) {
 	fs.StringVar(&d.dashboardURL, "dashboard-url", "", "a link to the deployment for the summary; {environment} and {app} (the values file's name) are filled in")
 }
 
-// deploySummary is the deployment as a small table, with a link to it when
-// there is a dashboard.
+// deploySummary is the deployment's summary.
 func deploySummary(c ci.Context, w Where, d deploy, file, image, result string) string {
-	commit := c.Commit()
-	if len(commit) > 7 {
-		commit = commit[:7]
-	}
-	var b strings.Builder
-	b.WriteString("## Deploy\n\n| | |\n|---|---|\n")
-	for _, row := range [][2]string{
-		{"Service", "`" + w.service + "`"},
-		{"Environment", w.environment},
-		{"Image", "`" + image + "`"},
-		{"Commit", "`" + commit + "`"},
-		{"Result", result},
-		{"GitOps", "`" + file + "`"},
-	} {
-		fmt.Fprintf(&b, "| %s | %s |\n", row[0], row[1])
-	}
-	if d.dashboardURL != "" {
-		app := strings.TrimSuffix(strings.TrimSuffix(path.Base(file), ".yaml"), ".yml")
-		url := strings.NewReplacer("{environment}", w.environment, "{app}", app).Replace(d.dashboardURL)
-		fmt.Fprintf(&b, "\n[View the deployment](%s)\n", url)
-	}
-	return b.String()
+	return dep.Summary(dep.Row{Service: w.service, Environment: w.environment, Image: image, Commit: c.Commit(),
+		Result: result, File: file, DashboardURL: d.dashboardURL})
 }
