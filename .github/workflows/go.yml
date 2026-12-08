@@ -24,6 +24,6 @@ jobs:
         with:
           go-version-file: go.mod
       # The signing tests run the real cosign
-      - uses: sigstore/cosign-installer@v4.1.3
+      - uses: sigstore/cosign-installer@v4.1.4
       - name: Check
         run: make check
