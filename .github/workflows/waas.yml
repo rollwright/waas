@@ -54,6 +54,11 @@ on:
         required: false
         type: boolean
         default: true
+      jig_version:
+        description: "The jig release that runs the services' jig tests, such as v0.1.0. Empty: the latest"
+        required: false
+        type: string
+        default: ''
       dashboard_url:
         description: "Link to a deployment in the GitOps controller (e.g. Argo CD), shown in the run's summary; {environment} and {app} (the service's values file, environment/<environment>/<app>.yaml) are filled in. Empty: no link"
         required: false
@@ -160,6 +165,8 @@ jobs:
           service: ${{ env.SERVICE }}-${{ env.DOMAIN }}
           gitops: ${{ matrix.service.gitops && toJSON(matrix.service.gitops) || '' }}
           dashboard_url: ${{ inputs.dashboard_url }}
+          tests: ${{ matrix.service.tests && toJSON(matrix.service.tests) || '' }}
+          jig_version: ${{ inputs.jig_version }}
           signing_key: ${{ needs.plan.outputs.signing_key }}
           signing_keyless: ${{ needs.plan.outputs.signing_keyless }}
           signing_identity: ${{ needs.plan.outputs.signing_identity }}

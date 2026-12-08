@@ -188,6 +188,7 @@ func checkEntry(i int, e Entry, add func(string, ...any)) {
 		}
 	}
 	parseValues(fmt.Sprintf("service at index %d: values", i), e["values"], add)
+	parseTests(fmt.Sprintf("service at index %d: tests", i), e["tests"], add)
 }
 
 // parseRepositories reads "repositories", each repository's defaults; nil
@@ -208,6 +209,7 @@ func parseRepositories(v any, add func(string, ...any)) map[string]any {
 			continue
 		}
 		parseValues("repositories."+name+".values", obj["values"], add)
+		parseTests("repositories."+name+".tests", obj["tests"], add)
 	}
 	return repos
 }

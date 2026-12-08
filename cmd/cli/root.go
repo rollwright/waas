@@ -7,7 +7,7 @@ import (
 // binary is the program's name, as it prints it.
 const binary = "waas"
 
-// Command is the waas command: validate, plan, matrix and version.
+// Command is the waas command: validate, plan, matrix, test and version.
 func Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           binary,
@@ -15,6 +15,6 @@ func Command() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	cmd.AddCommand(validateCmd(), planCmd(), matrixCmd(), versionCmd())
+	cmd.AddCommand(validateCmd(), planCmd(), matrixCmd(), testCmd(), versionCmd())
 	return cmd
 }

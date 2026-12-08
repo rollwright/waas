@@ -6,6 +6,7 @@
 //	waas validate -f services
 //	waas plan -f services/shop --catalog services/services --repository shop --branch dev
 //	waas matrix -f services/shop --catalog services/services --repository shop
+//	waas test --phase pre_build -f services --service api
 //
 // A services file is YAML (.yaml, .yml) or JSON (.json), and a path may leave
 // the extension off: "services" is services.yaml, services.yml or

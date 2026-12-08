@@ -99,6 +99,16 @@ inputs:
     description: "Link to the deployment in the GitOps controller (e.g. Argo CD); {environment} and {app} (the values file the service is in, environment/<environment>/<app>.yaml) are filled in. Empty: no link"
     required: false
     default: ''
+  tests:
+    description: >-
+      The service's tests as JSON, its plan entry's "tests". pre_build tests run before the build, post_build
+      tests on the built image before it is pushed. Empty: none
+    required: false
+    default: ''
+  jig_version:
+    description: "The jig release for jig tests, such as v0.1.0. Empty: the latest"
+    required: false
+    default: ''
   signing_key:
     description: 'A cosign key reference to sign images with (gcpkms://...). Empty, and signing_keyless not true: not signed'
     required: false
@@ -234,6 +244,33 @@ runs:
       id: checkout-repository
       uses: actions/checkout@v5
 
+    # The tests run from this checkout. waas checks every path they name
+    # before the first runs, so a missing post_build file fails before the build.
+    - name: Set up the WaaS CLI
+      if: steps.checkout-repository.outcome == 'success' && inputs.tests != ''
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    - name: Set up jig
+      if: steps.checkout-repository.outcome == 'success' && join(fromJSON(inputs.tests || '[]').*.jig, '') != ''
+      shell: bash
+      env:
+        JIG_VERSION: ${{ inputs.jig_version }}
+        JIG_INSTALL_DIR: ${{ runner.temp }}/jig-bin
+        JIG_REQUIRE_SIGNATURE: 'true'
+      run: |
+        set -euo pipefail
+        curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
+        echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
+
+    - name: Tests before the build
+      id: pre-build-tests
+      if: steps.checkout-repository.outcome == 'success' && inputs.tests != ''
+      shell: bash
+      env:
+        TESTS: ${{ inputs.tests }}
+        SERVICE: ${{ inputs.service }}
+      run: waas test --phase pre_build --tests "$TESTS" --service "$SERVICE"
+
     - name: Build .NET Project
       id: build-dotnet
       if: >
@@ -293,6 +330,7 @@ runs:
         project_type: ${{ inputs.project_type }}
         service: ${{ inputs.service }}
         gitops: ${{ inputs.gitops }}
+        tests: ${{ inputs.tests }}
         github_packages: ${{ inputs.github_packages }}
         package_user: ${{ github.actor }}
         package_token: ${{ github.token }}
