@@ -1,7 +1,8 @@
 // Package cli is the waas command: it does the data work of WaaS's
 // workflows. It reads the services file, answers what a repository deploys,
-// and routes a push to its environment. It prints JSON, and inside GitHub
-// Actions also sets the step's outputs and summary.
+// and routes a push to its environment. It prints JSON, and reports to the
+// CI it runs in (package ci): inside GitHub Actions the step's outputs and
+// summary, elsewhere the summary on stderr.
 //
 //	waas validate -f services
 //	waas plan -f services/shop --catalog services/services --repository shop --branch dev

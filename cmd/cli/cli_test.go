@@ -13,6 +13,7 @@ import (
 func outputs(t *testing.T, args ...string) map[string]string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "out")
+	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_OUTPUT", path)
 	t.Setenv("GITHUB_STEP_SUMMARY", filepath.Join(t.TempDir(), "summary"))
 	var stdout bytes.Buffer
@@ -79,6 +80,7 @@ func TestPlan_GitOpsSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := filepath.Join(dir, "summary")
+	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_OUTPUT", filepath.Join(dir, "out"))
 	t.Setenv("GITHUB_STEP_SUMMARY", summary)
 	if err := run([]string{"plan", "-f", file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
@@ -132,6 +134,7 @@ func run(args []string, stdout io.Writer) error {
 }
 
 func TestTest(t *testing.T) {
+	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_STEP_SUMMARY", filepath.Join(t.TempDir(), "summary"))
 	root := t.TempDir()
 	file := filepath.Join(root, "s.json")
@@ -185,5 +188,31 @@ func TestTest(t *testing.T) {
 		if err := run(strings.Fields(args), io.Discard); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", args, err, want)
 		}
+	}
+}
+
+func TestPlain(t *testing.T) {
+	t.Setenv("GITHUB_ACTIONS", "")
+	t.Setenv("WAAS_BRANCH", "main")
+	file := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(file, []byte(`{"services": [{"name": "a"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd := Command()
+	cmd.SetArgs([]string{"plan", "-f", file})
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), `"name": "production"`) {
+		t.Errorf("the branch from WAAS_BRANCH routes to production:\n%s", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "## Plan") {
+		t.Errorf("plain prints the summary:\n%s", stderr.String())
+	}
+	if err := run([]string{"plan", "--ci", "travis", "-f", file}, io.Discard); err == nil || !strings.Contains(err.Error(), `unknown CI "travis"`) {
+		t.Errorf("--ci travis: %v", err)
 	}
 }

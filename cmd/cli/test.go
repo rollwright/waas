@@ -8,12 +8,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/rollwright/waas/internal/actions"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/tests"
 )
 
-func testCmd() *cobra.Command {
+func testCmd(a *app) *cobra.Command {
 	var r services.Request
 	var o tests.Options
 	var phase, list string
@@ -34,6 +33,9 @@ reads it. Every path the tests name, whatever their phase, is checked under
 			if !slices.Contains(services.Phases, o.Phase) {
 				return fmt.Errorf("test: --phase is %s or %s", services.PreBuild, services.PostBuild)
 			}
+			if !cmd.Flags().Changed("tests") {
+				a.fill(&r)
+			}
 			all, err := testsFor(cmd.Flags().Changed("tests"), list, r)
 			if err != nil {
 				return err
@@ -49,7 +51,7 @@ reads it. Every path the tests name, whatever their phase, is checked under
 			if len(results) == 0 {
 				fmt.Fprintf(o.Out, "no %s tests\n", o.Phase)
 			}
-			if err := actions.Summary(testSummary(o.Phase, results)); err != nil {
+			if err := a.ci.Summary(testSummary(o.Phase, results)); err != nil {
 				return err
 			}
 			return runErr
