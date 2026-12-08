@@ -114,6 +114,13 @@ func TestOverall(t *testing.T) {
 	}
 }
 
+func TestExpect(t *testing.T) {
+	got := Expect([]Result{{Service: "b", Status: Success}}, []string{"a", "b"})
+	if len(got) != 2 || got[0] != (Result{Service: "a", Status: Failure}) || Overall(got, "").Status != Failure {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestReadWrite(t *testing.T) {
 	dir := t.TempDir()
 	for _, r := range []Result{{Service: "b", Status: Success}, {Service: "a", Status: Failure}} {

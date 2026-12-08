@@ -95,6 +95,14 @@ func TestNotify_Results(t *testing.T) {
 	if err != nil || len(*got) != 1 || !strings.Contains(outs, "\nfalse\n") {
 		t.Fatalf("quiet run sent: %v %s", err, outs)
 	}
+	// A service expected without a result failed before writing one.
+	if _, _, err := run(t, "--kind", "workload", "--results", same, "--expect", "web-staging,api-staging", "--webhook", srv.URL); err != nil || len(*got) != 2 {
+		t.Fatalf("expect: %v", err)
+	}
+	if s := text((*got)[1]); !strings.Contains(s, "❌ Deployment failed") || !strings.Contains(s, "• api-staging: ❌ failed") {
+		t.Fatalf("%s", s)
+	}
+	*got = (*got)[:1]
 	// The job failed though its results didn't say so: a deploy failed early.
 	if _, _, err := run(t, "--kind", "workload", "--results", same, "--status", "failure", "--webhook", srv.URL); err != nil || len(*got) != 2 {
 		t.Fatalf("job failure: %v", err)

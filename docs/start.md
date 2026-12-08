@@ -1,0 +1,56 @@
+# Start: GitHub Actions
+
+## Add the workflow
+
+Add a workflow to the service repository:
+
+```yaml
+name: Deploy
+
+on:
+  push:
+    branches: [dev, main]   # the branches your environments take
+
+jobs:
+  deploy:
+    uses: rollwright/waas/.github/workflows/waas.yml@v0
+    with:
+      project_type: dotnet
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
+```
+
+A deploy reads `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMAIL`, `WORKLOAD_IDENTITY_PROVIDER`, `WAAS_API_KEY` and `WAAS_API_URL`. Keep them where suits you:
+
+- **Repository or organization secrets** of those names, passed with `secrets: inherit`. No secret store needed.
+- **Vault:** the secrets `VAULT_ADDR`, `VAULT_ROLE` and `VAULT_SECRET_PATH` instead. WaaS logs in with the workflow's OIDC token (`id-token: write`) and reads the names as keys of that secret, KV 1 or 2.
+- **Google's Secret Manager:** a secret of each name, read with the job's Google credentials (`gcp_project` on `deploy`).
+
+A name that isn't there fails the deploy at its first step, listing every one missing. Values are masked in the log. Outside GitHub Actions, `eval "$(waas secrets load --from vault …)"` exports them in the shell.
+
+An organization can also keep its own copy of `waas.yml` in its GitOps repository, with its own defaults, and have its service repositories call that. The copy uses WaaS's actions as they are.
+
+Reference a release: `@v0` follows the latest `v0.x.y`, or pin an exact version such as `@v0.1.0`. [Releases](https://github.com/rollwright/waas/releases) lists them.
+
+Every input is in [the reference](reference/inputs.md). Deploying from GitLab or elsewhere: [GitLab](gitlab.md), [anywhere else](anywhere.md).
+
+## How a deployment runs
+
+[The architecture](../.github/workflows/docs/architecture.md) shows how a deployment flows, in diagrams.
+
+The workload workflow, [`.github/workflows/waas.yml`](../.github/workflows/waas.yml), runs in three stages; a push from a merged pull request deploys, and its branch decides the environment. Pull request rules are the repository's own (GitHub's rulesets and branch protection): WaaS deploys.
+
+1. **Plan.** [`plan`](../workflow-templates/workload/waas/plan) runs `waas plan`: it reads the services file, finds the environment the branch deploys to (from the file's `metadata.environments`, by default `dev` to staging and `main` to production), and gives that environment's name, domain and build configuration and the services that deploy there. A branch no environment takes deploys nothing.
+2. **Deploy** each service, in parallel, with [`deploy`](../workflow-templates/workload/waas/deploy), which loads its secrets (`waas secrets load`: Vault, Google's Secret Manager or the job's environment) and runs `waas deploy`:
+   - promotes the image the environment before runs, when it was built from the code being deployed (see [Promotion](promotion.md));
+   - stops when the values already hold the tag this run would write, as on a re-run;
+   - checks, pushing nothing, that the registry accepts the image and the GitOps repository accepts the tag, so a build that can't land fails before it starts;
+   - runs the `pre_build` tests, then builds the project for its type: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
+   - builds the image (buildx, or docker where buildx isn't there) with the type's build arguments, runs the `post_build` tests on it, and pushes it only when they pass;
+   - signs it when the services file asks, then writes it (its tag, or the fields [`values`](gitops.md#where-the-image-is-written) names) to the service's values file in the GitOps repository;
+   - sends the deployment's metrics to the WaaS dashboard API (`waas metrics record`), and keeps how the deploy ended for the run's notice.
+
+   The action calls `waas deploy` twice: first with `--until decide`, which promotes or stops on an unchanged tag with no toolchain set up; only when a build is needed does it set up .NET, Node or jig and run it again.
+3. **Notify.** Posts one notice for the run to Slack (`waas notify --results`), from every service's result: a line for each, failed when any deploy failed. It is sent only when a deploy changed something or failed.

@@ -112,19 +112,8 @@ defaults:
     shell: bash
 
 jobs:
-  # ----------------------------------------
-  # Step 1: PR Validation and Security Scan
-  # ----------------------------------------
-  validate:
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate PR Branch Rules
-        id: validate
-        uses: rollwright/waas/workflow-templates/shared/validate-pull-request@v0
-
   # -----------------------------
-  # Step 2: Plan
+  # Step 1: Plan
   # -----------------------------
   plan:
     if: >
@@ -161,7 +150,7 @@ jobs:
           vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   # --------------------------
-  # Step 3: Dynamic Deployment
+  # Step 2: Dynamic Deployment
   # --------------------------
   deploy:
     name: deploy-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
@@ -224,7 +213,7 @@ jobs:
           vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   # ----------------------------
-  # Step 4: Slack Notification
+  # Step 3: Slack Notification
   # ----------------------------
   notify:
     needs: [plan, deploy]

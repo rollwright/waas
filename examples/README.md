@@ -7,6 +7,14 @@ The smallest setup: a service repository calls WaaS's workflow, and one services
 - [`deploy.yml`](minimal/deploy.yml) is the whole workflow a service repository needs.
 - [`services/services.yaml`](minimal/services/services.yaml) declares two environments (`dev` to staging, `main` to production), defaults for two repositories, three services, and keyless image signing. `shop-api` deploys from `develop` instead of `dev`, and its chart takes `image.repository` and `image.tag`, so WaaS writes both (`values`); `shop-web` keeps the default, the tag alone. [`services/services.json`](minimal/services/services.json) is the same file in JSON; `deploy.yml` names `services.yaml` as the catalog, so the two can sit side by side.
 
+## gitlab
+
+[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) deploys `minimal`'s services file from GitLab CI/CD: it includes WaaS's [GitLab template](../gitlab/waas.yml) and sets where the GitOps repository is, the image the builds run in, and the registry login. The rest is the services file's.
+
+## plain
+
+[`deploy.sh`](plain/deploy.sh) deploys from any other CI, or a laptop, in plain shell: install the CLI, read the services file from the GitOps repository, `waas plan`, a `waas deploy --plan` per service, and one `waas notify` for the run.
+
 ## exampleorg
 
 A real platform, renamed. ExampleOrg runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one deploys the same way, and none of them carries deployment logic.

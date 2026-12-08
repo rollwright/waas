@@ -22,6 +22,25 @@ type Result struct {
 	// Status is success or failure.
 	Status string `json:"status"`
 	Image  string `json:"image,omitempty"`
+	// Tag is the image tag the run deploys; Duration how long it took, in
+	// seconds.
+	Tag      string `json:"tag,omitempty"`
+	Duration int    `json:"duration"`
+	// ServiceType is the service's type, for its record.
+	ServiceType string `json:"service_type,omitempty"`
+}
+
+// ReadOne is the result in file.
+func ReadOne(file string) (Result, error) {
+	var r Result
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return r, fmt.Errorf("%s: %w", file, err)
+	}
+	return r, nil
 }
 
 // Changed is whether the deploy changed what runs: it built or promoted.
@@ -61,16 +80,9 @@ func Read(dir string) ([]Result, error) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".json") {
 			return err
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		var r Result
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
+		r, err := ReadOne(path)
 		out = append(out, r)
-		return nil
+		return err
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Service < out[j].Service })
 	return out, err
@@ -90,6 +102,22 @@ type Run struct {
 	Environment string
 	// Lines is each deploy's line, by service.
 	Lines []string
+}
+
+// Expect adds a failed result for each service in want that results lack:
+// a deploy that failed before it wrote one, where the CI can't say so.
+func Expect(results []Result, want []string) []Result {
+	have := map[string]bool{}
+	for _, r := range results {
+		have[r.Service] = true
+	}
+	for _, s := range want {
+		if !have[s] {
+			results = append(results, Result{Service: s, Status: Failure})
+		}
+	}
+	sort.Slice(results, func(i, j int) bool { return results[i].Service < results[j].Service })
+	return results
 }
 
 // Overall is the run results make. job is the deploy job's own result

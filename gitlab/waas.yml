@@ -1,0 +1,90 @@
+# WaaS for GitLab CI/CD. Include it in .gitlab-ci.yml and a push to an
+# environment's branch deploys, as WaaS's GitHub workflow does:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/rollwright/waas/main/gitlab/waas.yml
+#   variables:
+#     WAAS_GITOPS_REPO: acme/gitops
+#
+# waas-plan reads the services file and runs waas plan; waas-deploy runs the
+# child pipeline it writes: a job per service (waas deploy --plan), then one
+# notice for the run. Every setting is a variable below; set yours in
+# .gitlab-ci.yml or the project's CI/CD variables. Secrets (GIT_TOKEN,
+# ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL, WAAS_API_URL, WAAS_API_KEY) are the
+# project's CI/CD variables, or Vault or Google's Secret Manager through
+# WAAS_SECRETS.
+
+variables:
+  # Where WaaS comes from: install.sh and gitlab/deploy.yml are read here.
+  WAAS_SOURCE: https://raw.githubusercontent.com/rollwright/waas/main
+  # The waas release, such as v1.2.3.
+  WAAS_VERSION: latest
+  # The image the plan and notify jobs run in; it needs sh, or apk to add
+  # curl, git and cosign.
+  WAAS_IMAGE: docker:cli
+  # The GitOps repository: owner/name on WAAS_GITOPS_HOST, or a git URL.
+  WAAS_GITOPS_REPO: ''
+  WAAS_GITOPS_HOST: $CI_SERVER_HOST
+  WAAS_GIT_REF: main
+  # The user GIT_TOKEN goes with: oauth2 for GitLab, x-access-token for GitHub.
+  WAAS_GIT_USER: oauth2
+  # Where the services file is: "gitops", WAAS_SERVICES_DIR in the GitOps
+  # repository, or "repository", WAAS_SERVICES_DIR in this one. The file is
+  # <dir>/<project name>, else the catalog <dir>/<WAAS_SERVICES_CATALOG>.
+  WAAS_SERVICES_FROM: gitops
+  WAAS_SERVICES_DIR: services
+  WAAS_SERVICES_CATALOG: services
+  # Whether the repository deploys several services.
+  WAAS_MONOREPO: 'true'
+  # waas secrets load's arguments, and the names it loads:
+  # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
+  # (signed in with WAAS_ID_TOKEN), or "--from gcp --gcp-project …".
+  WAAS_SECRETS: --from env
+  WAAS_SECRET_NAMES: ARTIFACT_REGISTRY,GIT_TOKEN
+  # The audience of WAAS_ID_TOKEN, for a Vault JWT login.
+  WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
+
+stages: [plan, deploy]
+
+.waas-cli:
+  image: $WAAS_IMAGE
+  before_script:
+    - if command -v apk >/dev/null; then apk add --no-cache curl git cosign >/dev/null; fi
+    - curl -fsSL --retry 3 "$WAAS_SOURCE/install.sh" | WAAS_INSTALL_DIR=/usr/local/bin sh
+
+waas-plan:
+  extends: .waas-cli
+  stage: plan
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+  id_tokens:
+    WAAS_ID_TOKEN:
+      aud: $WAAS_ID_TOKEN_AUDIENCE
+  script:
+    - eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
+    - |
+      dir="$WAAS_SERVICES_DIR"
+      if [ "$WAAS_SERVICES_FROM" = gitops ]; then
+        waas gitops clone "$WAAS_GITOPS_REPO" .waas-gitops --gitops-host "$WAAS_GITOPS_HOST" \
+          --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
+        dir=".waas-gitops/$WAAS_SERVICES_DIR"
+      fi
+      waas plan -f "$dir/$CI_PROJECT_NAME" --catalog "$dir/$WAAS_SERVICES_CATALOG" \
+        --monorepo="$WAAS_MONOREPO" > plan.json
+    - waas pipeline gitlab --plan plan.json --include "$WAAS_SOURCE/gitlab/deploy.yml" > waas-deploys.yml
+  artifacts:
+    paths: [plan.json, waas-deploys.yml]
+    expire_in: 1 day
+
+waas-deploy:
+  stage: deploy
+  needs: [waas-plan]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+  trigger:
+    include:
+      - artifact: waas-deploys.yml
+        job: waas-plan
+    strategy: depend

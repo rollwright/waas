@@ -101,7 +101,7 @@ func TestDeploy_DecideAndUnchanged(t *testing.T) {
 		t.Errorf("no repository: %v\n%s", err, out)
 	}
 	if rs, rerr := notify.Read(filepath.Dir(result)); rerr != nil || len(rs) != 1 ||
-		rs[0] != (notify.Result{Service: "api-staging", Environment: "staging", Status: "failure"}) {
+		rs[0] != (notify.Result{Service: "api-staging", Environment: "staging", Status: "failure", Tag: "build-12-sha-0bf6e22"}) {
 		t.Errorf("result: %+v %v", rs, rerr)
 	}
 	for _, args := range [][]string{{"--until", "later", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {

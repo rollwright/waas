@@ -16,6 +16,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	var m notify.Message
 	var kind, status, results, webhook string
 	var always bool
+	var expect []string
 	cmd := &cobra.Command{
 		Use:   "notify",
 		Short: "tell a Slack channel how a run went",
@@ -45,7 +46,7 @@ sent.`,
 				if err != nil {
 					return err
 				}
-				run := notify.Overall(rs, status)
+				run := notify.Overall(notify.Expect(rs, expect), status)
 				m.Status, m.Services = run.Status, run.Lines
 				if m.Environment == "" {
 					m.Environment = run.Environment
@@ -83,6 +84,7 @@ sent.`,
 	f.StringVar(&m.Environment, "environment", "", "the environment (default with --results: the deploys', when they share one)")
 	f.StringVar(&m.Mention, "mention", "", "who to call: @channel, @here, or a Slack user or group id")
 	f.StringVar(&results, "results", "", "a directory of deploy results: notify for the whole run")
+	f.StringSliceVar(&expect, "expect", nil, "with --results: the services that deploy; one without a result failed (for a CI that can't say a job failed)")
 	f.BoolVar(&always, "always", false, "with --results: notify even when nothing changed and nothing failed")
 	f.StringVar(&webhook, "webhook", "", "the Slack incoming webhook (default: $SLACK_WEBHOOK_URL)")
 	cmd.PreRun = func(*cobra.Command, []string) {

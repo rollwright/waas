@@ -1,0 +1,32 @@
+# Developing WaaS
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `.github/workflows/` | The reusable workflows: `waas.yml` (workloads), `iac-workflow-as-a-service.yml` (Terraform); `docs/architecture.md` |
+| `workflow-templates/workload/` | Workload actions: loading services, routing, deploying, project templates, GitOps updates, metrics |
+| `workflow-templates/infrastructure/` | Terraform actions: setup, plan, apply, security scans |
+| `workflow-templates/shared/` | `setup-waas`, `sign-image` and `verify-image` (cosign), `secrets` (and the Vault wrapper), gcloud authentication, Slack |
+| `cmd/`, `internal/`, `Makefile` | The `waas` CLI and its build |
+| `examples/` | A minimal setup, and a real platform's workflow and catalog |
+| `assets/` | The logo, `waas.svg` |
+
+## Building and releasing
+
+The `Makefile` runs what CI runs:
+
+| Target | Does |
+|---|---|
+| `make check` | `gofmt`, `go vet` and the tests: what a pull request must pass |
+| `make build` | `bin/waas` for this machine |
+| `make dist` | The release binaries and `checksums.txt`, in `dist/` |
+| `make release VERSION=v1.2.3` | The release commit and tag, every reference pinned (below) |
+
+To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, then push the tag it prints: `git push origin v1.2.3`.
+
+- On `main`, WaaS refers to its own workflows, actions and files at `@main`. `make release` writes a commit off `main` in which every one of those references, and every raw URL of `main` (the GitLab template, `install.sh`), names `v1.2.3`, and tags it. Everything a release runs is that release: pinning `@v1.2.3` pins all of it. The tag is never moved.
+- Pushing the tag runs the `Release` workflow: it checks and builds, signs the checksums with cosign (keyless, the workflow's GitHub identity), publishes the GitHub Release, and moves the major tag (`v1`) to it.
+- `setup-waas` installs the CLI that goes with the ref it runs at: a release's own binary at `@v1.2.3`, the latest release at `@v1`, and at `@main` (or any branch or commit) it builds the CLI from its own checkout, so templates and CLI always match.
+
+To add a project type, add its build steps as an action in `workflow-templates/workload/templates/<project_type>/action.yml` and call it from `deploy` for that `project_type`.

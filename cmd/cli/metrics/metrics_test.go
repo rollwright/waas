@@ -6,10 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/notify"
 )
 
 func record(t *testing.T, args ...string) (string, error) {
@@ -46,6 +48,27 @@ func TestRecord(t *testing.T) {
 		got["actions_url"] != "https://github.com/acme/api/actions/runs/77" || got["duration_seconds"] != float64(95) ||
 		got["service_type"] != "nx" || got["triggered_by"] != "dev" {
 		t.Fatalf("key %q, sent %v", key, got)
+	}
+}
+
+func TestRecordFromResult(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+	}))
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "result.json")
+	r := notify.Result{Service: "api-shop", Environment: "production", Status: "failure", Tag: "build-3-sha-0bf6e22", Duration: 61, ServiceType: "backend"}
+	if err := r.Write(file); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := record(t, "--url", srv.URL, "--result", file, "--status", "success"); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if got["service"] != "api-shop" || got["environment"] != "production" || got["status"] != "success" ||
+		got["image_tag"] != "build-3-sha-0bf6e22" || got["duration_seconds"] != float64(61) || got["service_type"] != "backend" {
+		t.Fatalf("sent %v", got)
 	}
 }
 

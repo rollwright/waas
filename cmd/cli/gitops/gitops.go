@@ -18,17 +18,17 @@ import (
 	"github.com/rollwright/waas/internal/gitops"
 )
 
-// Command is waas gitops: target, find, get, confirm and write. getCI is the
-// CI the commands report to.
+// Command is waas gitops: clone, target, find, get, confirm and write. getCI
+// is the CI the commands report to.
 func Command(getCI func() ci.Context) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "gitops",
-		Short: "find, read and write a service's image in the GitOps repository",
+		Short: "clone the GitOps repository; find, read and write a service's image in it",
 		Long: `Finds, reads and writes where a service's image is in a checkout of the GitOps
 repository. A write changes only the fields it writes: comments, quoting,
 order and blank lines stay as they are.`,
 	}
-	cmd.AddCommand(TargetCmd(getCI), FindCmd(getCI), GetCmd(getCI), ConfirmCmd(getCI), WriteCmd(getCI))
+	cmd.AddCommand(CloneCmd(getCI), TargetCmd(getCI), FindCmd(getCI), GetCmd(getCI), ConfirmCmd(getCI), WriteCmd(getCI))
 	return cmd
 }
 

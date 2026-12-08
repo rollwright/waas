@@ -1,0 +1,36 @@
+# GitLab
+
+WaaS deploys from GitLab CI/CD with the same services file and GitOps repository as from GitHub. Include its template in the service repository's `.gitlab-ci.yml`:
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/rollwright/waas/main/gitlab/waas.yml
+
+variables:
+  WAAS_GITOPS_REPO: acme/gitops
+```
+
+Set `GIT_TOKEN` (reads and pushes the GitOps repository) and `ARTIFACT_REGISTRY` (where images go, `registry/path`) as the project's CI/CD variables, masked. `SLACK_WEBHOOK_URL`, `WAAS_API_URL` and `WAAS_API_KEY` turn on the notice and the record. [`examples/gitlab`](../examples/gitlab/.gitlab-ci.yml) is a complete file.
+
+## How it runs
+
+A push runs two jobs, then a child pipeline:
+
+1. **`waas-plan`** reads the services file (from the GitOps repository, cloned with `waas gitops clone`, or from this one) and runs `waas plan`, keeping `plan.json`. `waas pipeline gitlab` writes the child pipeline from it.
+2. **`waas-deploy`** runs that child pipeline and passes or fails with it.
+3. In the child pipeline, **`deploy <name>`**, one job per service, in parallel, loads the secrets, runs `waas deploy --plan plan.json --entry <name>`, then `waas metrics record`. Each keeps its result as an artifact.
+4. **`notify`** reads every result and posts one notice: failed when any deploy failed, or left no result. It is sent only when something changed or failed.
+
+A branch no environment takes runs a child pipeline of one job saying so. A re-run stops on an unchanged tag, as on GitHub.
+
+## The deploy job's image
+
+The deploy jobs run in `WAAS_DEPLOY_IMAGE` with the `docker:dind` service, which builds the images. The default, `docker:cli`, builds with the Dockerfile alone (`generic` and the like). A `dotnet` or `nx` project's build needs its toolchain in the image: set `WAAS_DEPLOY_IMAGE` to one with docker's CLI, git, curl and the SDK.
+
+## Registry login, secrets and signing
+
+- `WAAS_BEFORE_DEPLOY` is shell run before each deploy, for what WaaS doesn't do: such as `docker login` to your registry.
+- `WAAS_SECRETS` is `waas secrets load`'s source: `--from env` (the default: CI/CD variables), `--from vault --vault-addr … --vault-path … --vault-role …` (signed in with the job's `WAAS_ID_TOKEN`, audience `WAAS_ID_TOKEN_AUDIENCE`), or `--from gcp --gcp-project …`. `WAAS_SECRET_NAMES` are the names loaded.
+- Keyless signing uses the job's `SIGSTORE_ID_TOKEN`. The services file's `metadata.signing.keyless` `identity` and `issuer` must be GitLab's (`https://gitlab.com`, or your instance) for a promotion to verify the images it signed.
+
+Every variable is in [the reference](reference/gitlab.md).
