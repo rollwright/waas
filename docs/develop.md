@@ -23,10 +23,11 @@ The `Makefile` runs what CI runs:
 | `make dist` | The release binaries and `checksums.txt`, in `dist/` |
 | `make release VERSION=v1.2.3` | The release commit and tag, every reference pinned (below) |
 
-To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, then push the tag it prints: `git push origin v1.2.3`.
+To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the tag it prints (`git push origin v1.2.3`), and once the release is published, the major tag (`git push -f origin v1`).
 
 - On `main`, WaaS refers to its own workflows, actions and files at `@main`. `make release` writes a commit off `main` in which every one of those references, and every raw URL of `main` (the GitLab template, `install.sh`), names `v1.2.3`, and tags it. Everything a release runs is that release: pinning `@v1.2.3` pins all of it. The tag is never moved.
-- Pushing the tag runs the `Release` workflow: it checks and builds, signs the checksums with cosign (keyless, the workflow's GitHub identity), publishes the GitHub Release, and moves the major tag (`v1`) to it.
+- Pushing the tag runs the `Release` workflow: it checks and builds, signs the checksums with cosign (keyless, the workflow's GitHub identity), and publishes the GitHub Release.
+- `make release` also moves the major tag (`v1`) to the release, locally; push it once the release is published, so `@v1` never points at a release without its CLI. The workflow can't move it: a release commit changes workflow files, which its token may not push.
 - `setup-waas` installs the CLI that goes with the ref it runs at: a release's own binary at `@v1.2.3`, the latest release at `@v1`, and at `@main` (or any branch or commit) it builds the CLI from its own checkout, so templates and CLI always match.
 
 To add a project type, add its build steps as an action in `workflow-templates/workload/templates/<project_type>/action.yml` and call it from `deploy` for that `project_type`.

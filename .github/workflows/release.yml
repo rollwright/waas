@@ -2,8 +2,9 @@ name: Release
 
 # A pushed version tag (v1.2.3) releases WaaS: the waas CLI's binaries are
 # built, their checksums signed, and both published on a GitHub Release, where
-# the setup-waas action downloads and verifies them; the major tag (v1) moves
-# to the release.
+# the setup-waas action downloads and verifies them. The major tag (v1) is
+# moved by whoever releases (make release prints the push): a release commit
+# changes workflow files, which this workflow's token may not push.
 on:
   push:
     tags:
@@ -50,11 +51,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: gh release create "$VERSION" dist/* --title "$VERSION" --generate-notes --verify-tag
-
-      - name: Move the major tag
-        env:
-          VERSION: ${{ github.ref_name }}
-        run: |
-          major=${VERSION%%.*}
-          git tag -f "$major" "$VERSION"
-          git push -f origin "refs/tags/$major"

@@ -4,9 +4,11 @@
 # Main refers to WaaS's own workflows, actions and files at @main. A release
 # refers to itself: this writes a commit, off main, in which every
 # "rollwright/waas/...@main" is "@<version>", every raw URL of main is of
-# <version>, and the GitLab template installs <version>, then tags it. The
-# commit isn't on main; the tag is never moved. Pushing the tag runs the
-# Release workflow, which publishes the CLI and moves the major tag.
+# <version>, and the GitLab template installs <version>, then tags it and
+# moves the major tag (v1) to it. The commit isn't on main; the version tag is
+# never moved. Pushing the version tag runs the Release workflow, which
+# publishes the CLI; once it has, push the major tag. The workflow can't: a
+# release commit changes workflow files, which its token may not push.
 set -eu
 
 version=${1:-}
@@ -40,5 +42,8 @@ $left"
 git add -A
 git commit -q -m "Release $version: every reference pins $version"
 git tag "$version"
-echo "Tagged $version at $(git rev-parse --short HEAD), off main, with $(echo "$files" | wc -l) files pinned."
-echo "Push it to release: git push origin $version"
+major=${version%%.*}
+git tag -f "$major" "$version" >/dev/null
+echo "Tagged $version at $(git rev-parse --short HEAD), off main, with $(echo "$files" | wc -l) files pinned; $major moved to it."
+echo "Release it:          git push origin $version"
+echo "Once it's published: git push -f origin $major"
