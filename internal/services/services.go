@@ -31,16 +31,6 @@ import (
 // it nor the file's metadata.default_environments says.
 var DefaultEnvironments = []string{"staging", "production"}
 
-// Entry is one service as the file declares it.
-type Entry map[string]any
-type Entries []Entry
-
-// Name is what the service deploys as.
-func (e Entry) Name() string { s, _ := e["name"].(string); return s }
-
-// Repository is the repository the service is built from, "" when unset.
-func (e Entry) Repository() string { s, _ := e["repository"].(string); return s }
-
 // File is a services file.
 type File struct {
 	Path string

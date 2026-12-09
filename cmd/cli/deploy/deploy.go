@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -45,6 +43,7 @@ type flags struct {
 	result                            string
 	plan, entry                       string
 	serviceType                       string
+	preflight                         bool
 }
 
 // Command is waas deploy. getCI is the CI it reports to.
@@ -58,7 +57,8 @@ func Command(getCI func() ci.Context) *cobra.Command {
   1. promote the image --promote-from-environment runs, when it was built
      from the code being deployed: verified, copied, signed, written
   2. stop when the values already hold this run's image (a re-run)
-  3. preflight: the registry and the GitOps repository take pushes
+  3. preflight: the registry and the GitOps repository take pushes, unless
+     the plan checked it (--preflight=false)
   4. the pre_build tests, then the project build (--type)
   5. the image build, its post_build tests, the push
   6. sign it, then write it to the GitOps repository
@@ -159,6 +159,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
 	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the deployment for the summary; {environment} and {app} are filled in")
 	fs.StringVar(&f.r.Until, "until", "", "decide: stop once a build is known to be needed")
+	fs.BoolVar(&f.preflight, "preflight", true, "check the registry and the GitOps repository take pushes before building; false when the plan checked (a plan entry's \"preflight\")")
 	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --entry, it gives every flag not given")
 	fs.StringVar(&f.entry, "entry", "", "the service's name in --plan")
 	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
@@ -179,6 +180,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dep.Result, error) {
 	}
 	r := &f.r
 	r.Environment = f.project.Environment()
+	r.Preflighted = !f.preflight
 	if r.Service == "" || r.Environment == "" {
 		return dep.Result{}, errors.New("deploy: --service and --environment are needed")
 	}
@@ -193,10 +195,11 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dep.Result, error) {
 		r.Commit = c.Commit()
 	}
 	if r.Tag == "" {
-		if c.Run() == "" || len(r.Commit) < 7 {
-			return dep.Result{}, errors.New("deploy: no run number or commit to make the tag from: give --tag")
+		tag, err := dep.Tag(c.Run(), r.Commit)
+		if err != nil {
+			return dep.Result{}, fmt.Errorf("deploy: %w", err)
 		}
-		r.Tag = "build-" + c.Run() + "-sha-" + r.Commit[:7]
+		r.Tag = tag
 	}
 	var err error
 	if r.Target, err = target(f.target, r.Service, r.Environment); err != nil {
@@ -235,25 +238,13 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dep.Result, error) {
 		}
 	}
 
-	switch {
-	case f.dir != "":
-		d.GitOpsDir = f.dir
-		d.Git = gitops.Git{Dir: f.dir, Author: f.author}
-	case f.repo != "":
-		tmp, err := os.MkdirTemp("", "waas-gitops-")
-		if err != nil {
-			return dep.Result{}, err
-		}
-		defer os.RemoveAll(tmp)
-		g, err := gitops.Clone(ctx, f.repo, f.host, r.GitRef, filepath.Join(tmp, "repo"), f.user, env.Get(env.GitToken, ""))
-		if err != nil {
-			return dep.Result{}, err
-		}
-		g.Author = f.author
-		d.GitOpsDir, d.Git = g.Dir, g
-	default:
-		return dep.Result{}, errors.New("deploy: --gitops-repo to clone, or --gitops-dir")
+	g, done, err := gitops.Checkout(ctx, gitops.Source{Dir: f.dir, Repo: f.repo, Host: f.host, Ref: r.GitRef,
+		User: f.user, Token: env.Get(env.GitToken, ""), Author: f.author})
+	if err != nil {
+		return dep.Result{}, fmt.Errorf("deploy: %w", err)
 	}
+	defer done()
+	d.GitOpsDir, d.Git = g.Dir, g
 	return dep.Run(ctx, *r, d)
 }
 

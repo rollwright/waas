@@ -2,21 +2,52 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 
 	"github.com/spf13/cobra"
 
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
+	"github.com/rollwright/waas/cmd/cli/promote"
+	dep "github.com/rollwright/waas/internal/deploy"
+	"github.com/rollwright/waas/internal/env"
+	"github.com/rollwright/waas/internal/gitops"
+	"github.com/rollwright/waas/internal/registry"
 	"github.com/rollwright/waas/internal/services"
 )
+
+// onlineFlags are what an online plan reaches: the GitOps repository, the
+// registry, and the commits.
+type onlineFlags struct {
+	offline, insecure bool
+	registry          string
+	gitops            gitops.Source
+	tag, commit       string
+	compare           string
+}
 
 func planCmd(a *app) *cobra.Command {
 	var r services.Request
 	var branch string
+	var o onlineFlags
 	cmd := &cobra.Command{
 		Use:   "plan",
-		Short: "what a push deploys: its branch's environment and the services there",
-		Args:  cobra.NoArgs,
+		Short: "what a push deploys: its branch's environment, and what each service there will do",
+		Long: `Plans a push, as terraform plan does: the environment its branch deploys to,
+and for each service there what will happen before it does.
+
+Online (the default), it reads the GitOps repository and the commits: each
+service is unchanged (its values hold this run's image already), promoted
+(the environment before runs an image of this commit) or built. Only those
+that change are in the matrix. Their pushes are checked too, the registry
+for each image and the GitOps repository once, so a missing permission
+fails here, before any deploy starts; each entry then carries "preflight"
+and its deploy skips the check. Every check runs, and each failure is
+listed.
+
+--offline plans from the services file alone, without credentials: every
+service is in the matrix, as it deploys.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := cmdutil.CheckRequest("plan", r); err != nil {
 				return err
@@ -29,13 +60,20 @@ func planCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list, _ := json.Marshal(p.Services)
+			if !o.offline && p.Deploy {
+				if err := planOnline(cmd, a, p, o); err != nil {
+					return err
+				}
+			}
+			work := p.Work()
+			list, _ := json.Marshal(work)
 			from := services.Environment{}
 			if p.PromoteFrom != nil {
 				from = *p.PromoteFrom
 			}
 			outs := append(matrixOutputs(p.Matrix),
-				[2]string{"deploy", strconv.FormatBool(p.Deploy)},
+				[2]string{"deploy", strconv.FormatBool(p.Deploy && len(work) > 0)},
+				[2]string{"changes", strconv.Itoa(len(work))},
 				[2]string{"environment", p.Name},
 				[2]string{"domain", p.Domain},
 				[2]string{"config", p.BuildConfiguration},
@@ -50,10 +88,55 @@ func planCmd(a *app) *cobra.Command {
 			if err := a.ci.Summary(planSummary(branch, p)); err != nil {
 				return err
 			}
+			if p.Online {
+				fmt.Fprint(cmd.ErrOrStderr(), planChanges(p))
+			}
 			return cmdutil.PrintJSON(cmd.OutOrStdout(), p)
 		},
 	}
 	cmdutil.RequestFlags(cmd.Flags(), &r)
-	cmd.Flags().StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
+	fs := cmd.Flags()
+	fs.StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
+	fs.BoolVar(&o.offline, "offline", false, "plan from the services file alone: no GitOps repository, registry or credentials; every service deploys")
+	fs.StringVar(&o.registry, "registry", env.Get(env.ArtifactRegistry, ""), "where images go, registry/path: a service's image is <registry>/<name>-<domain> (default: $ARTIFACT_REGISTRY)")
+	fs.StringVar(&o.gitops.Repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
+	fs.StringVar(&o.gitops.Host, "gitops-host", "github.com", "the host of an owner/name --gitops-repo")
+	fs.StringVar(&o.gitops.Dir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning one")
+	fs.StringVar(&o.gitops.User, "git-user", "x-access-token", "the user $GIT_TOKEN goes with: x-access-token for GitHub, oauth2 for GitLab")
+	fs.StringVar(&o.gitops.Ref, "git-ref", "main", "the GitOps branch")
+	fs.StringVar(&o.tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>, as waas deploy makes it)")
+	fs.StringVar(&o.commit, "commit", "", "the commit deployed (default: the CI's)")
+	fs.StringVar(&o.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
+	fs.BoolVar(&o.insecure, "insecure", false, "allow plain HTTP, for a local registry")
 	return cmd
+}
+
+// planOnline wires o's systems and decides p's services with them.
+func planOnline(cmd *cobra.Command, a *app, p *services.Plan, o onlineFlags) error {
+	if o.registry == "" {
+		return fmt.Errorf("plan: --registry, or $%s, or --offline", env.ArtifactRegistry)
+	}
+	if o.commit == "" {
+		o.commit = a.ci.Commit()
+	}
+	if o.tag == "" {
+		tag, err := dep.Tag(a.ci.Run(), o.commit)
+		if err != nil {
+			return fmt.Errorf("plan: %w", err)
+		}
+		o.tag = tag
+	}
+	o.gitops.Token = env.Get(env.GitToken, "")
+	g, done, err := gitops.Checkout(cmd.Context(), o.gitops)
+	if err != nil {
+		return fmt.Errorf("plan: %w (or --offline)", err)
+	}
+	defer done()
+	d := dep.Deps{GitOpsDir: g.Dir, Git: g, Registry: registry.Remote{Insecure: o.insecure}}
+	if p.PromoteFrom != nil {
+		if d.Compare, err = promote.Comparer(a.ci, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
+			return err
+		}
+	}
+	return dep.PlanOnline(cmd.Context(), p, dep.Online{Registry: o.registry, Tag: o.tag, Commit: o.commit, Deps: d})
 }

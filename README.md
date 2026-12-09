@@ -18,7 +18,7 @@ It does it in two steps, and a third if you want it:
   <img src="./assets/flow.svg" alt="Plan, then Deploy, then optionally Report" width="720" />
 </p>
 
-- **Plan.** `waas plan` reads the services file and the branch you pushed: `dev` goes to staging, `main` to production, unless the file says otherwise. Out comes a plan, one entry per service.
+- **Plan.** `waas plan` reads the services file and the branch you pushed: `dev` goes to staging, `main` to production, unless the file says otherwise. Like `terraform plan`, it shows what will happen before it does: for each service, the image it runs now and whether it's built, promoted or unchanged. It also checks the registry and the GitOps repository take pushes, so a missing permission fails here, before anything deploys.
 - **Deploy.** `waas deploy` takes one entry: builds the image, runs its tests, pushes and signs it, then writes its tag into the service's values file in the GitOps repository. Argo CD or Flux rolls it out from there.
 - **Report.** `waas notify` posts one message for the whole run, and `waas metrics record` sends a record of each deploy to the [WaaS UI](docs/ui.md), or to a system of your own.
 
@@ -63,6 +63,24 @@ jobs:
     secrets: inherit
 ```
 
+**Many repositories?** Keep one copy of the workflow in your GitOps repository, with your organization's defaults, and have every service repository call it with nothing to say. The catalog knows what each one deploys, so the file is the same everywhere:
+
+```yaml
+on:
+  push:
+    branches: [dev, main]
+
+jobs:
+  deploy:
+    uses: acme/gitops/.github/workflows/waas.yml@v1
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
+```
+
+[`examples/acme`](examples/acme/) is a complete setup: the GitOps repository's workflow, the catalog for twelve repositories, and this caller.
+
 **GitLab CI/CD.** Include the template ([GitLab](docs/gitlab.md)):
 
 ```yaml
@@ -76,7 +94,7 @@ variables:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
-waas plan -f services/shop --catalog services/services > plan.json
+waas plan -f services/shop --catalog services/services --gitops-repo acme/gitops > plan.json
 waas deploy --plan plan.json --entry api --gitops-repo acme/gitops
 ```
 
@@ -88,7 +106,8 @@ The pipelines only call `waas`, so you can run the same steps yourself:
 
 ```console
 waas validate -f services/services        # everything wrong with the file, at once
-waas plan --branch dev -f services/shop    # what a push to dev would deploy
+waas plan --branch dev -f services/shop --gitops-dir ../gitops   # what a push to dev would change
+waas plan --branch dev -f services/shop --offline                # the same from the file alone
 waas deploy --plan plan.json --entry api --gitops-dir ../gitops   # against a local checkout
 ```
 

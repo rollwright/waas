@@ -27,6 +27,8 @@ import (
 //   - digest, beside any of them: the image's digest, sha256:….
 //
 // path and key take the placeholders {environment}, {name} and {domain}.
+// {name}-{domain} is the service's deploy name (Key): the name alone in an
+// environment without a domain.
 type Values struct {
 	Path  string       `json:"path,omitempty"`
 	Key   string       `json:"key,omitempty"`
@@ -237,7 +239,8 @@ func (f *File) repositoryValues(repo string) *Values {
 // resolve fills v's placeholders for env and the service name, and turns
 // its fields into yq paths.
 func (v Values) resolve(env Environment, name string) (Target, error) {
-	fill := strings.NewReplacer("{environment}", env.Name, "{name}", name, "{domain}", env.Domain)
+	fill := strings.NewReplacer("{name}-{domain}", Key(name, env.Domain),
+		"{environment}", env.Name, "{name}", name, "{domain}", env.Domain)
 	path, key := fill.Replace(v.Path), fill.Replace(v.Key)
 	if err := checkPath(path); err != nil {
 		return Target{}, fmt.Errorf("service %s in %s: values.path: %w", name, env.Name, err)

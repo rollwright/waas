@@ -136,6 +136,12 @@ inputs:
     description: 'Keyless signing: the OIDC issuer'
     required: false
     default: 'https://token.actions.githubusercontent.com'
+  preflighted:
+    description: >-
+      'true' when the plan checked this service's pushes (its matrix entry's "preflight"): the deploy skips the
+      preflight. Empty: it checks them itself
+    required: false
+    default: ''
 
 outputs:
   duration:
@@ -225,6 +231,7 @@ runs:
         SIGNING_IDENTITY: ${{ inputs.signing_identity }}
         SIGNING_ISSUER: ${{ inputs.signing_issuer }}
         DASHBOARD_URL: ${{ inputs.dashboard_url }}
+        PREFLIGHTED: ${{ inputs.preflighted == 'true' }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -235,6 +242,7 @@ runs:
           --signing-key "$SIGNING_KEY" --signing-keyless="$SIGNING_KEYLESS"
           --signing-identity "$SIGNING_IDENTITY" --signing-issuer "$SIGNING_ISSUER"
           --dashboard-url "$DASHBOARD_URL" --result "$RUNNER_TEMP/waas-result/result.json")
+        [[ "$PREFLIGHTED" == "true" ]] && args+=(--preflight=false)
         mkdir -p "$RUNNER_TEMP/waas-result"
         if [[ "$PROMOTE" == "true" ]]; then
           args+=(--promote-from-service "$FROM_SERVICE" --promote-from-environment "$FROM_ENVIRONMENT"
@@ -283,7 +291,7 @@ runs:
           image=moby/buildkit:buildx-stable-1
       continue-on-error: true   # without buildx, waas builds with docker build
 
-    # Preflight, the pre_build tests, the project and image builds, the
+    # Preflight (unless the plan checked it), the pre_build tests, the project and image builds, the
     # post_build tests, the push, signing, and the GitOps write.
     - name: Build and deploy
       id: deploy

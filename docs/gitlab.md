@@ -16,7 +16,7 @@ Set `GIT_TOKEN` (reads and pushes the GitOps repository) and `ARTIFACT_REGISTRY`
 
 A push runs two jobs, then a child pipeline:
 
-1. **`waas-plan`** reads the services file (from the GitOps repository, cloned with `waas gitops clone`, or from this one) and runs `waas plan`, keeping `plan.json`. `waas pipeline gitlab` writes the child pipeline from it.
+1. **`waas-plan`** reads the services file (from the GitOps repository, cloned with `waas gitops clone`, or from this one) and runs `waas plan`, keeping `plan.json`. Like `terraform plan`, the plan says what each service will do (unchanged, promoted or built) and checks the pushes of those that change. It signs in as the deploys do: the secrets, then `WAAS_BEFORE_DEPLOY`. `WAAS_PLAN_OFFLINE: 'true'` plans from the services file alone. `waas pipeline gitlab` writes the child pipeline from it, with a job for each service that changes.
 2. **`waas-deploy`** runs that child pipeline and passes or fails with it.
 3. In the child pipeline, **`deploy <name>`**, one job per service, in parallel, loads the secrets, runs `waas deploy --plan plan.json --entry <name>`, then `waas metrics record`. Each keeps its result as an artifact.
 4. **`notify`** reads every result and posts one notice: failed when any deploy failed, or left no result. It is sent only when something changed or failed.

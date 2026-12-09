@@ -14,7 +14,8 @@ import (
 // file (what waas plan prints): its values key (<name>-<domain>), its
 // environment and build configuration, its project, where its image is
 // written, its tests, the environment it promotes from (unless it sets
-// "promote": false) and the signing. A flag given wins.
+// "promote": false), the signing, and, when an online plan checked its
+// pushes, no preflight. A flag given wins.
 func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 	raw, err := os.ReadFile(file)
 	if err != nil {
@@ -36,7 +37,6 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 	if e == nil {
 		return fmt.Errorf("--plan %s: no service %q in %s", file, entry, p.Name)
 	}
-	text := func(key string) string { s, _ := e[key].(string); return s }
 	asJSON := func(key string) string {
 		v, ok := e[key]
 		if !ok {
@@ -45,31 +45,25 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		b, _ := json.Marshal(v)
 		return string(b)
 	}
-	key := func(name, domain string) string {
-		if domain == "" {
-			return name
-		}
-		return name + "-" + domain
-	}
 	set := [][2]string{
-		{"service", key(entry, p.Domain)},
+		{"service", e.DeployName()},
 		{"environment", p.Name},
 		{"configuration", p.BuildConfiguration},
-		{"type", text("project_type")},
-		{"service-type", text("service_type")},
-		{"directory", text("directory")},
+		{"type", e.Text("project_type")},
+		{"service-type", e.Text("service_type")},
+		{"directory", e.Text("directory")},
 		{"gitops", asJSON("gitops")},
 		{"tests", asJSON("tests")},
 	}
-	if text("project_type") == "nx" {
-		nx := text("nx_project")
+	if e.Text("project_type") == "nx" {
+		nx := e.Text("nx_project")
 		if nx == "" {
 			nx = entry
 		}
 		set = append(set, [2]string{"nx-project", nx})
 	}
-	if from := p.PromoteFrom; from != nil && e["promote"] != false {
-		set = append(set, [2]string{"promote-from-service", key(entry, from.Domain)},
+	if from := p.PromoteFrom; from != nil && e.Promotes() {
+		set = append(set, [2]string{"promote-from-service", e.DeployNameFrom()},
 			[2]string{"promote-from-environment", from.Name}, [2]string{"promote-from-gitops", asJSON("gitops_from")})
 	}
 	if s := p.Signing; s != nil {
@@ -78,6 +72,9 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 			set = append(set, [2]string{"signing-keyless", "true"},
 				[2]string{"signing-identity", k.Identity}, [2]string{"signing-issuer", k.Issuer})
 		}
+	}
+	if e.Preflighted() {
+		set = append(set, [2]string{"preflight", "false"})
 	}
 	for _, kv := range set {
 		if kv[1] == "" || fs.Changed(kv[0]) {

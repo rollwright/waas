@@ -27,11 +27,19 @@ flowchart LR
 
 ## Plan
 
-`waas plan` reads the services file and the branch that was pushed. The file says which services the repository has, which branch deploys to which environment (by default `dev` to staging and `main` to production), and how each service is built and tested. Out comes a plan: the environment, its domain and build configuration, and one entry per service to deploy. A branch no environment takes plans nothing. See [The services file](services-file.md).
+`waas plan` reads the services file and the branch that was pushed. The file says which services the repository has, which branch deploys to which environment (by default `dev` to staging and `main` to production), and how each service is built and tested. Out comes a plan: the environment, its domain and build configuration, and one entry per service. A branch no environment takes plans nothing. See [The services file](services-file.md).
+
+Like `terraform plan`, it then shows what will happen before it does. It reads the GitOps repository and the commits, and decides each service the way a deploy would, without doing anything:
+
+- **unchanged:** its values hold this run's image already;
+- **promote:** the environment before runs an image of this commit;
+- **build:** anything else.
+
+Only the services that change go on to deploy. For those, it checks that the registry accepts their images and the GitOps repository accepts pushes, every check run and every failure listed, so a missing permission fails the plan before any deploy starts. `--offline` plans from the services file alone.
 
 ## Deploy
 
-`waas deploy` takes one entry of the plan; the CI runs one per service, in parallel. It either promotes the image the environment before already runs, when it was built from the same code ([Promotion](promotion.md)), or builds it: tests, build, push, sign ([Image signing](signing.md)). Then it writes the image's tag into the service's values file in the GitOps repository, and stops there: the GitOps controller rolls it out ([The GitOps repository](gitops.md)). A deploy whose tag is already written changes nothing.
+`waas deploy` takes one entry of the plan; the CI runs one per service, in parallel. It either promotes the image the environment before already runs, when it was built from the same code ([Promotion](promotion.md)), or builds it: tests, build, push, sign ([Image signing](signing.md)). Then it writes the image's tag into the service's values file in the GitOps repository, and stops there: the GitOps controller rolls it out ([The GitOps repository](gitops.md)). A deploy whose tag is already written changes nothing. One the plan checked skips its own push check.
 
 Before it starts, `waas secrets load` gets what the deploy needs from the environment, Vault or Google's Secret Manager.
 

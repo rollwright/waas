@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -122,6 +123,36 @@ func Clone(ctx context.Context, repo, host, ref, dir, user, token string) (Git, 
 		return Git{}, fmt.Errorf("cloning %s at %s: %w", url, ref, redact(err, token, basic))
 	}
 	return Git{Dir: dir}, nil
+}
+
+// Source is where a GitOps checkout comes from: Dir, one already there,
+// else Repo cloned at Ref, signed in with Token (see Clone).
+type Source struct {
+	Dir, Repo, Host, Ref, User, Token string
+	Author                            Author
+}
+
+// Checkout is s's checkout, and what removes it once done: a clone goes in
+// a directory of its own, removed then; a Dir given stays.
+func Checkout(ctx context.Context, s Source) (Git, func(), error) {
+	if s.Dir != "" {
+		return Git{Dir: s.Dir, Author: s.Author}, func() {}, nil
+	}
+	if s.Repo == "" {
+		return Git{}, nil, errors.New("the GitOps repository: give --gitops-repo to clone, or --gitops-dir")
+	}
+	tmp, err := os.MkdirTemp("", "waas-gitops-")
+	if err != nil {
+		return Git{}, nil, err
+	}
+	done := func() { _ = os.RemoveAll(tmp) }
+	g, err := Clone(ctx, s.Repo, s.Host, s.Ref, filepath.Join(tmp, "repo"), s.User, s.Token)
+	if err != nil {
+		done()
+		return Git{}, nil, err
+	}
+	g.Author = s.Author
+	return g, done, nil
 }
 
 // RepoURL is repo as a git URL: one already (a scheme, user@host:path, or

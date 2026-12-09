@@ -12,10 +12,18 @@ import (
 // outputs runs args with GITHUB_OUTPUT set and returns the outputs written.
 func outputs(t *testing.T, args ...string) map[string]string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "out")
+	out, _ := inGitHub(t, args...)
+	return out
+}
+
+// inGitHub runs waas with args as GitHub Actions would: its step outputs,
+// and the summary it wrote.
+func inGitHub(t *testing.T, args ...string) (map[string]string, string) {
+	t.Helper()
+	path, summary := filepath.Join(t.TempDir(), "out"), filepath.Join(t.TempDir(), "summary")
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_OUTPUT", path)
-	t.Setenv("GITHUB_STEP_SUMMARY", filepath.Join(t.TempDir(), "summary"))
+	t.Setenv("GITHUB_STEP_SUMMARY", summary)
 	var stdout bytes.Buffer
 	if err := run(args, &stdout); err != nil {
 		t.Fatal(err)
@@ -37,7 +45,8 @@ func outputs(t *testing.T, args ...string) map[string]string {
 		}
 		out[key] = strings.Join(val, "\n")
 	}
-	return out
+	written, _ := os.ReadFile(summary)
+	return out, string(written)
 }
 
 func TestPlan_Outputs(t *testing.T) {
@@ -48,12 +57,12 @@ func TestPlan_Outputs(t *testing.T) {
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := outputs(t, "plan", "-f", file, "--branch", "main")
+	got := outputs(t, "plan", "--offline", "-f", file, "--branch", "main")
 	for k, want := range map[string]string{
 		"deploy": "true", "environment": "live", "domain": "l", "config": "Production",
 		"promote_from_environment": "staging", "promote_from_domain": "s",
 		// Each service carries where its image is written (gitops) and read for promotion (gitops_from).
-		"matrix": `[{` +
+		"matrix": `[{"deploy_name":"a-l","deploy_name_from":"a-s",` +
 			`"gitops":{"path":"environment/live","key":".\"services\".\"a-l\"","tag":".\"services\".\"a-l\".\"tag\""},` +
 			`"gitops_from":{"path":"environment/staging","key":".\"services\".\"a-s\"","tag":".\"services\".\"a-s\".\"tag\""},` +
 			`"name":"a"}]`,
@@ -65,7 +74,7 @@ func TestPlan_Outputs(t *testing.T) {
 	}
 	// The branch defaults to GITHUB_REF_NAME.
 	t.Setenv("GITHUB_REF_NAME", "dev")
-	if got := outputs(t, "plan", "-f", file); got["environment"] != "staging" {
+	if got := outputs(t, "plan", "--offline", "-f", file); got["environment"] != "staging" {
 		t.Errorf("from GITHUB_REF_NAME: %v", got["environment"])
 	}
 }
@@ -83,7 +92,7 @@ func TestPlan_GitOpsSummary(t *testing.T) {
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_OUTPUT", filepath.Join(dir, "out"))
 	t.Setenv("GITHUB_STEP_SUMMARY", summary)
-	if err := run([]string{"plan", "-f", file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"plan", "--offline", "-f", file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(summary)
@@ -110,15 +119,15 @@ func TestPlan_SigningOutputs(t *testing.T) {
 		}
 		return f
 	}
-	got := outputs(t, "plan", "-f", write(`"signing": {"key": "gcpkms://k"}`), "--branch", "main")
+	got := outputs(t, "plan", "--offline", "-f", write(`"signing": {"key": "gcpkms://k"}`), "--branch", "main")
 	if got["signing_key"] != "gcpkms://k" || got["signing_keyless"] != "" {
 		t.Errorf("key: %v", got)
 	}
-	got = outputs(t, "plan", "-f", write(`"signing": {"keyless": {"enabled": true}}`), "--branch", "main")
+	got = outputs(t, "plan", "--offline", "-f", write(`"signing": {"keyless": {"enabled": true}}`), "--branch", "main")
 	if got["signing_keyless"] != "true" || got["signing_identity"] != "^https://github.com/" || got["signing_issuer"] != "https://token.actions.githubusercontent.com" {
 		t.Errorf("keyless: %v", got)
 	}
-	got = outputs(t, "plan", "-f", write(`"default_environments": ["staging", "production"]`), "--branch", "main")
+	got = outputs(t, "plan", "--offline", "-f", write(`"default_environments": ["staging", "production"]`), "--branch", "main")
 	if got["signing_key"] != "" || got["signing_keyless"] != "" {
 		t.Errorf("unsigned: %v", got)
 	}
@@ -142,7 +151,7 @@ func TestPlain(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	cmd := Command()
-	cmd.SetArgs([]string{"plan", "-f", file})
+	cmd.SetArgs([]string{"plan", "--offline", "-f", file})
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	if err := cmd.Execute(); err != nil {

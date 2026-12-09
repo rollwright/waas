@@ -5,7 +5,7 @@
 //  2. confirm: the values already hold this run's image, so a re-run
 //     stops here;
 //  3. preflight: the registry takes the image and the GitOps repository
-//     the tag, before anything is built;
+//     the tag, before anything is built, unless the plan checked it;
 //  4. the pre_build tests, then the project build;
 //  5. the image build, its post_build tests, then the push;
 //  6. sign it, then write it to the GitOps repository.
@@ -79,6 +79,9 @@ type Request struct {
 	Attempts int
 	// Until, UntilDecide, stops once a build is known to be needed.
 	Until string
+	// Preflighted says the plan checked the pushes already (an online
+	// plan's "preflight"): the preflight is skipped.
+	Preflighted bool
 }
 
 // Source is the environment an image is promoted from.
@@ -210,10 +213,14 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		return res, nil
 	}
 
-	if err := errors.Join(d.Registry.CheckPush(ctx, r.Repository), d.Git.CanPush(ctx)); err != nil {
-		return res, fmt.Errorf("preflight: %w", err)
+	if r.Preflighted {
+		fmt.Fprintln(out, "✅ Preflight: checked by the plan")
+	} else {
+		if err := errors.Join(d.Registry.CheckPush(ctx, r.Repository), d.Git.CanPush(ctx)); err != nil {
+			return res, fmt.Errorf("preflight: %w", err)
+		}
+		fmt.Fprintln(out, "✅ Preflight: the registry and the GitOps repository take pushes")
 	}
-	fmt.Fprintln(out, "✅ Preflight: the registry and the GitOps repository take pushes")
 
 	if err := d.Tests.Check(r.Tests); err != nil {
 		return res, err
@@ -272,23 +279,11 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 // already and nothing was done. Nothing here fails the deploy: what can't
 // be promoted is built.
 func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gitops.Paths, out io.Writer) (*gitops.Image, string, error) {
-	src := r.Promote
-	sp, file, sdoc, err := gitops.Open(d.GitOpsDir, src.Target)
-	if err != nil {
-		return nil, fmt.Sprintf("not promoting from %s: %v: building", src.Environment, err), nil
+	from, reason := promotable(ctx, r, d)
+	if from == nil {
+		return nil, reason, nil
 	}
-	from, err := gitops.Read(sdoc, sp)
-	if err != nil {
-		return nil, fmt.Sprintf("not promoting: %s: %v: building", file, err), nil
-	}
-	if from.Repository == "" {
-		from.Repository = src.Repository
-	}
-	dec := promote.Decide(ctx, from.Repository, from.Tag, r.Commit, d.Compare)
-	if !dec.Promote {
-		return nil, dec.Reason, nil
-	}
-	fmt.Fprintln(out, "ℹ️", dec.Reason)
+	fmt.Fprintln(out, "ℹ️", reason)
 	to := gitops.Image{Tag: from.Tag, Repository: r.Repository}
 	if same, err := gitops.Holds(doc, p, to); err == nil && same {
 		return &to, "", nil
@@ -319,6 +314,29 @@ func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gito
 		}
 	}
 	return &to, "", nil
+}
+
+// promotable is the image r.Promote's environment runs when it was built
+// from r.Commit, with why; else nil, with why not. It only reads: the source
+// values and the commits.
+func promotable(ctx context.Context, r Request, d Deps) (*gitops.Image, string) {
+	src := r.Promote
+	sp, file, sdoc, err := gitops.Open(d.GitOpsDir, src.Target)
+	if err != nil {
+		return nil, fmt.Sprintf("not promoting from %s: %v: building", src.Environment, err)
+	}
+	from, err := gitops.Read(sdoc, sp)
+	if err != nil {
+		return nil, fmt.Sprintf("not promoting: %s: %v: building", file, err)
+	}
+	if from.Repository == "" {
+		from.Repository = src.Repository
+	}
+	dec := promote.Decide(ctx, from.Repository, from.Tag, r.Commit, d.Compare)
+	if !dec.Promote {
+		return nil, dec.Reason
+	}
+	return &from, dec.Reason
 }
 
 // land writes img into the values file, then commits and pushes it.

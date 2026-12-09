@@ -1,6 +1,6 @@
 # The GitOps repository
 
-By default, each environment's values are in `environment/<environment>/`, as YAML files with a `services` map. A service's image tag is `services.<name>-<domain>.tag`, in exactly one file of its environment. WaaS changes only that field: the chart knows the image's repository.
+By default, each environment's values are in `environment/<environment>/`, as YAML files with a `services` map. A service's image tag is `services.<name>-<domain>.tag` (`services.<name>.tag` in an environment without a domain), in exactly one file of its environment. WaaS changes only that field: the chart knows the image's repository.
 
 ## Where the image is written
 
@@ -9,7 +9,7 @@ By default, each environment's values are in `environment/<environment>/`, as YA
 ```yaml
 values:
   path: environment/{environment}   # a values file, or a directory with exactly one file holding the service
-  key: services.{name}-{domain}     # the service's dotted path in that file
+  key: services.{name}-{domain}     # the service's dotted path in that file; {name}-{domain} is the name alone without a domain
   image:
     tag: tag                        # the fields written, relative to key
 ```
