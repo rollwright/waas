@@ -130,7 +130,7 @@ func TestParse_ValuesProblems(t *testing.T) {
 		"on a repository": {`{"repositories": {"shop": {"values": {"key": "a b"}}}, "services": []}`,
 			"repositories.shop.values.key"},
 		"on an entry": {`{"services": [{"name": "a", "values": {"image": {"ref": "x", "repository": "y"}}}]}`,
-			"service at index 0: values.image"},
+			"services[0].values.image"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse("s.json", []byte(tc.doc))

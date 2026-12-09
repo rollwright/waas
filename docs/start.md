@@ -19,6 +19,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      pull-requests: read
     secrets: inherit
 ```
 
@@ -40,9 +41,9 @@ Every input is in [the reference](reference/inputs.md). Delivering from GitLab o
 
 [The architecture](architecture.md) shows how a delivery flows, whichever CI runs it.
 
-The workload workflow, [`.github/workflows/waas.yml`](../.github/workflows/waas.yml), runs in three stages; a push from a merged pull request delivers, and its branch decides the environment. Pull request rules are the repository's own (GitHub's rulesets and branch protection): WaaS delivers.
+The workload workflow, [`.github/workflows/waas.yml`](../.github/workflows/waas.yml), runs in three stages; its branch decides the environment, and the environment's `deliver_on` which pushes deliver: by default a merged pull request's ([Which pushes deliver](services-file.md#which-pushes-deliver)). Pull request rules are the repository's own (GitHub's rulesets and branch protection): WaaS delivers.
 
-1. **Plan.** [`plan`](../workflow-templates/workload/waas/plan) runs `waas plan`: it reads the services file, finds the environment the branch delivers to (from the file's `metadata.environments`, by default `dev` to staging and `main` to production), and gives that environment's name, domain and build configuration and the services that deliver there. A branch no environment takes delivers nothing. Then, like `terraform plan`, it reads the GitOps repository and says what each service will do: unchanged, promoted or built. The run's summary shows each one's image now and next. It checks the pushes of those that change (the registry and the GitOps repository) and passes only those on to deliver. The `dry-run` input stops there; `offline` plans from the file alone.
+1. **Plan.** [`plan`](../workflow-templates/workload/waas/plan) runs `waas trigger` first, which stops a push the environment doesn't take before any secret is loaded, then `waas plan`: it reads the services file, finds the environment the branch delivers to (from the file's `metadata.environments`, by default `dev` to staging and `main` to production), and gives that environment's name, domain and build configuration and the services that deliver there. A branch no environment takes delivers nothing. Then, like `terraform plan`, it reads the GitOps repository and says what each service will do: unchanged, promoted or built. The run's summary shows each one's image now and next. It checks the pushes of those that change (the registry and the GitOps repository) and passes only those on to deliver. The `dry-run` input stops there; `offline` plans from the file alone.
 2. **Deliver** each service, in parallel, with [`deliver`](../workflow-templates/workload/waas/deliver), which loads its secrets (`waas secrets load`: Vault, Google's Secret Manager or the job's environment) and runs `waas deliver`:
    - does what the plan decided (its `planned` input), and stops when the plan is stale: the values or the environment before changed since it was made;
    - promotes the image the environment before runs, when it was built from the code being delivered (see [Promotion](promotion.md));

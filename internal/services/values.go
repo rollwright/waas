@@ -74,66 +74,42 @@ var (
 	placeholders  = map[string]bool{"{environment}": true, "{name}": true, "{domain}": true}
 )
 
-// parseValues reads one layer of "values" at where (for messages): an object
-// of path, key and image, each text, image an object of tag, repository, ref
-// and digest. nil when v is unset.
-func parseValues(where string, v any, add func(string, ...any)) *Values {
-	if v == nil {
-		return nil
-	}
-	obj, ok := v.(map[string]any)
+// parseValues reads the layer of "values" at key of o: an object of path,
+// key and image, each text, image an object of tag, repository, ref and
+// digest. nil when it is unset.
+func parseValues(o object, key string) *Values {
+	v, ok := o.Object(key, "an object of path, key and image")
 	if !ok {
-		add("%s must be an object of path, key and image", where)
 		return nil
 	}
-	out := &Values{}
-	for k, field := range obj {
-		switch k {
-		case "path":
-			out.Path = valuesText(where+".path", field, add)
-			checkTemplate(where+".path", out.Path, checkPath, add)
-		case "key":
-			out.Key = valuesText(where+".key", field, add)
-			checkTemplate(where+".key", out.Key, checkDotted, add)
-		case "image":
-			out.Image = parseImageFields(where+".image", field, add)
-		default:
-			add("%s.%s is not a values field (path, key, image)", where, k)
-		}
+	v.Known("a values field (path, key, image)", "path", "key", "image")
+	out := &Values{Path: v.Text("path"), Key: v.Text("key")}
+	checkTemplate(v.path("path"), out.Path, checkPath, v.add)
+	checkTemplate(v.path("key"), out.Key, checkDotted, v.add)
+	if v.Has("image") {
+		out.Image = parseImageFields(v)
 	}
 	return out
 }
 
-func parseImageFields(where string, v any, add func(string, ...any)) *ImageFields {
-	obj, ok := v.(map[string]any)
+// parseImageFields reads values.image.
+func parseImageFields(v object) *ImageFields {
+	img, ok := v.Object("image", "an object of tag, repository, ref and digest")
 	if !ok {
-		add("%s must be an object of tag, repository, ref and digest", where)
 		return nil
 	}
-	out := &ImageFields{}
-	for k, field := range obj {
-		s := valuesText(where+"."+k, field, add)
-		switch k {
-		case "tag":
-			out.Tag = s
-		case "repository":
-			out.Repository = s
-		case "ref":
-			out.Ref = s
-		case "digest":
-			out.Digest = s
-		default:
-			add("%s.%s is not an image field (tag, repository, ref, digest)", where, k)
+	img.Known("an image field (tag, repository, ref, digest)", "tag", "repository", "ref", "digest")
+	out := &ImageFields{Tag: img.Text("tag"), Repository: img.Text("repository"), Ref: img.Text("ref"), Digest: img.Text("digest")}
+	for _, f := range []struct{ key, s string }{{"tag", out.Tag}, {"repository", out.Repository}, {"ref", out.Ref}, {"digest", out.Digest}} {
+		if f.s == "" {
 			continue
 		}
-		if s != "" {
-			if err := checkDotted(s); err != nil {
-				add("%s.%s: %v", where, k, err)
-			}
+		if err := checkDotted(f.s); err != nil {
+			img.add("%s: %v", img.path(f.key), err)
 		}
 	}
 	if err := out.check(); err != nil {
-		add("%s: %v", where, err)
+		img.add("%s: %v", img.At, err)
 	}
 	return out
 }
@@ -150,14 +126,6 @@ func (i *ImageFields) check() error {
 		return fmt.Errorf("set tag, ref or digest")
 	}
 	return nil
-}
-
-func valuesText(where string, v any, add func(string, ...any)) string {
-	s, ok := v.(string)
-	if !ok {
-		add("%s must be text", where)
-	}
-	return s
 }
 
 // checkTemplate checks a path or key as written: only known placeholders,
@@ -226,14 +194,13 @@ func (f *File) TargetFor(env Environment, e Entry) (Target, error) {
 	if f != nil {
 		v = v.over(f.repositoryValues(e.Repository()))
 	}
-	v = v.over(parseValues("values", e["values"], func(string, ...any) {}))
+	v = v.over(parseValues(e.fields(), "values"))
 	return v.resolve(env, e.Name())
 }
 
 // repositoryValues is repo's "values" layer, nil when it has none.
 func (f *File) repositoryValues(repo string) *Values {
-	obj, _ := f.Repositories[repo].(map[string]any)
-	return parseValues("values", obj["values"], func(string, ...any) {})
+	return parseValues(f.Repositories[repo].fields(), "values")
 }
 
 // resolve fills v's placeholders for env and the service name, and turns

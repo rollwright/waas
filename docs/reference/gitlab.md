@@ -13,6 +13,7 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deliver
 | `WAAS_SERVICES_CATALOG` | `services` | The catalog, in that directory; the repository's own file is `<project name>` |
 | `WAAS_MONOREPO` | `true` | The repository delivers several services |
 | `WAAS_PLAN_OFFLINE` | `false` | `true` plans from the services file alone, every service delivering; otherwise the plan reads the GitOps repository and checks the registry, and only what changes delivers |
+| `WAAS_GITLAB_TOKEN` | none | A token that reads the project, for `deliver_on: merged`: GitLab's API says which merge request a push merged. Unset, the commit's message is read (`See merge request`) |
 | `WAAS_SECRETS` | `--from env` | `waas secrets load`'s source and its flags |
 | `WAAS_SECRET_NAMES` | `ARTIFACT_REGISTRY,GIT_TOKEN` | The secrets a delivery loads |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | The audience of `WAAS_ID_TOKEN`, for a Vault login |

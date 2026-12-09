@@ -64,6 +64,7 @@ func TestPreflight(t *testing.T) {
 // changes delivers, each entry marked checked; the summary shows the
 // changes as terraform plan does.
 func TestPlan_Online(t *testing.T) {
+	t.Setenv("WAAS_MERGED", "true")
 	ctx := context.Background()
 	if !command.Succeeds(ctx, command.Args("git", "--version")) {
 		t.Skip("git not installed")

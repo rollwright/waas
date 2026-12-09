@@ -46,9 +46,16 @@ const (
 	// IDToken is the OIDC token where the CI can't be asked for one: in
 	// GitLab an id_tokens entry the job declares, anywhere else set by hand.
 	IDToken = "WAAS_ID_TOKEN"
-	// GitHubToken reads the repository through GitHub's API, comparing
-	// commits for promotion.
+	// GitHubToken reads the repository through GitHub's API: comparing
+	// commits for promotion, and asking whether a push merged a pull
+	// request.
 	GitHubToken = "WAAS_GITHUB_TOKEN"
+	// GitLabToken reads the project through GitLab's API, asking whether
+	// a push is a merged merge request's; unset, its message is read.
+	GitLabToken = "WAAS_GITLAB_TOKEN"
+	// Merged, true or false, says whether a push is a merged pull or merge
+	// request's, instead of asking the CI.
+	Merged = "WAAS_MERGED"
 	// PackageToken is the credential for private NuGet sources.
 	PackageToken = "WAAS_PACKAGE_TOKEN"
 	// VaultAddr is Vault's address; Vault's own name for it.

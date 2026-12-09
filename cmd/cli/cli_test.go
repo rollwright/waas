@@ -50,6 +50,8 @@ func inGitHub(t *testing.T, args ...string) (map[string]string, string) {
 }
 
 func TestPlan_Outputs(t *testing.T) {
+	// A merged pull request's push: what it plans is the test.
+	t.Setenv("WAAS_MERGED", "true")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "s.json")
 	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l", "build_configuration": "Production"}]},
@@ -80,6 +82,8 @@ func TestPlan_Outputs(t *testing.T) {
 }
 
 func TestPlan_GitOpsSummary(t *testing.T) {
+	// A merged pull request's push: what it plans is the test.
+	t.Setenv("WAAS_MERGED", "true")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "s.json")
 	doc := `{"metadata": {"environments": [{"name": "live", "branch": "main", "domain": "l",

@@ -36,8 +36,8 @@ type File struct {
 	Path string
 	// Services are the entries, in file order.
 	Services Entries
-	// Repositories are each repository's defaults.
-	Repositories map[string]any
+	// Repositories are each repository's defaults, fields as an entry has.
+	Repositories map[string]Entry
 	// DefaultEnvironments is metadata.default_environments, or
 	// DefaultEnvironments when the file has none.
 	DefaultEnvironments []string
@@ -46,6 +46,9 @@ type File struct {
 	Environments Environments
 	// Signing is metadata.signing: how images are signed; nil, not at all.
 	Signing *Signing
+	// DeliverOn is metadata.deliver_on, which pushes deliver to an
+	// environment that doesn't say: DefaultDeliverOn when unset.
+	DeliverOn *DeliverOn
 }
 
 // Invalid is a services file that can't be used, with every reason.
@@ -80,7 +83,7 @@ func (f *File) Names() []string {
 // how a service builds, and are left out. "tests" merge by name (TestsOf),
 // each with its phase filled in.
 func (f *File) WithDefaults(e Entry) Entry {
-	d, _ := f.Repositories[e.Repository()].(map[string]any)
+	d := f.Repositories[e.Repository()]
 	_, hasBranches := d["branches"]
 	_, hasValues := d["values"]
 	if hasBranches || hasValues {
@@ -102,9 +105,8 @@ func (f *File) WithDefaults(e Entry) Entry {
 // EnvironmentsOf are the environments e delivers to: its own, else the file's
 // defaults.
 func (f *File) EnvironmentsOf(e Entry) []string {
-	if v, set := e["environments"]; set && v != nil {
-		list, _ := v.([]any)
-		return stringsOf(list)
+	if o := e.fields(); o.Has("environments") {
+		return o.Texts("environments", "")
 	}
 	return f.DefaultEnvironments
 }
@@ -124,17 +126,6 @@ func merge(base, over map[string]any) map[string]any {
 			continue
 		}
 		out[k] = v
-	}
-	return out
-}
-
-// stringsOf keeps the strings of list.
-func stringsOf(list []any) []string {
-	out := make([]string, 0, len(list))
-	for _, v := range list {
-		if s, ok := v.(string); ok {
-			out = append(out, s)
-		}
 	}
 	return out
 }
