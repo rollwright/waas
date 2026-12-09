@@ -84,3 +84,14 @@ func TestDeployNameWithoutDomain(t *testing.T) {
 		t.Errorf("key with a domain = %s, want %s", to.Key, want)
 	}
 }
+
+func TestPlanUnchanged(t *testing.T) {
+	one := &Plan{Route: Route{Environment: Environment{Name: "staging"}}, Services: Entries{{"name": "airlinegds"}}}
+	if got := one.Unchanged(); got != "airlinegds in staging runs this image already" {
+		t.Errorf("one service: %q", got)
+	}
+	many := &Plan{Route: Route{Environment: Environment{Name: "staging"}}, Services: Entries{{"name": "a"}, {"name": "b"}}}
+	if got := many.Unchanged(); got != "staging runs every image already" {
+		t.Errorf("several: %q", got)
+	}
+}
