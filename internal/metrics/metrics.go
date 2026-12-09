@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
+	"github.com/rollwright/waas/internal/notify"
 	"github.com/rollwright/waas/internal/ui/api"
 )
 
@@ -41,6 +43,32 @@ type Deployment struct {
 	TriggeredBy string `json:"triggered_by"`
 }
 
+// Fill sets d from a deploy's result r (waas deploy --result), except the
+// fields given already says are set: "service", "environment", "status",
+// "image-tag", "duration" and "service-type". What the deploy did, its
+// Outcome, always comes from r; an empty service type in r changes nothing.
+func Fill(d *Deployment, r notify.Result, given func(field string) bool) {
+	if !given("service") {
+		d.Service = r.Service
+	}
+	if !given("environment") {
+		d.Environment = r.Environment
+	}
+	if !given("status") {
+		d.Status = r.Status
+	}
+	if !given("image-tag") {
+		d.ImageTag = r.Tag
+	}
+	if !given("duration") {
+		d.Duration = r.Duration
+	}
+	d.Outcome = r.Outcome
+	if !given("service-type") && r.ServiceType != "" {
+		d.ServiceType = r.ServiceType
+	}
+}
+
 // Stamp is t as a Deployment's Timestamp.
 func Stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000") }
 
@@ -54,7 +82,13 @@ func Short(commit string) string {
 
 // Recorder records a deployment.
 type Recorder interface {
-	Record(ctx context.Context, d Deployment) error
+	Record(ctx context.Context, d Deployment) (Recorded, error)
+}
+
+// Recorded is what an endpoint answered a record with. URL, when it gives
+// one, is where the deployment can be seen.
+type Recorded struct {
+	URL string `json:"url"`
 }
 
 var _ Recorder = API{}
@@ -80,15 +114,17 @@ type API struct {
 	Client *http.Client
 }
 
-// Record POSTs d; any status but 2xx is an error holding the response.
-func (a API) Record(ctx context.Context, d Deployment) error {
+// Record POSTs d; any status but 2xx is an error holding the response. A
+// JSON answer with a "url" is kept; any other answer is fine and gives none.
+func (a API) Record(ctx context.Context, d Deployment) (Recorded, error) {
+	var rec Recorded
 	body, err := json.Marshal(d)
 	if err != nil {
-		return err
+		return rec, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.URL, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return rec, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+a.Token)
@@ -98,12 +134,38 @@ func (a API) Record(ctx context.Context, d Deployment) error {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("recording the deployment: %w", err)
+		return rec, fmt.Errorf("recording the deployment: %w", err)
 	}
 	defer resp.Body.Close()
+	got, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode/100 != 2 {
-		got, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return fmt.Errorf("recording the deployment: %s: %s", resp.Status, strings.TrimSpace(string(got)))
+		return rec, fmt.Errorf("recording the deployment: %s: %s", resp.Status, strings.TrimSpace(string(got[:min(len(got), 2048)])))
 	}
-	return nil
+	_ = json.Unmarshal(got, &rec)
+	return rec, nil
+}
+
+// Link is where a recorded deployment d can be seen, or "" when nowhere:
+// template, when set, filled from d ({service}, {environment}, {status},
+// {image_tag}, {commit} and {run_id}, each escaped for a URL); else the URL
+// the endpoint answered with; else, with the WaaS UI at uiURL, its page for
+// d's service and environment.
+func Link(template, uiURL string, r Recorded, d Deployment) string {
+	switch {
+	case template != "":
+		return strings.NewReplacer(
+			"{service}", url.QueryEscape(d.Service),
+			"{environment}", url.QueryEscape(d.Environment),
+			"{status}", url.QueryEscape(d.Status),
+			"{image_tag}", url.QueryEscape(d.ImageTag),
+			"{commit}", url.QueryEscape(d.Commit),
+			"{run_id}", url.QueryEscape(d.RunID),
+		).Replace(template)
+	case r.URL != "":
+		return r.URL
+	case uiURL != "":
+		q := url.Values{"environment": {d.Environment}, "service": {d.Service}}
+		return strings.TrimSuffix(uiURL, "/") + "/?" + q.Encode()
+	}
+	return ""
 }

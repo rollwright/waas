@@ -24,11 +24,13 @@ var Deploy = []string{
 }
 
 // Report are the names a deploy reads when they're there: where its record
-// goes (the WaaS UI or an endpoint of your own) and the key it signs in with.
-// Recording is optional, so none of them is ever missing.
+// goes (the WaaS UI or an endpoint of your own), the key it signs in with,
+// and where it can be seen. Recording is optional, so none of them is ever
+// missing.
 var Report = []string{
 	"WAAS_API_URL",
 	"WAAS_METRICS_URL",
+	"WAAS_METRICS_LINK",
 	"WAAS_API_KEY",
 }
 

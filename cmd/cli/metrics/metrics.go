@@ -26,7 +26,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 
 func recordCmd(getCI func() ci.Context) *cobra.Command {
 	var d metrics.Deployment
-	var url, metricsURL, key, audience, result string
+	var url, metricsURL, link, key, audience, result string
 	cmd := &cobra.Command{
 		Use:   "record",
 		Short: "record one service's deploy",
@@ -39,7 +39,12 @@ $WAAS_API_ID_TOKEN when set (GitLab: an id_tokens entry), else the token
 the CI gives (GitHub Actions: id-token: write). The commit, who
 started the run, the commit's message and the run's id and page come from
 the CI. Neither URL set: nothing is recorded. --result reads
-the deploy from the file waas deploy --result wrote.`,
+the deploy from the file waas deploy --result wrote.
+
+Where the deploy can be seen goes in the run's summary: --link, a template
+filled from the deploy ({service}, {environment}, {status}, {image_tag},
+{commit}, {run_id}), when set; else the link the endpoint answered with;
+else the WaaS UI's page for the service.`,
 		Example: `  waas metrics record --service api-staging --environment staging --status success --duration 95 --image-tag build-7-sha-abcdef0`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -48,7 +53,7 @@ the deploy from the file waas deploy --result wrote.`,
 				if err != nil {
 					return err
 				}
-				fill(cmd, &d, r)
+				metrics.Fill(&d, r, cmd.Flags().Changed)
 			}
 			if d.Service == "" || d.Environment == "" || d.Status == "" {
 				return fmt.Errorf("metrics record: --service, --environment and --status are needed, or --result")
@@ -72,10 +77,17 @@ the deploy from the file waas deploy --result wrote.`,
 			d.Commit = metrics.Short(c.Commit())
 			d.Author, d.TriggeredBy, d.Message = e.Actor, e.Actor, e.Message
 			d.RunURL, d.RunID = e.URL, e.RunID
-			if err := r.Record(cmd.Context(), d); err != nil {
+			rec, err := r.Record(cmd.Context(), d)
+			if err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "📊 Recorded %s in %s: %s, %ds\n", d.Service, d.Environment, d.Status, d.Duration)
+			if l := metrics.Link(link, url, rec, d); l != "" {
+				fmt.Fprintf(cmd.OutOrStdout(), "🔗 %s\n", l)
+				if err := c.Summary(fmt.Sprintf("📊 [%s in %s](%s)", d.Service, d.Environment, l)); err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "⚠️ The run's summary wasn't written: %v\n", err)
+				}
+			}
 			return nil
 		},
 	}
@@ -89,6 +101,7 @@ the deploy from the file waas deploy --result wrote.`,
 	f.StringVar(&result, "result", "", "a deploy's result file (waas deploy --result): the service, environment, status, duration and tag, unless given")
 	f.StringVar(&url, "url", env.Get(env.APIURL, ""), "the WaaS UI (default: $WAAS_API_URL)")
 	f.StringVar(&metricsURL, "metrics-url", env.Get(env.MetricsURL, ""), "an endpoint of your own, POSTed to as it is, instead of the WaaS UI (default: $WAAS_METRICS_URL)")
+	f.StringVar(&link, "link", env.Get(env.MetricsLink, ""), "where a recorded deploy can be seen, a template: {service}, {environment}, {status}, {image_tag}, {commit}, {run_id} (default: $WAAS_METRICS_LINK)")
 	f.StringVar(&key, "key", "", "the endpoint's key (default: $WAAS_API_KEY); without one, the CI's OIDC token is sent")
 	f.StringVar(&audience, "audience", "", "the audience of the OIDC token sent (default: $WAAS_API_AUDIENCE, else waas-ui)")
 	cmd.PreRun = func(*cobra.Command, []string) {
@@ -100,28 +113,4 @@ the deploy from the file waas deploy --result wrote.`,
 		}
 	}
 	return cmd
-}
-
-// fill sets each field of d whose flag wasn't given from the result r.
-func fill(cmd *cobra.Command, d *metrics.Deployment, r notify.Result) {
-	given := cmd.Flags().Changed
-	if !given("service") {
-		d.Service = r.Service
-	}
-	if !given("environment") {
-		d.Environment = r.Environment
-	}
-	if !given("status") {
-		d.Status = r.Status
-	}
-	if !given("image-tag") {
-		d.ImageTag = r.Tag
-	}
-	if !given("duration") {
-		d.Duration = r.Duration
-	}
-	d.Outcome = r.Outcome
-	if !given("service-type") && r.ServiceType != "" {
-		d.ServiceType = r.ServiceType
-	}
 }

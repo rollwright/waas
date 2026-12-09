@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -155,5 +156,49 @@ func TestRecordToOwnEndpoint(t *testing.T) {
 	out, err := record(t, "--service", "a", "--environment", "e", "--status", "success")
 	if err == nil || !strings.Contains(err.Error(), "both set") || path != "" {
 		t.Fatalf("both set: path %q, %v %s", path, err, out)
+	}
+}
+
+// The recorded deploy's link is printed and goes in the run's summary: the
+// WaaS UI's page for it, or --link filled in.
+func TestRecordLink(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+	t.Setenv("WAAS_METRICS_URL", "")
+	t.Setenv("WAAS_METRICS_LINK", "")
+	t.Setenv("WAAS_API_KEY", "k")
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	gh := ci.GitHub{Getenv: func(k string) string {
+		return map[string]string{"GITHUB_STEP_SUMMARY": summary, "GITHUB_SHA": "0bf6e22aaaa"}[k]
+	}}
+	run := func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		cmd := Command(func() ci.Context { return gh })
+		cmd.SetArgs(append([]string{"record", "--service", "api-staging", "--environment", "staging", "--status", "success"}, args...))
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+		return out.String()
+	}
+
+	ui := srv.URL + "/?environment=staging&service=api-staging"
+	if out := run("--url", srv.URL); !strings.Contains(out, "🔗 "+ui) {
+		t.Errorf("the WaaS UI's link isn't printed:\n%s", out)
+	}
+	if out := run("--url", srv.URL, "--link", "https://g.example/{service}/{commit}"); !strings.Contains(out, "🔗 https://g.example/api-staging/0bf6e22") {
+		t.Errorf("the template isn't filled:\n%s", out)
+	}
+	got, err := os.ReadFile(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "📊 [api-staging in staging](" + ui + ")\n📊 [api-staging in staging](https://g.example/api-staging/0bf6e22)\n"
+	if string(got) != want {
+		t.Errorf("summary:\n%s\nwant:\n%s", got, want)
 	}
 }
