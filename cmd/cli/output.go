@@ -149,16 +149,19 @@ func changesSummary(p *services.Plan) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n### Changes\n\n| | Service | Now | Then |\n|---|---|---|---|\n")
+	b.WriteString("\n### Changes\n\n| Status | Service | Now | Then |\n|---|---|---|---|\n")
 	for _, e := range p.Services {
 		action, now, then := change(e)
+		if then == "" {
+			then = now // unchanged: it runs what it runs now
+		}
 		cell := func(s string) string {
 			if s == "" {
 				return ""
 			}
 			return "`" + s + "`"
 		}
-		fmt.Fprintf(&b, "| %s %s | `%s` | %s | %s |\n", marks[action], action, e.Name(), cell(now), cell(then))
+		fmt.Fprintf(&b, "| %s | `%s` | %s | %s |\n", action, e.Name(), cell(now), cell(then))
 	}
 	if len(p.Work()) == 0 {
 		fmt.Fprintf(&b, "\n**No changes:** %s runs every image already.\n", p.Name)

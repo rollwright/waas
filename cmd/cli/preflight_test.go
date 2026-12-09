@@ -121,8 +121,8 @@ func TestPlan_Online(t *testing.T) {
 	if a := matrix[0]; a["name"] != "a" || a["action"] != "build" || a["preflight"] != true || a["next"] != "build-2-sha-bbbbbbb" {
 		t.Errorf("a: %v", a)
 	}
-	for _, want := range []string{"### Changes", "| + build | `a` | `build-1-sha-aaaaaaa` | `build-2-sha-bbbbbbb` |",
-		"| = unchanged | `b` | `build-2-sha-bbbbbbb` |  |", "**Plan:** 1 to build, 0 to promote, 1 unchanged."} {
+	for _, want := range []string{"### Changes", "| build | `a` | `build-1-sha-aaaaaaa` | `build-2-sha-bbbbbbb` |",
+		"| unchanged | `b` | `build-2-sha-bbbbbbb` | `build-2-sha-bbbbbbb` |", "**Plan:** 1 to build, 0 to promote, 1 unchanged."} {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary lacks %q:\n%s", want, summary)
 		}
