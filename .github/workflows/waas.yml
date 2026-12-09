@@ -107,7 +107,7 @@ jobs:
     steps:      
       - name: Plan
         id: plan
-        uses: rollwright/waas/workflow-templates/workload/waas/plan@main
+        uses: rollwright/waas/workflow-templates/workload/waas/plan@v0.3.0
         with:
           monorepo: ${{ inputs.monorepo }}
           service: ${{ inputs.service }}
@@ -161,7 +161,7 @@ jobs:
     steps:
       - name: Deploy ${{ env.SERVICE }} to ${{ env.ENVIRONMENT }}
         id: deploy
-        uses: rollwright/waas/workflow-templates/workload/waas/deploy@main
+        uses: rollwright/waas/workflow-templates/workload/waas/deploy@v0.3.0
         with:
           build_configuration: ${{ env.CONFIG }}
           environment: ${{ env.ENVIRONMENT }}
@@ -208,7 +208,7 @@ jobs:
 
       - name: Notify Slack
         id: slack-notify
-        uses: rollwright/waas/workflow-templates/shared/slack-notify@main
+        uses: rollwright/waas/workflow-templates/shared/slack-notify@v0.3.0
         with:
           workflow_type: workload
           service: ${{ github.event.repository.name }}

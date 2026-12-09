@@ -43,7 +43,7 @@ runs:
   using: "composite"
   steps:
     - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@v0.3.0
 
     - name: Notify Slack
       id: notify
