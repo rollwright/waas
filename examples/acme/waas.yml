@@ -202,6 +202,7 @@ jobs:
           project_type: ${{ env.PROJECT_TYPE }}
           service: ${{ matrix.service.deploy_name }}
           preflighted: ${{ matrix.service.preflight == true }}
+          planned: ${{ matrix.service.action && toJSON(matrix.service) || '' }}
           service_type: ${{ env.SERVICE_TYPE }}
           dashboard_url: ${{ inputs.dashboard_url }}
           signing_key: ${{ needs.plan.outputs.signing_key }}

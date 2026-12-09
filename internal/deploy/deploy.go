@@ -1,5 +1,8 @@
 // Package deploy deploys one service, start to finish, in this order:
 //
+//  0. the plan: with an online plan's decision (Planned), the deploy first
+//     decides again, only reading, and stops when it differs: the plan is
+//     stale, and is made again rather than guessed past;
 //  1. promote: the image the environment before runs, when it was built
 //     from the code being deployed (verified, copied, signed, written);
 //  2. confirm: the values already hold this run's image, so a re-run
@@ -82,6 +85,9 @@ type Request struct {
 	// Preflighted says the plan checked the pushes already (an online
 	// plan's "preflight"): the preflight is skipped.
 	Preflighted bool
+	// Planned, set, is what an online plan decided for the service: the
+	// deploy does that, or fails when the plan is stale.
+	Planned *services.Change
 }
 
 // Source is the environment an image is promoted from.
@@ -175,6 +181,13 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	}
 	img := gitops.Image{Tag: r.Tag, Repository: r.Repository}
 	res.Image, res.Shown = img, img.Shown(p)
+
+	if r.Planned != nil {
+		if err := followsPlan(ctx, r, d); err != nil {
+			return res, err
+		}
+		fmt.Fprintln(out, "✅ Plan:", r.Planned)
+	}
 
 	if r.Promote != nil {
 		promoted, reason, err := promoteFrom(ctx, r, d, doc, p, out)
@@ -272,6 +285,21 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Built
 	return res, land(ctx, r, d, file, doc, p, img)
+}
+
+// followsPlan says whether r's deploy still does what the plan decided:
+// decided again, only reading, the action and the images match. Else the
+// plan is stale: the values or the environment before changed since.
+func followsPlan(ctx context.Context, r Request, d Deps) error {
+	now, err := Preview(ctx, r, d)
+	if err != nil {
+		return err
+	}
+	planned := *r.Planned
+	if now.Action == planned.Action && now.Current == planned.Current && now.Next == planned.Next {
+		return nil
+	}
+	return fmt.Errorf("the plan is stale for %s: it planned %s, and now it would %s: plan again", r.Service, planned, now.Change)
 }
 
 // promoteFrom is the image promoted from r.Promote, or nil with the reason

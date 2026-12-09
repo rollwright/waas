@@ -22,6 +22,10 @@ type Plan struct {
 	// Online says the plan looked at the GitOps repository and the
 	// registry: Services say what each will do, and Work is what changes.
 	Online bool `json:"online"`
+	// Tag is the image tag an online plan decided with: deploys from the
+	// plan build it, where their own run's number could differ (a GitLab
+	// child pipeline's).
+	Tag string `json:"tag,omitempty"`
 	// Signing is how the images are signed; nil, not at all.
 	Signing *Signing `json:"signing,omitempty"`
 	// Matrix is everything Resolve found, for the outputs per environment.

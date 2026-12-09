@@ -41,6 +41,8 @@ Only the services that change go on to deploy. For those, it checks that the reg
 
 `waas deploy` takes one entry of the plan; the CI runs one per service, in parallel. It either promotes the image the environment before already runs, when it was built from the same code ([Promotion](promotion.md)), or builds it: tests, build, push, sign ([Image signing](signing.md)). Then it writes the image's tag into the service's values file in the GitOps repository, and stops there: the GitOps controller rolls it out ([The GitOps repository](gitops.md)). A deploy whose tag is already written changes nothing. One the plan checked skips its own push check.
 
+A deploy from an online plan does what the plan said, as `terraform apply` does a saved plan. It first decides again, only reading, and when the action or the images differ (the values or the environment before changed since), it stops: the plan is stale, and is made again rather than guessed past. A promotion the plan chose that can't complete (the image can't be copied, or its signature doesn't verify) still builds instead, as without a plan.
+
 Before it starts, `waas secrets load` gets what the deploy needs from the environment, Vault or Google's Secret Manager.
 
 ## Report

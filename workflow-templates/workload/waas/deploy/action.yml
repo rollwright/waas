@@ -142,6 +142,12 @@ inputs:
       preflight. Empty: it checks them itself
     required: false
     default: ''
+  planned:
+    description: >-
+      What an online plan decided for this service, as JSON: its matrix entry. The deploy does that, and fails when
+      the plan is stale (the values or the environment before changed since). Empty: it decides itself
+    required: false
+    default: ''
 
 outputs:
   duration:
@@ -232,6 +238,7 @@ runs:
         SIGNING_ISSUER: ${{ inputs.signing_issuer }}
         DASHBOARD_URL: ${{ inputs.dashboard_url }}
         PREFLIGHTED: ${{ inputs.preflighted == 'true' }}
+        PLANNED: ${{ inputs.planned }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -243,6 +250,7 @@ runs:
           --signing-identity "$SIGNING_IDENTITY" --signing-issuer "$SIGNING_ISSUER"
           --dashboard-url "$DASHBOARD_URL" --result "$RUNNER_TEMP/waas-result/result.json")
         [[ "$PREFLIGHTED" == "true" ]] && args+=(--preflight=false)
+        [[ -n "$PLANNED" ]] && args+=(--planned "$PLANNED")
         mkdir -p "$RUNNER_TEMP/waas-result"
         if [[ "$PROMOTE" == "true" ]]; then
           args+=(--promote-from-service "$FROM_SERVICE" --promote-from-environment "$FROM_ENVIRONMENT"

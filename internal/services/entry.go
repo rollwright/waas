@@ -54,13 +54,27 @@ func (e Entry) GitOpsFrom() (Target, error) { return targetOf(e[fieldGitOpsFrom]
 // Change is what an online plan found a service will do.
 type Change struct {
 	// Action is Unchanged, Promote or Build.
-	Action string
+	Action string `json:"action"`
 	// Current is what its values hold now, as written; "" for nothing.
-	Current string
+	Current string `json:"current"`
 	// Next is what they will hold.
-	Next string
+	Next string `json:"next"`
 	// Reason is why it promotes, or why it doesn't when it could.
-	Reason string
+	Reason string `json:"reason,omitempty"`
+}
+
+var _ fmt.Stringer = Change{}
+
+// String is the change as a log shows it: build: <current> → <next>.
+func (c Change) String() string {
+	now := c.Current
+	if now == "" {
+		now = "nothing"
+	}
+	if c.Action == Unchanged {
+		return Unchanged + ": " + now
+	}
+	return c.Action + ": " + now + " → " + c.Next
 }
 
 // Change is what an online plan wrote; the zero Change for an offline one.

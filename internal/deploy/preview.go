@@ -83,7 +83,7 @@ type Online struct {
 // "current", "next", "reason", then "preflight" once every check passed);
 // every check runs, and a failure fails the plan, listing them all.
 func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
-	p.Online = true
+	p.Online, p.Tag = true, o.Tag
 	if !p.Deploy {
 		return nil
 	}

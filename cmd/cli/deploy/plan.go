@@ -73,6 +73,10 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 				[2]string{"signing-identity", k.Identity}, [2]string{"signing-issuer", k.Issuer})
 		}
 	}
+	if c := e.Change(); c.Action != "" {
+		b, _ := json.Marshal(c)
+		set = append(set, [2]string{"planned", string(b)}, [2]string{"tag", p.Tag})
+	}
 	if e.Preflighted() {
 		set = append(set, [2]string{"preflight", "false"})
 	}

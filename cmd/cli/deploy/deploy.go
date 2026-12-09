@@ -44,6 +44,7 @@ type flags struct {
 	plan, entry                       string
 	serviceType                       string
 	preflight                         bool
+	planned                           string
 }
 
 // Command is waas deploy. getCI is the CI it reports to.
@@ -160,6 +161,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the deployment for the summary; {environment} and {app} are filled in")
 	fs.StringVar(&f.r.Until, "until", "", "decide: stop once a build is known to be needed")
 	fs.BoolVar(&f.preflight, "preflight", true, "check the registry and the GitOps repository take pushes before building; false when the plan checked (a plan entry's \"preflight\")")
+	fs.StringVar(&f.planned, "planned", "", `what an online plan decided for the service, as JSON: its matrix entry, or any object with its "action", "current" and "next". The deploy does that, or fails when the plan is stale`)
 	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --entry, it gives every flag not given")
 	fs.StringVar(&f.entry, "entry", "", "the service's name in --plan")
 	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
@@ -181,6 +183,15 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dep.Result, error) {
 	r := &f.r
 	r.Environment = f.project.Environment()
 	r.Preflighted = !f.preflight
+	if f.planned != "" {
+		var c services.Change
+		if err := json.Unmarshal([]byte(f.planned), &c); err != nil {
+			return dep.Result{}, fmt.Errorf("--planned: %w", err)
+		}
+		if c.Action != "" {
+			r.Planned = &c
+		}
+	}
 	if r.Service == "" || r.Environment == "" {
 		return dep.Result{}, errors.New("deploy: --service and --environment are needed")
 	}
