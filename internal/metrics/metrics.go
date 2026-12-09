@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/rollwright/waas/internal/ui/api"
 )
 
 // Deployment is one deploy of one service, as the endpoint receives it.
@@ -58,14 +60,14 @@ type Recorder interface {
 var _ Recorder = API{}
 
 // Endpoint is where deployments are recorded: the WaaS UI at uiURL (its
-// /api/deployments), or url as it is, for a system of your own. One or the
+// api.Record), or url as it is, for a system of your own. One or the
 // other: both is an error. Neither is "": nothing is recorded.
 func Endpoint(uiURL, url string) (string, error) {
 	switch {
 	case uiURL != "" && url != "":
 		return "", fmt.Errorf("the WaaS UI's URL and a metrics URL are both set: record to one, unset the other")
 	case uiURL != "":
-		return strings.TrimSuffix(uiURL, "/") + "/api/deployments", nil
+		return strings.TrimSuffix(uiURL, "/") + api.Record, nil
 	}
 	return url, nil
 }

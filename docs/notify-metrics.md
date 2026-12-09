@@ -15,7 +15,7 @@ Without a webhook nothing is posted. `--mention` calls `@channel` (the default i
 
 After each service's deploy, `waas metrics record` POSTs a record of it as JSON. Where it goes is up to you, one or the other:
 
-- **The [WaaS UI](ui.md):** set `WAAS_API_URL` to its address; the record goes to `<url>/api/deployments`.
+- **The [WaaS UI](ui.md):** set `WAAS_API_URL` to its address; the record goes to `<url>/api/record`.
 - **A system of your own:** set `WAAS_METRICS_URL` to the endpoint, and the record goes there as it is. You don't need to run the WaaS UI to have the data.
 
 With neither set nothing is sent; with both, nothing is sent either, and the step says why. It signs in as `Authorization: Bearer`: with `WAAS_API_KEY` when set, else with the CI's OIDC token for `WAAS_API_AUDIENCE` (default `waas-ui`; your endpoint checks it like the [WaaS UI does](ui.md#oidc-tokens)). Any answer but a `2xx` is logged; a record that fails never fails the deploy.

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/rollwright/waas/internal/ui/api"
 	"github.com/rollwright/waas/internal/ui/store"
 )
 
@@ -81,7 +82,7 @@ func TestRun_Serves(t *testing.T) {
 		t.Fatal("not serving")
 	}
 
-	req, _ := http.NewRequest("POST", base+"/api/deployments",
+	req, _ := http.NewRequest("POST", base+api.Record,
 		strings.NewReader(`{"service":"api","environment":"staging","status":"success"}`))
 	req.Header.Set("Authorization", "Bearer s3cret")
 	resp, err := http.DefaultClient.Do(req)
@@ -89,7 +90,7 @@ func TestRun_Serves(t *testing.T) {
 	resp.Body.Close()
 	assert.Equal(t, http.StatusCreated, resp.StatusCode)
 
-	resp, err = http.Get(base + "/api/deployments")
+	resp, err = http.Get(base + api.Deployments)
 	require.NoError(t, err)
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()

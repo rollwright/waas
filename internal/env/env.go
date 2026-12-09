@@ -56,7 +56,7 @@ const (
 	// VaultToken signs in to Vault instead of a JWT login; Vault's own name.
 	VaultToken = "VAULT_TOKEN"
 	// APIURL is the WaaS UI deployments are recorded to (its
-	// /api/deployments). Set it or MetricsURL, not both; neither: none are.
+	// /api/record). Set it or MetricsURL, not both; neither: none are.
 	APIURL = "WAAS_API_URL"
 	// MetricsURL is an endpoint of your own deployments are recorded to,
 	// POSTed to as it is.

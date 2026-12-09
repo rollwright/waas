@@ -45,6 +45,13 @@ ingress:
   # A TLS Secret for host; with cert-manager, an annotation makes it.
   tls:
     secretName: ""
+  # Pipelines record at POST /api/record, a write-only path the UI itself
+  # guards (keys, OIDC). Its own Ingress, on the same host, for that path
+  # alone and without the annotations above, so the read guard doesn't
+  # stop them; annotations here are only its own.
+  record:
+    enabled: true
+    annotations: {}
 
 service:
   port: 80

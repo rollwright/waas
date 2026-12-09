@@ -1,6 +1,7 @@
 // Package server is the WaaS UI's HTTP server: pipelines record
-// deployments with POST /api/deployments, the frontend reads them back,
-// and everything else is the frontend itself.
+// deployments with POST to api.Record, a path of its own that nothing reads,
+// so it can be exposed without the guard in front of reading; the frontend
+// reads them back, and everything else is the frontend itself.
 package server
 
 import (
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rollwright/waas/internal/metrics"
+	"github.com/rollwright/waas/internal/ui/api"
 	"github.com/rollwright/waas/internal/ui/auth"
 	"github.com/rollwright/waas/internal/ui/store"
 )
@@ -46,11 +48,11 @@ const (
 // Handler is the server's routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/deployments", s.record)
-	mux.HandleFunc("GET /api/deployments", s.list)
-	mux.HandleFunc("GET /api/summary", s.summary)
-	mux.HandleFunc("GET /api/current", s.current)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST "+api.Record, s.record)
+	mux.HandleFunc("GET "+api.Deployments, s.list)
+	mux.HandleFunc("GET "+api.Summary, s.summary)
+	mux.HandleFunc("GET "+api.Current, s.current)
+	mux.HandleFunc(api.Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API")
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
