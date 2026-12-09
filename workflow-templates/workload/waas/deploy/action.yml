@@ -161,7 +161,7 @@ runs:
     # deploy reads must be there, or it fails here listing them.
     - name: Load secrets
       id: secretdata
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@v0.4.0
       with:
         names: ${{ inputs.secret_names }}
         vault_addr: ${{ inputs.vault_addr }}
@@ -190,7 +190,7 @@ runs:
       uses: actions/checkout@v5
 
     - name: Authenticate with Google Cloud
-      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
+      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@v0.4.0
       with:
         registry: ${{ env.ARTIFACT_REGISTRY }}
 
@@ -301,7 +301,7 @@ runs:
     - name: Collect Metrics for ${{ inputs.service }}
       id: collect-metrics
       if: always() && steps.decide.outputs.no-changes != 'true' && steps.decide.outputs.outcome != ''
-      uses: rollwright/waas/workflow-templates/workload/utils/collect-metrics@main
+      uses: rollwright/waas/workflow-templates/workload/utils/collect-metrics@v0.4.0
       with:
         service: ${{ inputs.service }}
         service_type: ${{ inputs.service_type }}
