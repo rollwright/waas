@@ -223,4 +223,4 @@ jobs:
           service: ${{ github.event.repository.name }}
           needs_result: ${{ needs.deploy.result }}
           results: waas-results
-          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL_DEPLOY }}
+          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}

@@ -92,9 +92,6 @@ var Titles = map[string]string{
 	"image-security-scan":  "Image Security Scan",
 	"static-code-analysis": "Static Code Analysis",
 	"quality-gate":         "Quality Gate Report",
-	"security-scan":        "Terraform Security Scan",
-	"checkov":              "Checkov Scan",
-	"terraform-apply":      "Terraform Apply",
 }
 
 // Title is kind's title.

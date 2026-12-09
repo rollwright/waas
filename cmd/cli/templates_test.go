@@ -34,7 +34,7 @@ func TestTemplatesParse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n < 20 {
+	if n < 15 {
 		t.Fatalf("only %d files read", n)
 	}
 }

@@ -54,11 +54,11 @@ func text(m map[string]any) string {
 func TestNotify_One(t *testing.T) {
 	srv, got := slack(t)
 	t.Setenv("SLACK_WEBHOOK_URL", srv.URL)
-	outs, log, err := run(t, "--kind", "terraform-apply", "--status", "failure", "--mention", "@here")
+	outs, log, err := run(t, "--kind", "image-security-scan", "--status", "failure", "--mention", "@here")
 	if err != nil || len(*got) != 1 || !strings.Contains(outs, "notification_sent<<") || !strings.Contains(outs, "\ntrue\n") {
 		t.Fatalf("%v %s %s %v", err, outs, log, *got)
 	}
-	want := "<!here> ❌ Terraform Apply failed\nTerraform Apply Notification\n\nService: shop\nStatus: ❌ Terraform Apply failed\n\nTriggered by: @dev"
+	want := "<!here> ❌ Image Security Scan failed\nImage Security Scan Notification\n\nService: shop\nStatus: ❌ Image Security Scan failed\n\nTriggered by: @dev"
 	if s := text((*got)[0]); s != want {
 		t.Fatalf("got\n%s\nwant\n%s", s, want)
 	}

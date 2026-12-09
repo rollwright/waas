@@ -24,10 +24,10 @@ func TestText(t *testing.T) {
 
 func TestHeadlines(t *testing.T) {
 	for status, want := range map[string]string{
-		Success: "✅ Checkov Scan succeeded", Failure: "❌ Checkov Scan failed",
-		Cancelled: "🚫 Checkov Scan cancelled", Skipped: "⚠️ Checkov Scan skipped",
+		Success: "✅ Quality Gate Report succeeded", Failure: "❌ Quality Gate Report failed",
+		Cancelled: "🚫 Quality Gate Report cancelled", Skipped: "⚠️ Quality Gate Report skipped",
 	} {
-		if got := (Message{Title: Title("checkov"), Status: status}).Headline(); got != want {
+		if got := (Message{Title: Title("quality-gate"), Status: status}).Headline(); got != want {
 			t.Errorf("%s: %q", status, got)
 		}
 	}

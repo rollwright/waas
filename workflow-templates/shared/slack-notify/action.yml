@@ -9,14 +9,14 @@ inputs:
     description: "Service name. Empty: the repository's name"
     required: false
   environment:
-    description: "Environment to update (development, staging, production or IaC). With results: the deploys' environment"
+    description: "The environment. With results: the deploys' environment"
     required: false
-    default: 'IaC'
+    default: ''
   webhook_url:
     description: "Slack incoming webhook URL. Empty: nothing is posted"
     required: true
   workflow_type:
-    description: "Type of workflow, for the title: workload, image-security-scan, static-code-analysis, quality-gate, security-scan, checkov, terraform-apply"
+    description: "Type of workflow, for the title: workload, image-security-scan, static-code-analysis, quality-gate"
     required: true
   status:
     description: "Status of the job (success, failure, etc.); needs_result wins"

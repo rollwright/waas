@@ -6,8 +6,7 @@ After a run's deploys, WaaS posts one notice to a Slack incoming webhook: the ti
 
 Each deploy writes how it ended (`waas deploy --result`); `waas notify --results` reads them all. The run fails when any deploy failed, or left no result: GitHub's deploy job fails then, and in GitLab and elsewhere `--expect` names the services that should have reported.
 
-- **GitHub:** the `SLACK_WEBHOOK_URL_DEPLOY` secret. The Terraform workflow posts with `SLACK_WEBHOOK_URL_SCAN` and `SLACK_WEBHOOK_URL_TERRAFORM`.
-- **GitLab and elsewhere:** `SLACK_WEBHOOK_URL`.
+The webhook is `SLACK_WEBHOOK_URL` everywhere: a secret in GitHub, a CI/CD variable in GitLab, an environment variable elsewhere.
 
 Without a webhook nothing is posted. `--mention` calls `@channel` (the default in the workflows), `@here`, or a Slack user or group id.
 
