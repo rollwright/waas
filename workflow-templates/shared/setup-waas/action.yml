@@ -22,9 +22,12 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - uses: sigstore/cosign-installer@v4.1.3
-    - name: Set up waas
-      id: setup
+    # Which waas goes with this action, and whether this job has it already:
+    # the secrets, notify and metrics actions set it up too, so a second call
+    # in the same job reuses the first one's binary (a release's, when its
+    # version matches).
+    - name: Find waas
+      id: find
       shell: bash
       env:
         REPOSITORY: ${{ github.action_repository }}
@@ -47,18 +50,48 @@ runs:
           else VERSION=source
           fi
         fi
-
         bin="$RUNNER_TEMP/waas-bin"
-        mkdir -p "$bin"
-        if [[ "$VERSION" == "source" ]]; then
-          echo "[INFO] - waas built from this action's checkout ($REF)"
-          go build -C "$GITHUB_ACTION_PATH/../../.." -o "$bin/waas" ./cmd/waas
-        else
-          # The download and its verification are install.sh's, as anywhere.
-          WAAS_REPOSITORY="$REPOSITORY" WAAS_VERSION="$VERSION" WAAS_INSTALL_DIR="$bin" \
-            sh "$GITHUB_ACTION_PATH/../../../install.sh"
+        installed=false
+        if [[ -x "$bin/waas" ]]; then
+          have="$("$bin/waas" version --short)"
+          if [[ "$VERSION" == latest || "$VERSION" == source || "$have" == "$VERSION" ]]; then
+            echo "[INFO] - waas $have is set up already"
+            installed=true
+          fi
         fi
+        {
+          echo "repository=$REPOSITORY"
+          echo "ref=$REF"
+          echo "version=$VERSION"
+          echo "bin=$bin"
+          echo "installed=$installed"
+        } >> "$GITHUB_OUTPUT"
 
-        echo "$bin" >> "$GITHUB_PATH"
-        echo "path=$bin/waas" >> "$GITHUB_OUTPUT"
-        echo "version=$("$bin/waas" version --short)" >> "$GITHUB_OUTPUT"
+    - uses: sigstore/cosign-installer@v4.1.3
+      if: steps.find.outputs.installed != 'true'
+
+    - name: Set up waas
+      id: setup
+      shell: bash
+      env:
+        REPOSITORY: ${{ steps.find.outputs.repository }}
+        REF: ${{ steps.find.outputs.ref }}
+        VERSION: ${{ steps.find.outputs.version }}
+        BIN: ${{ steps.find.outputs.bin }}
+        INSTALLED: ${{ steps.find.outputs.installed }}
+      run: |
+        set -euo pipefail
+        if [[ "$INSTALLED" != true ]]; then
+          mkdir -p "$BIN"
+          if [[ "$VERSION" == "source" ]]; then
+            echo "[INFO] - waas built from this action's checkout ($REF)"
+            go build -C "$GITHUB_ACTION_PATH/../../.." -o "$BIN/waas" ./cmd/waas
+          else
+            # The download and its verification are install.sh's, as anywhere.
+            WAAS_REPOSITORY="$REPOSITORY" WAAS_VERSION="$VERSION" WAAS_INSTALL_DIR="$BIN" \
+              sh "$GITHUB_ACTION_PATH/../../../install.sh"
+          fi
+          echo "$BIN" >> "$GITHUB_PATH"
+        fi
+        echo "path=$BIN/waas" >> "$GITHUB_OUTPUT"
+        echo "version=$("$BIN/waas" version --short)" >> "$GITHUB_OUTPUT"
