@@ -5,7 +5,7 @@
       "A repository is looked up here by its name (\"repository\"); its calling workflow needs no services file of its own",
       "One entry for a repository deploys as a polyrepo under the entry's \"name\"; several deploy as a monorepo",
       "\"name\" is what a service deploys as (the <name>-<domain> values key and image)",
-      "requires lists the platform services it needs; their wiring is in the GitOps values and ExternalSecrets",
+      "requires and notes are optional, for the people reading this file: WaaS doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
       "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"version\" merges key by key",
       "Build options per entry or repository: project_type, service_type, version {dotnet, node}, directory, nx_project (defaults to name), dockerfile, docker_target, environments"
     ],
@@ -21,19 +21,19 @@
       {
         "name": "staging",
         "branch": "dev",
-        "domain": "exampleorg-dev",
+        "domain": "acme-dev",
         "build_configuration": "Release"
       },
       {
         "name": "production",
         "branch": "main",
-        "domain": "exampleorg-ng",
+        "domain": "acme-prod",
         "build_configuration": "Production"
       }
     ]
   },
   "repositories": {
-    "exampleorg": {
+    "acme-backend": {
       "project_type": ".net",
       "service_type": "backend",
       "version": {
@@ -43,7 +43,7 @@
         "mongodb"
       ]
     },
-    "exampleorg-frontend": {
+    "acme-frontend": {
       "project_type": "nx",
       "service_type": "frontend",
       "version": {
@@ -53,57 +53,57 @@
   },
   "services": [
     {
-      "repository": "exampleorg",
+      "repository": "acme-backend",
       "name": "api",
-      "directory": "exampleorg.api"
+      "directory": "Acme.Api"
     },
     {
-      "repository": "exampleorg",
-      "name": "hangfire",
-      "directory": "HangFire.Services"
+      "repository": "acme-backend",
+      "name": "jobs",
+      "directory": "Acme.Jobs"
     },
     {
-      "repository": "exampleorg",
-      "name": "wallets",
-      "directory": "wallet.api"
+      "repository": "acme-backend",
+      "name": "billing",
+      "directory": "Acme.Billing"
     },
     {
-      "repository": "exampleorg-frontend",
+      "repository": "acme-frontend",
       "name": "account"
     },
     {
-      "repository": "exampleorg-frontend",
+      "repository": "acme-frontend",
       "name": "admin"
     },
     {
-      "repository": "exampleorg-frontend",
-      "name": "agency"
+      "repository": "acme-frontend",
+      "name": "partner"
     },
     {
-      "repository": "exampleorg-frontend",
-      "name": "airline"
+      "repository": "acme-frontend",
+      "name": "storefront"
     },
     {
-      "repository": "exampleorg-frontend",
-      "name": "csbt"
+      "repository": "acme-frontend",
+      "name": "support"
     },
     {
-      "repository": "exampleorg-frontend",
-      "name": "hotel"
+      "repository": "acme-frontend",
+      "name": "checkout"
     },
     {
-      "repository": "exampleorg-frontend",
+      "repository": "acme-frontend",
       "name": "merchant"
     },
     {
-      "repository": "exampleorg-frontend",
-      "name": "planner"
+      "repository": "acme-frontend",
+      "name": "reports"
     },
     {
-      "repository": "exampleorg.identity",
+      "repository": "acme-identity",
       "name": "identity",
       "service_type": "backend",
-      "directory": "exampleorg.identity",
+      "directory": "Acme.Identity",
       "requires": [
         "postgres",
         "rabbitmq",
@@ -116,8 +116,8 @@
       }
     },
     {
-      "repository": "exampleorg.airlinegds",
-      "name": "airlinegds",
+      "repository": "acme-search",
+      "name": "search",
       "service_type": "backend",
       "project_type": "generic",
       "docker_target": "api",
@@ -125,18 +125,18 @@
         "postgres",
         "redis"
       ],
-      "notes": "The GDS API over Crane and Videcom; its Dockerfile's api stage. Staging runs the sandbox deployment"
+      "notes": "The search API; its Dockerfile's api stage. Staging searches a sandbox catalog"
     },
     {
-      "repository": "exampleorg-gateway",
+      "repository": "acme-gateway",
       "name": "gateway",
       "service_type": "backend",
       "project_type": "generic",
       "requires": [],
-      "notes": "The YARP entry point, on its own host gateway.exampleorg.dev"
+      "notes": "The reverse proxy in front of the APIs, on its own host gateway.acme.dev"
     },
     {
-      "repository": "exampleorg.admin",
+      "repository": "acme-admin",
       "name": "adminapi",
       "service_type": "backend",
       "project_type": "generic",
@@ -145,11 +145,11 @@
         "rabbitmq",
         "mongodb"
       ],
-      "notes": "Admin, notification and audit in one host; adminapi because admin-exampleorg-dev is the admin frontend"
+      "notes": "Admin, notification and audit in one host; adminapi because admin-acme-dev is the admin frontend"
     },
     {
-      "repository": "exampleorg.paymentgateway",
-      "name": "paymentgateway",
+      "repository": "acme-payments",
+      "name": "payments",
       "service_type": "backend",
       "project_type": "generic",
       "requires": [
@@ -158,46 +158,46 @@
       "notes": "Payment providers behind one contract; webhooks off in staging"
     },
     {
-      "repository": "exampleorg.booking",
-      "name": "booking",
+      "repository": "acme-orders",
+      "name": "orders",
       "service_type": "backend",
       "project_type": "generic",
       "requires": [
         "postgres"
       ],
-      "notes": "The gateway's /flights and /hotels; its own PostgreSQL database, migrated at startup"
+      "notes": "The gateway's /orders; its own PostgreSQL database, migrated at startup"
     },
     {
-      "repository": "exampleorg.vas",
-      "name": "vas",
+      "repository": "acme-promotions",
+      "name": "promotions",
       "service_type": "backend",
       "project_type": "generic",
       "requires": [
         "mongodb"
       ],
-      "notes": "The gateway's /vas; every purchase off by default"
+      "notes": "The gateway's /promotions; every offer off by default"
     },
     {
-      "repository": "exampleorg.hotelgds",
-      "name": "hotelgds",
+      "repository": "acme-inventory",
+      "name": "inventory",
       "service_type": "backend",
       "project_type": "generic",
-      "notes": "booking's /hotels/v1 (sandbox in staging); one replica: bookings are in memory"
+      "notes": "orders' /inventory/v1 (sandbox in staging); one replica: reservations are in memory"
     },
     {
-      "repository": "exampleorg-external-gateway",
-      "name": "external-gateway",
+      "repository": "acme-partner-api",
+      "name": "partner-api",
       "service_type": "backend",
-      "directory": "exampleorg.externalgateway",
+      "directory": "Acme.PartnerApi",
       "project_type": ".net",
       "version": {
         "dotnet": "10.0.x"
       },
-      "notes": "The agencies' entry point: api.<domain>/flights and /hotels, forwarded to booking after identity checks the key"
+      "notes": "The partners' entry point: api.<domain>/orders, forwarded to orders after identity checks the key"
     },
     {
-      "repository": "exampleorg.wallet",
-      "name": "wallet",
+      "repository": "acme-ledger",
+      "name": "ledger",
       "service_type": "backend",
       "project_type": "generic",
       "requires": [
@@ -205,7 +205,7 @@
         "rabbitmq",
         "mongodb"
       ],
-      "notes": "Replaces wallet.api through staged switches; its staging entry stays disabled until then"
+      "notes": "Replaces billing through staged switches; its staging entry stays disabled until then"
     }
   ]
 }

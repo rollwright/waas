@@ -6,7 +6,7 @@ oidc:
     - name: github
       url: https://token.actions.githubusercontent.com
       audience: waas-ui
-      claims: { repository_owner: [onDgoHQ] }
+      claims: { repository_owner: [acme] }
 ingress:
   enabled: true
   host: waas.example.com

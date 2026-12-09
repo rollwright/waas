@@ -61,7 +61,7 @@ kind: Secret
 metadata:
   name: waas-ui-keys
 stringData:
-  ondgo-products: <a long random key>
+  acme-deploys: <a long random key>
   gitlab-acme: <another>
 ```
 

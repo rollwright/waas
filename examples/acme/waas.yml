@@ -55,7 +55,7 @@ on:
         description: 'GitOps repository URL'
         required: false
         type: string
-        default: 'ExampleOrg/exampleorg-products.git'
+        default: 'acme/gitops.git'
       git_ref:
         description: 'The GitOps branch to use'
         required: false
@@ -105,7 +105,7 @@ on:
         description: "Link to a deployment in Argo CD, {environment} replaced; shown in the run's summary"
         required: false
         type: string
-        default: 'https://argocd.exampleorg.com/applications/exampleorg-argocd/exampleorg-products-{app}-{environment}'
+        default: 'https://argocd.acme.dev/applications/argocd/{app}-{environment}'
 
 defaults:
   run:

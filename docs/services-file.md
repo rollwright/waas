@@ -21,6 +21,7 @@ A services file lists what a repository deploys. It lives in the GitOps reposito
 - `environments` lists where it deploys. Without it, an entry deploys to `metadata.default_environments`, or to every environment.
 - `repositories` holds a repository's defaults. Each of its entries is laid over them: the entry's own fields win, and objects such as `version` merge key by key.
 - Build options can be set per entry or per repository: `project_type`, `service_type`, `version` (`dotnet`, `node`), `directory`, `nx_project`, `dockerfile`, `docker_target`, `promote`, `tests`. Fields WaaS does not read are passed through to the deployment.
+- A file can also carry notes for the people who read it. `requires` (the platform services an entry needs), `notes`, and `metadata`'s `description`, `notes` and `maintainer` are all optional and only documentation: WaaS doesn't act on them, and leaving them out changes nothing.
 
 ## Tests
 

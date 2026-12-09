@@ -7,24 +7,50 @@
     <a href="https://github.com/rollwright/waas/actions/workflows/ci.yml"><img src="https://github.com/rollwright/waas/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/rollwright/waas/releases"><img src="https://img.shields.io/github/v/release/rollwright/waas?label=version" alt="Version" /></a>
     <img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License" />
-    <img src="https://img.shields.io/badge/GitHub%20Actions-reusable%20workflow-2088FF.svg" alt="A reusable GitHub Actions workflow" />
-    <img src="https://img.shields.io/badge/GitLab%20CI-template-FC6D26.svg" alt="A GitLab CI/CD template" />
-    <img src="https://img.shields.io/badge/images-signed%20with%20cosign-0D9488.svg" alt="Images signed with cosign" />
   </p>
 </div>
 
-A delivery workflow for Kubernetes. Push a branch: WaaS works out which services deploy and to which environment, builds, tests and signs their images, and writes them into your GitOps repository, where a GitOps controller such as Argo CD rolls them out. The same from GitHub Actions, GitLab CI/CD or any other CI.
+WaaS is delivery for Kubernetes, driven by data. Which services a repository has, where each one deploys and how it's built and tested is written down once, in a services file in your GitOps repository. Every repository runs the same few lines of pipeline, and WaaS reads the file to know what to do.
 
-You need a GitOps repository (the values your charts read), a GitOps controller watching it, and a container registry.
+It does it in two steps, and a third if you want it:
+
+<p align="center">
+  <img src="./assets/flow.svg" alt="Plan, then Deploy, then optionally Report" width="720" />
+</p>
+
+- **Plan.** `waas plan` reads the services file and the branch you pushed: `dev` goes to staging, `main` to production, unless the file says otherwise. Out comes a plan, one entry per service.
+- **Deploy.** `waas deploy` takes one entry: builds the image, runs its tests, pushes and signs it, then writes its tag into the service's values file in the GitOps repository. Argo CD or Flux rolls it out from there.
+- **Report.** `waas notify` posts one message for the whole run, and `waas metrics record` keeps a record of each deploy in the [WaaS UI](docs/ui.md).
+
+Nothing in a service repository decides any of that. To add a service, add an entry to the file; to change how every service deploys, change WaaS once.
+
+## The services file
+
+```yaml
+metadata:
+  environments:
+    - { name: staging, branch: dev, domain: shop-staging }
+    - { name: production, branch: main, domain: shop }
+
+repositories:
+  shop-api: { project_type: dotnet, version: { dotnet: "9.0.x" } }
+
+services:
+  - repository: shop-api
+    name: api
+    directory: src/Api
+```
+
+Push `shop-api`'s `dev` branch, and `api` is built and its tag written to `api-shop-staging` in the GitOps repository. [The services file](docs/services-file.md) has the rest: monorepos, tests, environments, where the image is written.
 
 ## Use it
 
-**GitHub Actions.** Add a workflow to the service repository ([Start](docs/start.md)):
+**GitHub Actions.** One workflow in the service repository ([Start](docs/start.md)):
 
 ```yaml
 on:
   push:
-    branches: [dev, main]   # the branches your environments take
+    branches: [dev, main]
 
 jobs:
   deploy:
@@ -37,7 +63,7 @@ jobs:
     secrets: inherit
 ```
 
-**GitLab CI/CD.** Include the template in `.gitlab-ci.yml` ([GitLab](docs/gitlab.md)):
+**GitLab CI/CD.** Include the template ([GitLab](docs/gitlab.md)):
 
 ```yaml
 include:
@@ -46,7 +72,7 @@ variables:
   WAAS_GITOPS_REPO: acme/gitops
 ```
 
-**Anywhere else.** Install the CLI and run the plan's deploys ([Anywhere else](docs/anywhere.md)):
+**Anywhere else.** It's one CLI ([Anywhere else](docs/anywhere.md)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
@@ -54,44 +80,42 @@ waas plan -f services/shop --catalog services/services > plan.json
 waas deploy --plan plan.json --entry api --gitops-repo acme/gitops
 ```
 
-What differs between repositories (which services they have, where each deploys, how each builds and is tested) lives in one services file in the GitOps repository, not in each repository's pipeline.
+You need a GitOps repository, a GitOps controller watching it, and a container registry.
 
-## Why
+## On your machine
 
-Every team that deploys through GitOps ends up writing the same pipeline. Work out the environment from the branch. Build the image. Push it. Clone the GitOps repository, find the right values file, change one tag, commit, retry on a conflict. Each repository gets its own copy, the copies drift, and a fix in one never reaches the others.
+The pipelines only call `waas`, so you can run the same steps yourself:
 
-WaaS is that pipeline written once. The decisions are made by a tested Go program, [`waas`](docs/reference/cli.md), not by shell in YAML; the GitHub workflow and the GitLab template only call it.
+```console
+waas validate -f services/services        # everything wrong with the file, at once
+waas plan --branch dev -f services/shop    # what a push to dev would deploy
+waas deploy --plan plan.json --entry api --gitops-dir ../gitops   # against a local checkout
+```
 
-## What WaaS handles
+## Why not something you already have?
 
-A few of the things WaaS accounts for, so a service repository doesn't have to:
+**Your own pipeline.** Every team that deploys through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
 
-- **The branch decides the environment.** `dev` deploys to staging and `main` to production, unless the services file says otherwise, per file or per repository. A branch no environment takes deploys nothing.
-- **One repository, many services.** A monorepo deploys each of its services in parallel; a polyrepo deploys as one. A repository without a services file of its own is looked up in a shared catalog.
-- **Re-runs don't redeploy.** A service whose values already hold the tag this run would write is skipped.
-- **Production doesn't rebuild what staging built.** When nothing changed between the commit staging's image came from and the one being deployed, the image is promoted, not rebuilt.
-- **Nothing untested or unsigned lands.** `post_build` tests (a command, or a [jig](https://github.com/intentd/jig) file against the built image) run before the push; with signing on, an image is signed before its tag is written, and a promotion verifies the source's signature first.
-- **Only the image changes.** In the GitOps repository, WaaS writes only the service's image fields, in the one values file that holds it: the tag alone by default, or the repository, the full image or the digest where [`values`](docs/gitops.md#where-the-image-is-written) says. Nothing else in the file is touched.
-- **Every problem at once.** `waas validate` reports everything wrong with a services file, not only the first thing. The file can be YAML or JSON.
-- **One notice per run.** Slack hears once per run, only when something changed or failed, with a line per service.
-- **Every deploy on record.** The [WaaS UI](docs/ui.md) shows what each environment runs and every deploy with its commit, image and run. Pipelines record to it with an API key or, with no key to keep, their CI's OIDC token.
+**An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
+
+**A delivery platform.** WaaS adds no service to run (the [UI](docs/ui.md) is optional) and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
+
+## What WaaS won't do
+
+- **Roll out.** Argo CD or Flux does that; WaaS writes the tag they read.
+- **Validate your pull requests.** That's each repository's own CI.
+- **Touch the rest of your values.** Only the service's image fields change, in the one file that holds them.
 
 ## Docs
 
-[The docs](docs/index.md) cover the services file, the GitOps repository, promotion, image signing, notices and metrics, the WaaS UI, each CI, and the reference: every workflow input, every GitLab variable and every command. [`examples`](examples/) has complete setups. WaaS also has a [Terraform workflow](docs/infrastructure.md): lint, security scans, plan and apply.
+[The docs](docs/index.md) walk through the services file, the GitOps repository, promotion, signing, notices and the WaaS UI, each CI, and the reference: every input, variable and command. [`examples`](examples/) has complete setups. WaaS also has a [Terraform workflow](docs/infrastructure.md).
 
-## Status
+WaaS is before 1.0: inputs and fields may still change between minor versions, and the release notes list every breaking change. Pin `@v0`, or an exact version.
 
-WaaS is before 1.0. Inputs and services-file fields may still change between minor versions; release notes list every breaking change. Pin `@v0` to follow `v0.x.y`, or an exact version.
+## Contributing
+
+WaaS grows from what deployments taught the hard way. If a push deployed somewhere it shouldn't, or you've written the same pipeline step into a second repository, that's a contribution: a fix with a test that shows the case, or a new option. Decisions belong in the `waas` CLI, in Go, with tests; the workflows only call it. See [Developing WaaS](docs/develop.md).
 
 ## License
 
 [Apache 2.0](LICENSE).
-
-## Contributing
-
-WaaS grows by what deployments have taught the hard way. If a push deployed somewhere it shouldn't, or you've written the same workflow step into a second repository, that's a contribution: a fix with a test that shows the case, or a new option.
-
-- Decisions about data (what deploys, where, from which file) belong in the `waas` CLI, in Go, with tests. Actions and templates run the CLI and the tools; they don't decide.
-- A new services-file field is documented in [The services file](docs/services-file.md) and checked by `waas validate`.
-- `make check` must pass. See [Developing WaaS](docs/develop.md).

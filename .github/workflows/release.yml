@@ -1,12 +1,5 @@
 name: Release
 
-# A pushed version tag (v1.2.3) releases WaaS: the waas CLI's binaries are
-# built, their checksums signed, and both published on a GitHub Release, where
-# the setup-waas action downloads and verifies them; the waas-ui image is
-# pushed to ghcr.io/rollwright/waas-ui and signed, and its chart to
-# oci://ghcr.io/rollwright/charts/waas-ui, the same version. The major tag (v1) is
-# moved by whoever releases (make release prints the push): a release commit
-# changes workflow files, which this workflow's token may not push.
 on:
   push:
     tags:
@@ -14,39 +7,40 @@ on:
 
 permissions:
   contents: write
-  packages: write  # the waas-ui image
+  packages: write  # the waas-ui image and chart
   id-token: write  # keyless signing with this workflow's identity
 
+env:
+  VERSION: ${{ github.ref_name }}
+
 jobs:
-  release:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Check
+        run: make check
+
+  binaries:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-
-      - name: Check
-        run: make check
-
+      - uses: sigstore/cosign-installer@v4.1.4
       - name: Build
         run: make dist && cat dist/checksums.txt
-
-      - uses: sigstore/cosign-installer@v4.1.4
-
       - name: Sign the checksums
         working-directory: dist
         run: cosign sign-blob --yes --bundle checksums.txt.sigstore.json checksums.txt
-
       - name: Verify the signature and checksums
         working-directory: dist
         run: |
@@ -54,37 +48,71 @@ jobs:
             --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           sha256sum -c checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+          retention-days: 1
 
-      - name: Publish the release
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.push.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Sign in to ghcr.io
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.ref_name }}
-        run: gh release create "$VERSION" dist/* --title "$VERSION" --generate-notes --verify-tag
-
-      - name: Push the waas-ui image
-        id: image
-        env:
-          VERSION: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push
+        id: push
         run: |
           set -euo pipefail
           image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/waas-ui
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           make image-ui UI_IMAGE="$image:$VERSION"
           docker push "$image:$VERSION"
-          echo "ref=$image@$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$VERSION" | cut -d@ -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Sign the waas-ui image
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$VERSION" | cut -d@ -f2)
+          echo "ref=$image@$digest" >> "$GITHUB_OUTPUT"
+      # Keyless, by digest: every tag of the image is covered.
+      - name: Sign
         env:
-          REF: ${{ steps.image.outputs.ref }}
-        run: cosign sign --yes "$REF"
+          REF: ${{ steps.push.outputs.ref }}
+        run: cosign sign --yes "$REF" && echo "Image \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Push the waas-ui chart
+  chart:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Package and push
         env:
-          VERSION: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           make chart-ui VERSION="$VERSION"
           helm push "dist/waas-ui-${VERSION#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          echo "Chart \`oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/waas-ui\` ${VERSION#v}" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: [binaries, image, chart]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --verify-tag
+          fi

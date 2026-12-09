@@ -15,19 +15,19 @@ The smallest setup: a service repository calls WaaS's workflow, and one services
 
 [`deploy.sh`](plain/deploy.sh) deploys from any other CI, or a laptop, in plain shell: install the CLI, read the services file from the GitOps repository, `waas plan`, a `waas deploy --plan` per service, and one `waas notify` for the run.
 
-## exampleorg
+## acme
 
-A real platform, renamed. ExampleOrg runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one deploys the same way, and none of them carries deployment logic.
+Acme runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one deploys the same way, and none of them carries deployment logic.
 
-**The GitOps repository owns the workflow.** `ExampleOrg/exampleorg-products` keeps its own copy of WaaS's workflow, [`waas.yml`](exampleorg/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its package feeds. It calls WaaS's actions at `@v0`. A service repository's workflow is a few lines that call this one; changing how ExampleOrg deploys is a change in one place.
+**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its package feeds. It calls WaaS's actions at `@v0`. A service repository's workflow is a few lines that call this one; changing how Acme deploys is a change in one place.
 
-**One catalog describes every service.** [`services/services.json`](exampleorg/services/services.json) lists each service under its repository. A repository with one entry deploys as a single service; one with several deploys them all, in parallel. Shared settings sit once under `repositories`: the .NET monorepo's SDK version and the databases it needs, the frontends' Node version. Each entry adds only what differs: its directory, its Nx project, its own environments.
+**One catalog describes every service.** [`services/services.json`](acme/services/services.json) lists each service under its repository. Its `requires` and `notes` are optional, for the people reading the file; WaaS doesn't act on them. A repository with one entry deploys as a single service; one with several deploys them all, in parallel. Shared settings sit once under `repositories`: the .NET monorepo's SDK version and the databases it needs, the frontends' Node version. Each entry adds only what differs: its directory, its Nx project, its own environments.
 
-**Branches pick the environment.** A merge into `dev` deploys to staging, built as `Release`; a merge into `main` deploys to production, built as `Production`. Each environment has its own domain, which completes a service's values key (`api-exampleorg-dev`).
+**Branches pick the environment.** A merge into `dev` deploys to staging, built as `Release`; a merge into `main` deploys to production, built as `Production`. Each environment has its own domain, which completes a service's values key (`api-acme-dev`).
 
 **Production reuses staging's image.** When `main` receives the code staging already runs, production gets staging's image, verified and copied, instead of a new build.
 
-**The chart knows the registry.** The image repository is set once in the values, not per service, so ExampleOrg uses the default `values`: WaaS writes each service's tag alone, at `services.<name>-<domain>.tag`.
+**The chart knows the registry.** The image repository is set once in the values, not per service, so Acme uses the default `values`: WaaS writes each service's tag alone, at `services.<name>-<domain>.tag`.
 
 **Every image is signed.** Images are signed with a Cloud KMS key (`metadata.signing.key`): before an image's tag reaches the GitOps repository, and again when it is promoted. A promotion verifies the source image first. Nothing goes to a public transparency log, and a cluster admission policy can check the same key.
 
