@@ -1,30 +1,20 @@
 name: CI
 
+# Code changes only: a change to YAML or Markdown (workflows, templates,
+# examples, the README, docs), the assets or the licence alone doesn't run it.
 on:
-  pull_request:
-    paths:
-      - 'go.mod'
-      - 'cmd/**'
-      - 'internal/**'
-      - 'Makefile'
-      - 'install.sh'
-      - 'workflow-templates/**'
-      - 'gitlab/**'
-      - 'examples/**'
-      - 'ui/**'
-      - 'charts/**'
-      - '.github/workflows/**'
   push:
     branches: [main]
-    paths:
-      - 'go.mod'
-      - 'cmd/**'
-      - 'internal/**'
-      - 'install.sh'
-      - 'workflow-templates/**'
-      - 'gitlab/**'
-      - 'ui/**'
-      - 'charts/**'
+    paths-ignore: &docs
+      - '**.md'
+      - '**.yml'
+      - '**.yaml'
+      - 'docs/**'
+      - 'assets/**'
+      - 'LICENSE'
+  pull_request:
+    paths-ignore: *docs
+  workflow_dispatch:
 
 jobs:
   test:
