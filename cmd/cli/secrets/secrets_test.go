@@ -96,6 +96,7 @@ func TestLoad_ReportOptional(t *testing.T) {
 	t.Setenv("GIT_TOKEN", "g")
 	t.Setenv("WAAS_API_URL", "")
 	t.Setenv("WAAS_API_KEY", "")
+	t.Setenv("WAAS_METRICS_LINK", "")
 	t.Setenv("WAAS_METRICS_URL", "https://metrics.example/deploys")
 	out, _, err := load(t, &ci.Plain{}, "--name", "GIT_TOKEN")
 	if err != nil {

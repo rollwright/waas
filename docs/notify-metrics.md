@@ -20,6 +20,15 @@ After each service's deploy, `waas metrics record` POSTs a record of it as JSON.
 
 With neither set nothing is sent; with both, nothing is sent either, and the step says why. It signs in as `Authorization: Bearer`: with `WAAS_API_KEY` when set, else with the CI's OIDC token for `WAAS_API_AUDIENCE` (default `waas-ui`; your endpoint checks it like the [WaaS UI does](ui.md#oidc-tokens)). Any answer but a `2xx` is logged; a record that fails never fails the deploy.
 
+### Where to see it
+
+A recorded deploy's link goes in the run's summary (GitHub's step summary; the job's log in GitLab and elsewhere), beside the GitOps controller's:
+
+- **The WaaS UI:** its page for the service in that environment. Nothing to set.
+- **Your own endpoint:** the `url` it answers with, as JSON (`{"url": "https://…"}`). If it answers with none, set `WAAS_METRICS_LINK` to a template, such as `https://grafana.example/d/deploys?var-service={service}&var-env={environment}`. It's filled from the record: `{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}` and `{run_id}`, each escaped for a URL.
+
+A template, when set, is used even when the endpoint answers with a link.
+
 ### The record
 
 ```json

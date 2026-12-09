@@ -28,6 +28,9 @@ inputs:
   waas_metrics_url:
     description: 'An endpoint of your own, POSTed to as it is, instead of the WaaS UI'
     required: false
+  waas_metrics_link:
+    description: "Where a recorded deploy can be seen, for the run's summary: a template, {service}, {environment}, {status}, {image_tag}, {commit}, {run_id}. The WaaS UI needs none"
+    required: false
   waas_api_key:
     description: "The endpoint's key; without one, the job's OIDC token is sent"
     required: false
@@ -60,6 +63,7 @@ runs:
         IMAGE_TAG: ${{ inputs.image_tag }}
         WAAS_API_URL: ${{ inputs.waas_api_url }}
         WAAS_METRICS_URL: ${{ inputs.waas_metrics_url }}
+        WAAS_METRICS_LINK: ${{ inputs.waas_metrics_link }}
         WAAS_API_KEY: ${{ inputs.waas_api_key }}
         RESULT: ${{ inputs.result }}
       run: |

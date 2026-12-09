@@ -61,6 +61,10 @@ const (
 	// MetricsURL is an endpoint of your own deployments are recorded to,
 	// POSTed to as it is.
 	MetricsURL = "WAAS_METRICS_URL"
+	// MetricsLink is where a recorded deployment can be seen, a template
+	// ({service}, {environment}, …): for an endpoint of your own that
+	// answers with no link. The WaaS UI needs none.
+	MetricsLink = "WAAS_METRICS_LINK"
 	// APIKey is the endpoint's key; unset, the CI's OIDC token is sent.
 	APIKey = "WAAS_API_KEY"
 	// APIAudience is the audience of the OIDC token sent to the endpoint;

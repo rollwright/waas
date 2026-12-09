@@ -41,8 +41,8 @@ variables:
   # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
   # (signed in with WAAS_ID_TOKEN), or "--from gcp --gcp-project …".
   WAAS_SECRETS: --from env
-  # WAAS_API_URL, WAAS_METRICS_URL and WAAS_API_KEY are loaded too when the
-  # source holds them, and never missing.
+  # WAAS_API_URL, WAAS_METRICS_URL, WAAS_METRICS_LINK and WAAS_API_KEY are
+  # loaded too when the source holds them, and never missing.
   WAAS_SECRET_NAMES: ARTIFACT_REGISTRY,GIT_TOKEN
   # The audience of WAAS_ID_TOKEN, for a Vault JWT login.
   WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
