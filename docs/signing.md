@@ -6,8 +6,8 @@
 "metadata": { "signing": { "keyless": { "enabled": true } } }
 ```
 
-- **Keyless** signs with the deploy workflow's GitHub identity; no key to keep. `enabled` alone is the common case: a signature is trusted when a GitHub Actions workflow made it in the same repository. `identity` (a regular expression of the signing workflows) and `issuer` narrow it. Each signature is recorded in Sigstore's public transparency log, with the image digest and the repository and workflow names; for private repositories, prefer a key.
-- **A key** (`{ "key": "gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>" }`, or any cosign key reference) keeps signatures in the registry, with nothing in a public log. The deploy job's credentials need to sign with it.
+- **Keyless** signs with the delivery workflow's GitHub identity; no key to keep. `enabled` alone is the common case: a signature is trusted when a GitHub Actions workflow made it in the same repository. `identity` (a regular expression of the signing workflows) and `issuer` narrow it. Each signature is recorded in Sigstore's public transparency log, with the image digest and the repository and workflow names; for private repositories, prefer a key.
+- **A key** (`{ "key": "gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>" }`, or any cosign key reference) keeps signatures in the registry, with nothing in a public log. The delivery job's credentials need to sign with it.
 
 Without `metadata.signing`, nothing is signed. Keyless signing needs `id-token: write` in the calling workflow, as in the example under [Use it](start.md#add-the-workflow).
 

@@ -1,6 +1,6 @@
 // Package notify tells people how a run went: a Message, sent by a Notifier
-// (a Slack incoming webhook). A run that deploys several services reports
-// once for all of them: each service's deploy writes its Result, and Overall
+// (a Slack incoming webhook). A run that delivers several services reports
+// once for all of them: each service's delivery writes its Result, and Overall
 // works out the run's status from them.
 package notify
 
@@ -20,13 +20,13 @@ const (
 
 // Message is one notice.
 type Message struct {
-	// Title is what ran, such as Deployment.
+	// Title is what ran, such as Delivery.
 	Title string
 	// Status is success, failure, cancelled or skipped.
 	Status      string
 	Service     string
 	Environment string
-	// Services is each service's line, for a run that deployed several.
+	// Services is each service's line, for a run that delivered several.
 	Services []string
 	// Actor is who started the run.
 	Actor string
@@ -37,7 +37,7 @@ type Message struct {
 	Mention string
 }
 
-// Headline is the status with its mark: ✅ Deployment succeeded.
+// Headline is the status with its mark: ✅ Delivery succeeded.
 func (m Message) Headline() string {
 	switch m.Status {
 	case Success:
@@ -88,7 +88,7 @@ func (None) Notify(context.Context, Message) error { return nil }
 // Titles are the titles of the kinds of run WaaS's workflows notify about;
 // any other kind is Workflow.
 var Titles = map[string]string{
-	"workload":             "Deployment",
+	"workload":             "Delivery",
 	"image-security-scan":  "Image Security Scan",
 	"static-code-analysis": "Static Code Analysis",
 	"quality-gate":         "Quality Gate Report",

@@ -8,9 +8,9 @@ export function SignIn({ providers }: { providers: Provider[] }) {
         <div className="brand">
           <img src="/favicon.svg" alt="" height="32" />
           <span>WaaS</span>
-          <span className="muted">deployments</span>
+          <span className="muted">deliveries</span>
         </div>
-        <p className="muted">Sign in to see the deployments.</p>
+        <p className="muted">Sign in to see the deliveries.</p>
         {providers.map((p) => (
           <a key={p.name} className="button" href={signInURL(p)}>
             Sign in with {p.title}

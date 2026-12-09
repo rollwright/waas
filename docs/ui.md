@@ -1,25 +1,25 @@
 # The WaaS UI
 
-The WaaS UI shows every deploy WaaS records: what each environment runs now, deploys per day, each service's history, and the recent deploys with their commit, image and run. Pipelines write to it with `waas metrics record`; people read it in a browser.
+The WaaS UI shows every delivery WaaS records: what each environment runs now, deliveries per day, each service's history, and the recent deliveries with their commit, image and run. Pipelines write to it with `waas metrics record`; people read it in a browser.
 
 > [!TIP]
-> **You don't need the UI to have the data.** Already keep deploys somewhere (a metrics store, a data warehouse, an internal portal)? Point `WAAS_METRICS_URL` at an endpoint of yours and every record is POSTed there instead; [Recording deploys](notify-metrics.md#recording-deploys) has the format.
+> **You don't need the UI to have the data.** Already keep deliveries somewhere (a metrics store, a data warehouse, an internal portal)? Point `WAAS_METRICS_URL` at an endpoint of yours and every record is POSTed there instead; [Recording deliveries](notify-metrics.md#recording-deliveries) has the format.
 
 Run the WaaS UI when you want a page to look at with nothing to build.
 
 It is one binary, `waas-ui`, and one image, `ghcr.io/rollwright/waas-ui`, with the frontend built in, a Helm chart, `oci://ghcr.io/rollwright/charts/waas-ui`, and the chart as one file for `kubectl apply`; all are released together, the same version.
 
 > [!WARNING]
-> **Without a database, deployments are lost when the UI restarts.** It keeps them in memory: enough to try it. Give it a PostgreSQL database to keep a history; it creates its table on start.
+> **Without a database, deliveries are lost when the UI restarts.** It keeps them in memory: enough to try it. Give it a PostgreSQL database to keep a history; it creates its table on start.
 
 ## Try it on your machine
 
 ```sh
 make run-ui          # builds it, runs it on :8080 in memory, prints a key to record with
-make run-ui SEED=1   # the same, with thirty sample deployments to look at
+make run-ui SEED=1   # the same, with thirty sample deliveries to look at
 ```
 
-`PORT=9090` serves elsewhere; `LOGIN=login.yaml` signs people in to read ([Who may read](#who-may-read)). Ctrl-C stops it, and its deployments go with it.
+`PORT=9090` serves elsewhere; `LOGIN=login.yaml` signs people in to read ([Who may read](#who-may-read)). Ctrl-C stops it, and its deliveries go with it.
 
 ## Install it on Kubernetes
 
@@ -74,7 +74,7 @@ waas-ui --database-url postgres://waas:…@db:5432/waas --keys-dir /etc/waas-ui/
 | Flag | Variable | |
 | --- | --- | --- |
 | `--port`, `-p` | `WAAS_UI_SERVE_PORT` | The port served: `8080` (the default), `:8080` or `host:8080` |
-| `--database-url` | `WAAS_UI_DATABASE_URL` | The PostgreSQL database, `postgres://...`. Without one, deployments are kept in memory and lost when it stops |
+| `--database-url` | `WAAS_UI_DATABASE_URL` | The PostgreSQL database, `postgres://...`. Without one, deliveries are kept in memory and lost when it stops |
 | `--keys-dir` | `WAAS_UI_KEYS_DIR` | A directory of API keys (below) |
 | `--oidc-config` | `WAAS_UI_OIDC_CONFIG` | The OIDC issuers whose tokens are trusted (below) |
 | `--login-config` | `WAAS_UI_LOGIN_CONFIG` | The providers people sign in with to read (below). Without it, reading is open |
@@ -129,7 +129,7 @@ kind: Secret
 metadata:
   name: waas-ui-keys
 stringData:
-  acme-deploys: <a long random key>
+  acme-deliveries: <a long random key>
   gitlab-acme: <another>
 ```
 
@@ -139,7 +139,7 @@ The directory is read again every 10 seconds, so keys change without a restart:
 - **Rotate**: add the new key, change `WAAS_API_KEY`, then remove the old one.
 - **Revoke**: remove the entry.
 
-A key can only record deployments.
+A key can only record deliveries.
 
 ### OIDC tokens
 
@@ -166,7 +166,7 @@ issuers:
 On the pipeline's side:
 
 - **GitHub Actions:** nothing to do; WaaS's workflow already has `id-token: write`. Leave `WAAS_API_KEY` unset and the token is sent.
-- **GitLab:** the deploy jobs declare `WAAS_API_ID_TOKEN` with `aud: $WAAS_API_AUDIENCE` (`waas-ui`); leave `WAAS_API_KEY` unset.
+- **GitLab:** the delivery jobs declare `WAAS_API_ID_TOKEN` with `aud: $WAAS_API_AUDIENCE` (`waas-ui`); leave `WAAS_API_KEY` unset.
 - **Anywhere else:** set `WAAS_API_ID_TOKEN` to a token your CI issues, or use a key.
 
 A key, when set, is sent instead of a token.
@@ -175,10 +175,10 @@ A key, when set, is sent instead of a token.
 
 | | |
 | --- | --- |
-| `POST /api/record` | Records a deployment, as `waas metrics record` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required. Write-only: the one path pipelines need, so it can skip the guard in front of reading (see the chart's `ingress.record`) |
-| `GET /api/deployments` | Deployments, newest first. `environment`, `service`, `status`, `since` (`24h`, `7d`, `30d` by default, or `all`) and `limit` (500 by default) |
-| `GET /api/summary` | Counts, success rate, average duration, deploys per day and per service, for the same filters |
-| `GET /api/current` | Each environment's latest successful deploy of each service |
+| `POST /api/record` | Records a delivery, as `waas metrics record` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required. Write-only: the one path pipelines need, so it can skip the guard in front of reading (see the chart's `ingress.record`) |
+| `GET /api/deliveries` | Deliveries, newest first. `environment`, `service`, `status`, `since` (`24h`, `7d`, `30d` by default, or `all`) and `limit` (500 by default) |
+| `GET /api/summary` | Counts, success rate, average duration, deliveries per day and per service, for the same filters |
+| `GET /api/current` | Each environment's latest successful delivery of each service |
 | `GET /api/me` | Who reads: `{"login": false}` without sign-in; the user, or a 401 with the providers to sign in with |
 
 With sign-in, the `GET` paths but `/api/me` answer `401 {"error": "sign in to read", "login": true}` without a session.

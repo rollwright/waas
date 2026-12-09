@@ -17,7 +17,7 @@ import (
 // WriteCmd is waas gitops write.
 func WriteCmd(getCI func() ci.Context) *cobra.Command {
 	var w Where
-	var d deploy
+	var d deliver
 	var commit, push bool
 	var ref, message string
 	var attempts int
@@ -73,14 +73,14 @@ func WriteCmd(getCI func() ci.Context) *cobra.Command {
 			if !changed {
 				result = "unchanged, the tag is already set"
 			}
-			return getCI().Summary(deploySummary(getCI(), w, d, file, shown, result))
+			return getCI().Summary(deliverSummary(getCI(), w, d, file, shown, result))
 		},
 	}
 	w.Flags(cmd.Flags())
 	d.flags(cmd.Flags())
 	f := cmd.Flags()
 	f.StringVar(&d.image.Digest, "image-digest", "", "the image's digest, sha256:… or name@sha256:…; empty, where the target writes it: looked up in the registry")
-	f.StringVar(&d.result, "result", "deployed", "what happened, for the summary (such as built and signed)")
+	f.StringVar(&d.result, "result", "delivered", "what happened, for the summary (such as built and signed)")
 	f.BoolVar(&commit, "commit", false, "commit the values file")
 	f.BoolVar(&push, "push", false, "commit and push, rebasing on what others pushed")
 	f.StringVar(&ref, "git-ref", "main", "the GitOps branch pushed to")

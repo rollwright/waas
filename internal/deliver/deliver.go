@@ -1,10 +1,10 @@
-// Package deploy deploys one service, start to finish, in this order:
+// Package deliver delivers one service, start to finish, in this order:
 //
-//  0. the plan: with an online plan's decision (Planned), the deploy first
+//  0. the plan: with an online plan's decision (Planned), the delivery first
 //     decides again, only reading, and stops when it differs: the plan is
 //     stale, and is made again rather than guessed past;
 //  1. promote: the image the environment before runs, when it was built
-//     from the code being deployed (verified, copied, signed, written);
+//     from the code being delivered (verified, copied, signed, written);
 //  2. confirm: the values already hold this run's image, so a re-run
 //     stops here;
 //  3. preflight: the registry takes the image and the GitOps repository
@@ -15,8 +15,8 @@
 //
 // Every outside system is an interface in Deps, so the tests run each path
 // on fakes. A promotion that can't complete builds instead, as it did
-// before; any other failure is the deploy's.
-package deploy
+// before; any other failure is the delivery's.
+package deliver
 
 import (
 	"context"
@@ -37,7 +37,7 @@ import (
 	"github.com/rollwright/waas/internal/tests"
 )
 
-// Outcome is how a deploy ended.
+// Outcome is how a delivery ended.
 type Outcome string
 
 const (
@@ -47,15 +47,15 @@ const (
 	Promoted Outcome = "promoted"
 	// Built: the image was built, pushed and written.
 	Built Outcome = "built"
-	// BuildNeeded: the deploy stopped before the build, as asked (Until).
+	// BuildNeeded: the delivery stopped before the build, as asked (Until).
 	BuildNeeded Outcome = "build-needed"
 )
 
-// UntilDecide stops a deploy once it knows a build is needed: what is left
+// UntilDecide stops a delivery once it knows a build is needed: what is left
 // needs the toolchain.
 const UntilDecide = "decide"
 
-// Request is what to deploy.
+// Request is what to deliver.
 type Request struct {
 	// Service is the service's values key, such as api-staging.
 	Service     string
@@ -66,7 +66,7 @@ type Request struct {
 	Repository string
 	// Tag is this run's image tag.
 	Tag string
-	// Commit is the commit deployed.
+	// Commit is the commit delivered.
 	Commit string
 	// Promote, set, is the environment whose image may be promoted.
 	Promote *Source
@@ -86,7 +86,7 @@ type Request struct {
 	// plan's "preflight"): the preflight is skipped.
 	Preflighted bool
 	// Planned, set, is what an online plan decided for the service: the
-	// deploy does that, or fails when the plan is stale.
+	// deliver does that, or fails when the plan is stale.
 	Planned *services.Change
 }
 
@@ -127,7 +127,7 @@ type Tester interface {
 	Run(ctx context.Context, phase []services.Test, p services.Phase, image string) error
 }
 
-// Deps are the systems a deploy uses.
+// Deps are the systems a delivery uses.
 type Deps struct {
 	// GitOpsDir is the GitOps checkout; Git its git.
 	GitOpsDir string
@@ -145,7 +145,7 @@ type Deps struct {
 	Now func() time.Time
 }
 
-// Result is how a deploy went.
+// Result is how a delivery went.
 type Result struct {
 	Outcome Outcome
 	// Image is what the values hold now; Shown it as the target writes it.
@@ -161,7 +161,7 @@ type Result struct {
 	Duration time.Duration
 }
 
-// Run deploys r. The Result says how far it got, failing too.
+// Run delivers r. The Result says how far it got, failing too.
 func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	now := d.Now
 	if now == nil {
@@ -287,7 +287,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	return res, land(ctx, r, d, file, doc, p, img)
 }
 
-// followsPlan says whether r's deploy still does what the plan decided:
+// followsPlan says whether r's delivery still does what the plan decided:
 // decided again, only reading, the action and the images match. Else the
 // plan is stale: the values or the environment before changed since.
 func followsPlan(ctx context.Context, r Request, d Deps) error {
@@ -304,7 +304,7 @@ func followsPlan(ctx context.Context, r Request, d Deps) error {
 
 // promoteFrom is the image promoted from r.Promote, or nil with the reason
 // it builds instead; without a digest, the values (doc, at p) hold it
-// already and nothing was done. Nothing here fails the deploy: what can't
+// already and nothing was done. Nothing here fails the delivery: what can't
 // be promoted is built.
 func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gitops.Paths, out io.Writer) (*gitops.Image, string, error) {
 	from, reason := promotable(ctx, r, d)

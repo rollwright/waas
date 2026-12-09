@@ -16,7 +16,7 @@ const PAD = { top: 8, right: 8, bottom: 22, left: 32 };
 const GAP = 2; // surface gap between segments and bars
 
 // fill is every day from the first (or from) to today, with the days that
-// had no deploy at zero.
+// had no delivery at zero.
 function fill(days: Day[], from: Date | null): Day[] {
   const by = new Map(days.map((d) => [d.day, d]));
   const first = from ?? (days.length ? new Date(days[0].day + "T00:00:00Z") : new Date());
@@ -108,7 +108,7 @@ export function DailyChart({ days, from }: { days: Day[]; from: Date | null }) {
   return (
     <div ref={ref} className="chart">
       {legend}
-      <svg width={width} height={H + PAD.top + PAD.bottom} role="img" aria-label="Deploys per day by status">
+      <svg width={width} height={H + PAD.top + PAD.bottom} role="img" aria-label="Delivers per day by status">
         <defs>
           <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="5" className="hatch-line" strokeWidth="2" />

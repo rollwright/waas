@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Request is what a repository's workflow asks to deploy.
+// Request is what a repository's workflow asks to deliver.
 type Request struct {
 	// File is the repository's own services file; it need not exist.
 	File string
@@ -15,48 +15,48 @@ type Request struct {
 	Catalog string
 	// Repository is the repository's name.
 	Repository string
-	// Service is the service a polyrepo deploys as.
+	// Service is the service a polyrepo delivers as.
 	Service string
-	// Monorepo says the repository deploys several services. A catalog
+	// Monorepo says the repository delivers several services. A catalog
 	// lookup decides it from the number of entries found.
 	Monorepo bool
-	// ByName skips the files: the one service is deployed by its name alone.
+	// ByName skips the files: the one service is delivered by its name alone.
 	ByName bool
 	// Environments are the environments to list the services of. Empty: the
 	// file's metadata.environments, else DefaultEnvironments.
 	Environments []string
 }
 
-// Matrix is what a repository deploys.
+// Matrix is what a repository delivers.
 type Matrix struct {
-	// Monorepo says the repository deploys as a monorepo.
+	// Monorepo says the repository delivers as a monorepo.
 	Monorepo bool `json:"monorepo"`
 	// Service is the polyrepo's service name, "" for a monorepo.
 	Service string `json:"service"`
-	// Source is the file the services came from, "" when deployed by name.
+	// Source is the file the services came from, "" when delivered by name.
 	Source string `json:"source"`
 	// All are the services, each over its repository's defaults.
 	All Entries `json:"all"`
-	// Environments are the services deploying to each environment.
+	// Environments are the services delivering to each environment.
 	Environments map[string]Entries `json:"environments"`
-	// Routes are the environments, with the branch that deploys to each for
+	// Routes are the environments, with the branch that delivers to each for
 	// this repository: the file's, else DefaultRoutes.
 	Routes Environments `json:"routes"`
 	// Signing is how the images are signed; nil, not at all.
 	Signing *Signing `json:"signing,omitempty"`
-	// File is the services file read; nil when deployed by name.
+	// File is the services file read; nil when delivered by name.
 	File *File `json:"-"`
 }
 
-// Resolve finds what r deploys:
+// Resolve finds what r delivers:
 //
 //   - ByName, or a polyrepo with neither a file nor a catalog entry, is the
 //     service by its name alone, in every environment.
-//   - The repository's own file: a monorepo deploys every entry, a polyrepo
+//   - The repository's own file: a monorepo delivers every entry, a polyrepo
 //     the entry named Service.
 //   - Without one, the catalog: the repository's entries (only the one named
 //     Service, when it names one), else the entry named Service. One entry
-//     deploys as a polyrepo under its name, several as a monorepo.
+//     delivers as a polyrepo under its name, several as a monorepo.
 func Resolve(r Request) (*Matrix, error) {
 	if r.ByName {
 		return byName(r), nil

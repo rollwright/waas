@@ -54,7 +54,7 @@ func TestRun_BadConfig(t *testing.T) {
 
 	keys := t.TempDir()
 	err = Run(ctx, Config{DatabaseURL: "postgres://nobody@127.0.0.1:1/x?connect_timeout=1", KeysDir: keys}, quiet, nil)
-	assert.ErrorContains(t, err, "deployments table")
+	assert.ErrorContains(t, err, "deliveries table")
 
 	login := filepath.Join(t.TempDir(), "login.yaml")
 	require.NoError(t, os.WriteFile(login, []byte("url: https://w\nproviders: []\n"), 0o600))
@@ -97,7 +97,7 @@ func TestRun_Serves(t *testing.T) {
 	resp.Body.Close()
 	assert.Equal(t, http.StatusCreated, resp.StatusCode)
 
-	resp, err = http.Get(base + api.Deployments)
+	resp, err = http.Get(base + api.Deliveries)
 	require.NoError(t, err)
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
@@ -108,7 +108,7 @@ func TestRun_Serves(t *testing.T) {
 	assert.NotContains(t, logs.String(), "s3cret")
 }
 
-// Without a database, deployments are kept in memory, and the log says they
+// Without a database, deliveries are kept in memory, and the log says they
 // won't last.
 func TestOpenMemory(t *testing.T) {
 	var logged strings.Builder

@@ -350,13 +350,13 @@ func TestGuardAndSignOut(t *testing.T) {
 
 func TestReturnTo(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                       "/",
-		"/?environment=prod":     "/?environment=prod",
-		"https://evil.example":   "/",
-		"//evil.example":         "/",
-		"/\\evil.example":        "/",
-		"javascript:alert(1)":    "/",
-		"/deployments?service=a": "/deployments?service=a",
+		"":                      "/",
+		"/?environment=prod":    "/?environment=prod",
+		"https://evil.example":  "/",
+		"//evil.example":        "/",
+		"/\\evil.example":       "/",
+		"javascript:alert(1)":   "/",
+		"/deliveries?service=a": "/deliveries?service=a",
 	} {
 		assert.Equal(t, want, returnTo(in), in)
 	}

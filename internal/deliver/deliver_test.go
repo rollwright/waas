@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"context"
@@ -22,7 +22,7 @@ const (
 	digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 )
 
-// fakes records what a deploy did, and fails where told.
+// fakes records what a delivery did, and fails where told.
 type fakes struct {
 	log       []string
 	pushErr   error
@@ -115,7 +115,7 @@ func (t tester) Run(_ context.Context, ts []services.Test, p services.Phase, ima
 }
 
 // setup is a GitOps checkout holding staging's api at stagingTag and
-// production's at an old tag, and the request to deploy production.
+// production's at an old tag, and the request to deliver production.
 func setup(t *testing.T, stagingTag string) (Request, Deps, *fakes) {
 	t.Helper()
 	dir := t.TempDir()

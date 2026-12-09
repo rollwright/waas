@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, SignInNeeded, type Deployment, type Filters, type Summary } from "./api";
-import { Current, Deployments, Services, Stats } from "./components";
+import { api, SignInNeeded, type Delivery, type Filters, type Summary } from "./api";
+import { Current, Deliveries, Services, Stats } from "./components";
 import { DailyChart } from "./DailyChart";
 
 const ranges = [
@@ -22,6 +22,9 @@ function readFilters(): Filters {
   };
 }
 
+// home is the view the brand links to: no filter, the default range.
+const home: Filters = { environment: "", service: "", status: "", since: "30d" };
+
 function writeFilters(f: Filters) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(f)) if (v && !(k === "since" && v === "30d")) q.set(k, v);
@@ -37,22 +40,22 @@ function rangeStart(since: string): Date | null {
   return new Date(Date.now() - ms + (m[2] === "d" ? 86400e3 : 0));
 }
 
-// App is the deployments; user, when someone signed in, is shown with a way
+// App is the deliveries; user, when someone signed in, is shown with a way
 // out, and onSignedOut is told when the session is gone.
 export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => void }) {
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [deployments, setDeployments] = useState<Deployment[]>([]);
-  const [current, setCurrent] = useState<Deployment[]>([]);
+  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [current, setCurrent] = useState<Delivery[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async (f: Filters) => {
     setLoading(true);
     try {
-      const [s, d, c] = await Promise.all([api.summary(f), api.deployments(f), api.current()]);
+      const [s, d, c] = await Promise.all([api.summary(f), api.deliveries(f), api.current()]);
       setSummary(s);
-      setDeployments(d);
+      setDeliveries(d);
       setCurrent(c);
       setError("");
     } catch (e) {
@@ -80,11 +83,19 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
   return (
     <div className="page">
       <header className="top">
-        <div className="brand">
+        <a
+          className="brand"
+          href="/"
+          title="Home: every environment and service, the last 30 days"
+          onClick={(e) => {
+            e.preventDefault();
+            setFilters(home);
+          }}
+        >
           <img src="/favicon.svg" alt="" height="28" />
           <span>WaaS</span>
-          <span className="muted">deployments</span>
-        </div>
+          <span className="muted">deliveries</span>
+        </a>
         <div className="filters">
           <select value={filters.environment} onChange={(e) => set({ environment: e.target.value })} aria-label="Environment">
             <option value="">All environments</option>
@@ -127,19 +138,19 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
         </div>
       </header>
 
-      {error && <div className="error">Couldn't load deployments: {error}</div>}
+      {error && <div className="error">Couldn't load deliveries: {error}</div>}
       {loading && !summary && <p className="empty">Loading…</p>}
 
       {summary && (
         <main>
           <Stats s={summary} />
           <section className="card">
-            <h2>Deploys per day</h2>
+            <h2>Deliveries per day</h2>
             <DailyChart days={summary.by_day} from={rangeStart(filters.since)} />
           </section>
           <section className="card">
             <h2>Running now</h2>
-            <p className="muted small">Each environment's latest successful deploy of each service.</p>
+            <p className="muted small">Each environment's latest successful delivery of each service.</p>
             <Current rows={currentShown} onService={(service) => set({ service })} />
           </section>
           <section className="card">
@@ -147,8 +158,8 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
             <Services rows={summary.by_service} onService={(service) => set({ service })} />
           </section>
           <section className="card">
-            <h2>Recent deploys</h2>
-            <Deployments rows={deployments} onService={(service) => set({ service })} />
+            <h2>Recent deliveries</h2>
+            <Deliveries rows={deliveries} onService={(service) => set({ service })} />
           </section>
         </main>
       )}

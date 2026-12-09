@@ -1,5 +1,5 @@
-name: 'WaaS Deploy'
-description: 'Deploys workload to multiple configured environments'
+name: 'WaaS Deliver'
+description: 'Delivers workload to multiple configured environments'
 inputs:
   service:
     description: 'Service name'
@@ -68,7 +68,7 @@ inputs:
     required: false
     default: ''
   secret_names:
-    description: 'Comma-separated names the deploy loads. Empty: ARTIFACT_REGISTRY, GIT_TOKEN, the Workload Identity settings and the WaaS API'
+    description: 'Comma-separated names the delivery loads. Empty: ARTIFACT_REGISTRY, GIT_TOKEN, the Workload Identity settings and the WaaS API'
     required: false
     default: ''
   github_packages:
@@ -84,7 +84,7 @@ inputs:
   promote:
     description: >-
       Promote the source environment's image (promote_from_service) instead of building, when it is the code being
-      deployed. On by default. Images must take their settings at runtime (the frontends generate theirs at start).
+      delivered. On by default. Images must take their settings at runtime (the frontends generate theirs at start).
     required: false
     default: 'true'
   promote_from_service:
@@ -107,7 +107,7 @@ inputs:
     default: ''
 
   dashboard_url:
-    description: "Link to the deployment in the GitOps controller (e.g. Argo CD); {environment} and {app} (the values file the service is in, environment/<environment>/<app>.yaml) are filled in. Empty: no link"
+    description: "Link to the delivery in the GitOps controller (e.g. Argo CD); {environment} and {app} (the values file the service is in, environment/<environment>/<app>.yaml) are filled in. Empty: no link"
     required: false
     default: ''
   tests:
@@ -138,21 +138,21 @@ inputs:
     default: 'https://token.actions.githubusercontent.com'
   preflighted:
     description: >-
-      'true' when the plan checked this service's pushes (its matrix entry's "preflight"): the deploy skips the
+      'true' when the plan checked this service's pushes (its matrix entry's "preflight"): the delivery skips the
       preflight. Empty: it checks them itself
     required: false
     default: ''
   planned:
     description: >-
-      What an online plan decided for this service, as JSON: its matrix entry. The deploy does that, and fails when
+      What an online plan decided for this service, as JSON: its matrix entry. The delivery does that, and fails when
       the plan is stale (the values or the environment before changed since). Empty: it decides itself
     required: false
     default: ''
 
 outputs:
   duration:
-    description: 'How long the deploy took, in seconds'
-    value: ${{ steps.deploy.outputs.duration || steps.decide.outputs.duration }}
+    description: 'How long the delivery took, in seconds'
+    value: ${{ steps.deliver.outputs.duration || steps.decide.outputs.duration }}
   no-changes:
     description: "'true' when the values already held this run's image"
     value: ${{ steps.decide.outputs.no-changes || 'false' }}
@@ -161,16 +161,16 @@ outputs:
     value: ${{ steps.decide.outputs.promoted || 'false' }}
   build-status:
     description: "'success' or 'failure'"
-    value: ${{ steps.deploy.outputs.status || steps.decide.outputs.status }}
+    value: ${{ steps.deliver.outputs.status || steps.decide.outputs.status }}
   status:
     description: "'success' or 'failure'"
-    value: ${{ steps.deploy.outputs.status || steps.decide.outputs.status }}
+    value: ${{ steps.deliver.outputs.status || steps.decide.outputs.status }}
 
 runs:
   using: "composite"
   steps:
     # From Vault, Secret Manager or the job environment: every name the
-    # deploy reads must be there, or it fails here listing them.
+    # deliver reads must be there, or it fails here listing them.
     - name: Load secrets
       id: secretdata
       uses: rollwright/waas/workflow-templates/shared/secrets@main
@@ -206,7 +206,7 @@ runs:
       with:
         registry: ${{ env.ARTIFACT_REGISTRY }}
 
-    # waas deploy runs twice: this first call promotes, or stops when the
+    # waas deliver runs twice: this first call promotes, or stops when the
     # values hold this run's image already, before any toolchain is set up.
     # Its arguments are kept for the second call, which builds.
     - name: Promote, or decide to build
@@ -262,8 +262,8 @@ runs:
           args+=(--nuget-source "$NUGET_SOURCES" --package-user "$PACKAGE_USER"
             --secret id=github_token,env=WAAS_PACKAGE_TOKEN --secret id=nuget_auth,env=NUGET_AUTH)
         fi
-        printf '%s\0' "${args[@]}" > "$RUNNER_TEMP/waas-deploy-args"
-        waas deploy "${args[@]}" --until decide
+        printf '%s\0' "${args[@]}" > "$RUNNER_TEMP/waas-deliver-args"
+        waas deliver "${args[@]}" --until decide
 
     # The toolchain the build needs, only when there is one to run.
     - name: Setup .NET
@@ -301,8 +301,8 @@ runs:
 
     # Preflight (unless the plan checked it), the pre_build tests, the project and image builds, the
     # post_build tests, the push, signing, and the GitOps write.
-    - name: Build and deploy
-      id: deploy
+    - name: Build and deliver
+      id: deliver
       if: steps.decide.outputs.needs-build == 'true'
       shell: bash
       env:
@@ -311,8 +311,8 @@ runs:
         NUGET_AUTH: ${{ inputs.github_packages == 'true' && format('Username={0};Password={1}', github.actor, github.token) || '' }}
       run: |
         set -euo pipefail
-        mapfile -d '' args < "$RUNNER_TEMP/waas-deploy-args"
-        waas deploy "${args[@]}"
+        mapfile -d '' args < "$RUNNER_TEMP/waas-deliver-args"
+        waas deliver "${args[@]}"
 
     - name: Collect Metrics for ${{ inputs.service }}
       id: collect-metrics
@@ -322,9 +322,9 @@ runs:
         service: ${{ inputs.service }}
         service_type: ${{ inputs.service_type }}
         environment: ${{ inputs.environment }}
-        status: ${{ steps.deploy.outputs.status || steps.decide.outputs.status }}
-        duration: ${{ steps.deploy.outputs.duration || steps.decide.outputs.duration }}
-        image_tag: ${{ steps.deploy.outputs.image-tag || steps.decide.outputs.image-tag }}
+        status: ${{ steps.deliver.outputs.status || steps.decide.outputs.status }}
+        duration: ${{ steps.deliver.outputs.duration || steps.decide.outputs.duration }}
+        image_tag: ${{ steps.deliver.outputs.image-tag || steps.decide.outputs.image-tag }}
         waas_api_url: ${{ env.WAAS_API_URL }}
         waas_metrics_url: ${{ env.WAAS_METRICS_URL }}
         waas_metrics_link: ${{ env.WAAS_METRICS_LINK }}
@@ -332,7 +332,7 @@ runs:
         result: ${{ runner.temp }}/waas-result/result.json
       continue-on-error: true
 
-    # How this service's deploy ended, for the run's one notice (waas notify
+    # How this service's delivery ended, for the run's one notice (waas notify
     # --results): the notify job downloads every waas-result-* artifact.
     - name: Keep the result
       if: always()

@@ -147,7 +147,7 @@ func TestWithDefaults_LeavesRepositoryValuesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := f.WithDefaults(f.Services[1]); got["values"] != nil {
-		t.Errorf("old over its repository has values %v; the repository's are where it deploys, not a field", got["values"])
+		t.Errorf("old over its repository has values %v; the repository's are where it delivers, not a field", got["values"])
 	}
 	if got := f.WithDefaults(f.Services[2]); got["values"] == nil {
 		t.Error("pinned lost its own values")

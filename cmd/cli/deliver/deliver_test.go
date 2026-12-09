@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"bytes"
@@ -50,9 +50,9 @@ func gitopsOrigin(t *testing.T, tag string) string {
 	return origin
 }
 
-// deploy runs waas deploy as GitHub Actions run 12 of commit 0bf6e22…,
+// deliver runs waas deliver as GitHub Actions run 12 of commit 0bf6e22…,
 // returning its outputs file and log.
-func deploy(t *testing.T, args ...string) (string, string, error) {
+func deliver(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
 	outFile := filepath.Join(t.TempDir(), "out")
 	gh := ci.GitHub{Getenv: func(k string) string {
@@ -81,22 +81,22 @@ func output(raw, key string) string {
 	return ""
 }
 
-func TestDeploy_DecideAndUnchanged(t *testing.T) {
+func TestDeliver_DecideAndUnchanged(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
 
 	// The values hold this run's tag: a re-run stops, unchanged.
-	out, log, err := deploy(t, "--gitops-repo", origin, "--until", "decide")
+	out, log, err := deliver(t, "--gitops-repo", origin, "--until", "decide")
 	if err != nil || output(out, "outcome") != "unchanged" || output(out, "no-changes") != "true" || output(out, "status") != "success" {
 		t.Errorf("re-run: %v\n%s\n%s", err, out, log)
 	}
 	// Another tag: a build is needed.
-	out, _, err = deploy(t, "--gitops-repo", origin, "--until", "decide", "--tag", "build-13-sha-1111111")
+	out, _, err = deliver(t, "--gitops-repo", origin, "--until", "decide", "--tag", "build-13-sha-1111111")
 	if err != nil || output(out, "outcome") != "build-needed" || output(out, "needs-build") != "true" {
 		t.Errorf("decide: %v\n%s", err, out)
 	}
 	// Failing, the outputs and the result still say so.
 	result := filepath.Join(t.TempDir(), "result.json")
-	out, _, err = deploy(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"), "--result", result)
+	out, _, err = deliver(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"), "--result", result)
 	if err == nil || output(out, "status") != "failure" {
 		t.Errorf("no repository: %v\n%s", err, out)
 	}
@@ -105,15 +105,15 @@ func TestDeploy_DecideAndUnchanged(t *testing.T) {
 		t.Errorf("result: %+v %v", rs, rerr)
 	}
 	for _, args := range [][]string{{"--until", "later", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
-		if _, _, err := deploy(t, args...); err == nil {
+		if _, _, err := deliver(t, args...); err == nil {
 			t.Errorf("%v: no error", args)
 		}
 	}
 }
 
-// TestDeploy_Built deploys for real: a Docker build pushed to a registry in
+// TestDeliver_Built delivers for real: a Docker build pushed to a registry in
 // memory, written to a GitOps repository on disk. It runs where Docker does.
-func TestDeploy_Built(t *testing.T) {
+func TestDeliver_Built(t *testing.T) {
 	ctx := context.Background()
 	if !command.Succeeds(ctx, command.Args("docker", "info")) {
 		t.Skip("docker not available")
@@ -129,7 +129,7 @@ func TestDeploy_Built(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(app, "note"), []byte("hi"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, log, err := deploy(t, "--gitops-repo", origin, "--registry", host+"/shop", "--insecure",
+	out, log, err := deliver(t, "--gitops-repo", origin, "--registry", host+"/shop", "--insecure",
 		"--dockerfile", filepath.Join(app, "Dockerfile"), "--context", app, "--root", app)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)

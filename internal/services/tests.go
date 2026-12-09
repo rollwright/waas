@@ -20,7 +20,7 @@ import (
 // once the image is built and loaded but not yet pushed, so a failed test
 // never publishes an image. directory and jig are paths from the
 // repository's root; the test runs in directory, the root when unset.
-// continue_on_error reports a failure without failing the deployment.
+// continue_on_error reports a failure without failing the delivery.
 //
 // A service's tests are laid over its repository's by name: a service test
 // named like a repository test replaces it, and the rest are kept.

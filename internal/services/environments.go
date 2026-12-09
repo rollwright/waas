@@ -2,7 +2,7 @@ package services
 
 import "fmt"
 
-// Environment is where services deploy, and from which branch.
+// Environment is where services deliver, and from which branch.
 //
 //	"metadata": {
 //	  "environments": [
@@ -17,7 +17,7 @@ type Environment struct {
 	// Name is the environment, as the GitOps repository's
 	// environment/<name>/ directory and the GitHub environment name it.
 	Name string `json:"name"`
-	// Branch is the branch whose pushes deploy here. Empty: none does.
+	// Branch is the branch whose pushes deliver here. Empty: none does.
 	Branch string `json:"branch,omitempty"`
 	// Domain completes a service's values key, <name>-<domain>.
 	Domain string `json:"domain,omitempty"`
@@ -69,7 +69,7 @@ func parseEnvironments(v any, add func(string, ...any)) Environments {
 			add("metadata.environments: %s is listed twice", e.Name)
 		}
 		if prior, dup := branches[e.Branch]; dup && e.Branch != "" {
-			add("metadata.environments: branch %s deploys to both %s and %s", e.Branch, prior, e.Name)
+			add("metadata.environments: branch %s delivers to both %s and %s", e.Branch, prior, e.Name)
 		}
 		names[e.Name], branches[e.Branch] = true, e.Name
 		out = append(out, e)
@@ -103,7 +103,7 @@ func checkBranches(f *File, add func(string, ...any)) {
 				continue
 			}
 			if prior, dup := used[name]; dup {
-				add("repositories.%s.branches: %s and %s both deploy to %s", repo, prior, branch, name)
+				add("repositories.%s.branches: %s and %s both deliver to %s", repo, prior, branch, name)
 			}
 			used[name] = branch
 		}
@@ -119,8 +119,8 @@ func (f *File) environment(name string) *Environment {
 	return nil
 }
 
-// EnvironmentsFor are the environments repo deploys to, with the branch that
-// deploys to each: the repository's "branches" when it declares them (an
+// EnvironmentsFor are the environments repo delivers to, with the branch that
+// delivers to each: the repository's "branches" when it declares them (an
 // environment it doesn't map gets no branch), else the file's.
 func (f *File) EnvironmentsFor(repo string) Environments {
 	out := append(Environments(nil), f.Environments...)
@@ -141,7 +141,7 @@ func (f *File) EnvironmentsFor(repo string) Environments {
 }
 
 // DefaultRoutes are the environments of a repository whose services file
-// declares none, or that has no file: dev deploys to staging and main to
+// declares none, or that has no file: dev delivers to staging and main to
 // production, each environment's name its domain, built as Release.
 var DefaultRoutes = Environments{
 	{Name: "staging", Branch: "dev", Domain: "staging", BuildConfiguration: "Release"},
@@ -153,17 +153,17 @@ func defaultRoutes() Environments {
 	return append(Environments(nil), DefaultRoutes...)
 }
 
-// Route is where a push to a branch deploys.
+// Route is where a push to a branch delivers.
 type Route struct {
-	// Deploy is false when no environment takes the branch.
-	Deploy bool `json:"deploy"`
+	// Deliver is false when no environment takes the branch.
+	Deliver bool `json:"deliver"`
 	Environment
 	// PromoteFrom is the environment before this one, whose image this one
 	// can promote; nil for the first.
 	PromoteFrom *Environment `json:"promote_from,omitempty"`
 }
 
-// RouteBranch finds the environment branch deploys to, in envs.
+// RouteBranch finds the environment branch delivers to, in envs.
 func RouteBranch(envs Environments, branch string) (Route, error) {
 	if branch == "" {
 		return Route{}, fmt.Errorf("no branch to route")
@@ -172,7 +172,7 @@ func RouteBranch(envs Environments, branch string) (Route, error) {
 		if e.Branch != branch {
 			continue
 		}
-		r := Route{Deploy: true, Environment: e}
+		r := Route{Deliver: true, Environment: e}
 		if i > 0 {
 			prev := envs[i-1]
 			r.PromoteFrom = &prev

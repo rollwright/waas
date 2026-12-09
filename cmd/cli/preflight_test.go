@@ -61,7 +61,7 @@ func TestPreflight(t *testing.T) {
 }
 
 // An online plan reads the GitOps checkout and checks the pushes: only what
-// changes deploys, each entry marked checked; the summary shows the
+// changes delivers, each entry marked checked; the summary shows the
 // changes as terraform plan does.
 func TestPlan_Online(t *testing.T) {
 	ctx := context.Background()
@@ -111,7 +111,7 @@ func TestPlan_Online(t *testing.T) {
 	}
 
 	got, summary := plan("build-2-sha-bbbbbbb")
-	if got["deploy"] != "true" || got["changes"] != "1" {
+	if got["deliver"] != "true" || got["changes"] != "1" {
 		t.Errorf("outputs: %v", got)
 	}
 	var matrix []map[string]any
@@ -128,12 +128,12 @@ func TestPlan_Online(t *testing.T) {
 		}
 	}
 
-	// The values hold this run's image everywhere: nothing deploys.
+	// The values hold this run's image everywhere: nothing delivers.
 	if err := os.WriteFile(values, []byte("services:\n  a-s:\n    tag: build-3-sha-ccccccc\n  b-s:\n    tag: build-3-sha-ccccccc\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got, summary = plan("build-3-sha-ccccccc")
-	if got["deploy"] != "false" || got["changes"] != "0" || got["matrix"] != "[]" {
+	if got["deliver"] != "false" || got["changes"] != "0" || got["matrix"] != "[]" {
 		t.Errorf("no changes: %v", got)
 	}
 	if !strings.Contains(summary, "**No changes:** staging runs every image already.") {

@@ -20,7 +20,7 @@
        viewers (GitHub on mobile) pick light colours on a dark page. -->
   <rect class="bg" x="0" y="0" width="384" height="96" rx="16"/>
 
-  <!-- Mark: a push (open ring) through plan and deploy (stages) into a Kubernetes object (heptagon) -->
+  <!-- Mark: a push (open ring) through plan and deliver (stages) into a Kubernetes object (heptagon) -->
   <g transform="translate(16 24)">
     <!-- the pipeline -->
     <path class="flow" d="M13 24 L62 24"/>

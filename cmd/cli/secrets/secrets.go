@@ -1,4 +1,4 @@
-// Package secrets is waas secrets: loading what a deploy needs from where
+// Package secrets is waas secrets: loading what a delivery needs from where
 // the client keeps it.
 package secrets
 
@@ -19,7 +19,7 @@ import (
 func Command(getCI func() ci.Context) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "secrets",
-		Short: "load what a deploy needs from the environment, Vault or Google's Secret Manager",
+		Short: "load what a delivery needs from the environment, Vault or Google's Secret Manager",
 	}
 	cmd.AddCommand(loadCmd(getCI))
 	return cmd
@@ -33,9 +33,9 @@ func loadCmd(getCI func() ci.Context) *cobra.Command {
 	var g secrets.GCP
 	cmd := &cobra.Command{
 		Use:   "load",
-		Short: "load the deploy's secrets and hand them to the steps after",
-		Long: `Loads each --name (by default what a deploy needs: ` + strings.Join(secrets.Deploy, ", ") + `),
-and each --optional name that's there (by default where a deploy's record goes:
+		Short: "load the delivery's secrets and hand them to the steps after",
+		Long: `Loads each --name (by default what a delivery needs: ` + strings.Join(secrets.Deliver, ", ") + `),
+and each --optional name that's there (by default where a delivery's record goes:
 ` + strings.Join(secrets.Report, ", ") + `), --from one place:
 
   env    the environment: checks every name is set
@@ -50,7 +50,7 @@ the values become the next steps' environment, masked in the log but the
 --visible ones (by default the addresses: ` + strings.Join(secrets.Visible, ", ") + `); anywhere
 else they are printed as export lines, for eval "$(waas secrets load …)".
 Values are never logged.`,
-		Example: `  waas secrets load --from vault --vault-addr https://vault.example --vault-path secret/data/shop --vault-role deploy
+		Example: `  waas secrets load --from vault --vault-addr https://vault.example --vault-path secret/data/shop --vault-role deliver
   eval "$(waas secrets load --from gcp --gcp-project shop --name GIT_TOKEN)"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -90,7 +90,7 @@ Values are never logged.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&from, "from", "env", "where the secrets are: env, vault or gcp")
-	f.StringSliceVar(&names, "name", secrets.Deploy, "a name to load; repeat or comma-separate")
+	f.StringSliceVar(&names, "name", secrets.Deliver, "a name to load; repeat or comma-separate")
 	f.StringSliceVar(&optional, "optional", secrets.Report, "a name to load when it's there; repeat or comma-separate")
 	f.StringSliceVar(&visible, "visible", secrets.Visible, "a name whose value isn't masked: an address, not a secret; repeat or comma-separate")
 	f.StringVar(&v.Addr, "vault-addr", env.Get(env.VaultAddr, ""), "Vault's address (default: $VAULT_ADDR)")

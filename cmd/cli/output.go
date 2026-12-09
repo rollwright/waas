@@ -42,11 +42,11 @@ func matrixOutputs(m *services.Matrix) [][2]string {
 	return outs
 }
 
-// planSummary is the plan as a small table: where the branch deploys, what,
+// planSummary is the plan as a small table: where the branch delivers, what,
 // and how the images are signed.
 func planSummary(branch string, p *services.Plan) string {
-	if !p.Deploy {
-		return fmt.Sprintf("## Plan\n\n`%s` deploys nowhere: no environment takes this branch.\n", branch)
+	if !p.Deliver {
+		return fmt.Sprintf("## Plan\n\n`%s` delivers nowhere: no environment takes this branch.\n", branch)
 	}
 	names := make([]string, 0, len(p.Services))
 	for _, e := range p.Services {
@@ -173,7 +173,7 @@ func changesSummary(p *services.Plan) string {
 
 // gitopsSummary is where each service's image is written: the values file
 // (or the directory it is found in), the service's key, and the fields.
-// "" when no service deploys.
+// "" when no service delivers.
 func gitopsSummary(entries services.Entries) string {
 	if len(entries) == 0 {
 		return ""

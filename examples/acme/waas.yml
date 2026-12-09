@@ -4,12 +4,12 @@ on:
   workflow_call:
     inputs:
       dry-run:
-        description: 'Plan only, as terraform plan does: the run shows what each service would do, and deploys nothing'
+        description: 'Plan only, as terraform plan does: the run shows what each service would do, and delivers nothing'
         required: false
         type: boolean
         default: false
       offline:
-        description: "Plan from the services file alone, without reading the GitOps repository or checking the registry: every service deploys"
+        description: "Plan from the services file alone, without reading the GitOps repository or checking the registry: every service delivers"
         required: false
         type: boolean
         default: false
@@ -41,7 +41,7 @@ on:
       services_catalog:
         description: >-
           Shared services file (YAML or JSON, the extension optional), in services_dir. A repository without its own services file is looked up here by its
-          name: one entry deploys as a polyrepo under the entry's "name", several as a monorepo, and each entry
+          name: one entry delivers as a polyrepo under the entry's "name", several as a monorepo, and each entry
           carries its build options, so the calling workflow needs no inputs.
         required: false
         type: string
@@ -91,7 +91,7 @@ on:
         default: ''
       promote:
         description: >-
-          Production deploys promote staging's image when it is the code being merged, instead of building it again.
+          Production deliveries promote staging's image when it is the code being merged, instead of building it again.
           A service in the services file can set "promote": false
         required: false
         type: boolean
@@ -102,7 +102,7 @@ on:
         type: boolean
         default: true
       service:
-        description: 'Service name for a polyrepo: its entry in the services file, if it has one, and the name it deploys as'
+        description: 'Service name for a polyrepo: its entry in the services file, if it has one, and the name it delivers as'
         required: false
         type: string
         default: ${{ github.event.repository.name }}
@@ -125,7 +125,7 @@ jobs:
       contains(github.event.head_commit.message, 'Merge pull request #')
     runs-on: ubuntu-latest
     outputs:
-      deploy: ${{ steps.plan.outputs.deploy }}
+      deliver: ${{ steps.plan.outputs.deliver }}
       environment: ${{ steps.plan.outputs.environment }}
       domain: ${{ steps.plan.outputs.domain }}
       config: ${{ steps.plan.outputs.config }}
@@ -156,14 +156,14 @@ jobs:
           vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   # --------------------------
-  # Step 2: Dynamic Deployment
+  # Step 2: Dynamic Delivery
   # --------------------------
-  deploy:
-    name: deploy-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
+  deliver:
+    name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
     needs: [plan]
     environment: ${{ needs.plan.outputs.environment }}
     runs-on: ubuntu-latest
-    if: inputs.dry-run == false && needs.plan.outputs.deploy == 'true'
+    if: inputs.dry-run == false && needs.plan.outputs.deliver == 'true'
     env:
       PROJECT_TYPE: ${{ matrix.service.project_type || inputs.project_type }}
       SERVICE_TYPE: ${{ matrix.service.service_type || inputs.service_type }}
@@ -180,14 +180,14 @@ jobs:
         service: ${{ fromJson(needs.plan.outputs.matrix) }}
       fail-fast: false
     outputs:
-      duration: ${{ steps.deploy.outputs.duration }}
-      no-changes: ${{ steps.deploy.outputs.no-changes }}
+      duration: ${{ steps.deliver.outputs.duration }}
+      no-changes: ${{ steps.deliver.outputs.no-changes }}
       environment: ${{ env.ENVIRONMENT }}
       service: ${{ env.SERVICE }}
     steps:
-      - name: Deploy ${{ env.SERVICE }} to ${{ env.ENVIRONMENT }}
-        id: deploy
-        uses: rollwright/waas/workflow-templates/workload/waas/deploy@v0
+      - name: Deliver ${{ env.SERVICE }} to ${{ env.ENVIRONMENT }}
+        id: deliver
+        uses: rollwright/waas/workflow-templates/workload/waas/deliver@v0
         with:
           build_configuration: ${{ env.CONFIG }}
           environment: ${{ env.ENVIRONMENT }}
@@ -200,7 +200,7 @@ jobs:
           gitops_repo: ${{ inputs.gitops_repo }}
           git_ref: ${{ inputs.git_ref }}
           project_type: ${{ env.PROJECT_TYPE }}
-          service: ${{ matrix.service.deploy_name }}
+          service: ${{ matrix.service.delivery_name }}
           preflighted: ${{ matrix.service.preflight == true }}
           planned: ${{ matrix.service.action && toJSON(matrix.service) || '' }}
           service_type: ${{ env.SERVICE_TYPE }}
@@ -212,7 +212,7 @@ jobs:
           github_packages: ${{ inputs.github_packages }}
           nuget_sources: ${{ inputs.nuget_sources }}
           promote: ${{ inputs.promote && matrix.service.promote != false }}
-          promote_from_service: ${{ matrix.service.deploy_name_from || '' }}
+          promote_from_service: ${{ matrix.service.delivery_name_from || '' }}
           promote_from_environment: ${{ needs.plan.outputs.promote_from_environment }}
           gitops: ${{ matrix.service.gitops && toJSON(matrix.service.gitops) || '' }}
           promote_from_gitops: ${{ matrix.service.gitops_from && toJSON(matrix.service.gitops_from) || '' }}
@@ -224,13 +224,13 @@ jobs:
   # Step 3: Slack Notification
   # ----------------------------
   notify:
-    needs: [plan, deploy]
+    needs: [plan, deliver]
     name: notify-slack
     runs-on: ubuntu-latest
     if: >
-      always() && inputs.dry-run == false && needs.plan.outputs.deploy == 'true' &&
+      always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' &&
       github.event_name != 'pull_request' && 
-      needs.deploy.outputs.no-changes != 'true' 
+      needs.deliver.outputs.no-changes != 'true' 
     steps:
       - name: Notify Slack
         id: slack-notify
@@ -238,7 +238,7 @@ jobs:
         with:
           workflow_type: workload
           service: ${{ github.event.repository.name }}
-          environment: ${{ needs.deploy.outputs.environment }}
-          status: ${{ needs.deploy.result }}
-          needs_result: ${{ needs.deploy.result }}
+          environment: ${{ needs.deliver.outputs.environment }}
+          status: ${{ needs.deliver.result }}
+          needs_result: ${{ needs.deliver.result }}
           webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}

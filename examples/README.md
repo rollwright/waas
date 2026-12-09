@@ -2,30 +2,30 @@
 
 ## minimal
 
-The smallest setup: a service repository calls WaaS's workflow, and one services file in the GitOps repository says what each repository deploys.
+The smallest setup: a service repository calls WaaS's workflow, and one services file in the GitOps repository says what each repository delivers.
 
-- [`deploy.yml`](minimal/deploy.yml) is the whole workflow a service repository needs.
-- [`services/services.yaml`](minimal/services/services.yaml) declares two environments (`dev` to staging, `main` to production), defaults for two repositories, three services, and keyless image signing. `shop-api` deploys from `develop` instead of `dev`, and its chart takes `image.repository` and `image.tag`, so WaaS writes both (`values`); `shop-web` keeps the default, the tag alone. [`services/services.json`](minimal/services/services.json) is the same file in JSON; `deploy.yml` names `services.yaml` as the catalog, so the two can sit side by side.
+- [`deliver.yml`](minimal/deliver.yml) is the whole workflow a service repository needs.
+- [`services/services.yaml`](minimal/services/services.yaml) declares two environments (`dev` to staging, `main` to production), defaults for two repositories, three services, and keyless image signing. `shop-api` delivers from `develop` instead of `dev`, and its chart takes `image.repository` and `image.tag`, so WaaS writes both (`values`); `shop-web` keeps the default, the tag alone. [`services/services.json`](minimal/services/services.json) is the same file in JSON; `deliver.yml` names `services.yaml` as the catalog, so the two can sit side by side.
 
 ## gitlab
 
-[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) deploys `minimal`'s services file from GitLab CI/CD: it includes WaaS's [GitLab template](../gitlab/waas.yml) and sets where the GitOps repository is, the image the builds run in, and the registry login. The rest is the services file's.
+[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) delivers `minimal`'s services file from GitLab CI/CD: it includes WaaS's [GitLab template](../gitlab/waas.yml) and sets where the GitOps repository is, the image the builds run in, and the registry login. The rest is the services file's.
 
 ## plain
 
-[`deploy.sh`](plain/deploy.sh) deploys from any other CI, or a laptop, in plain shell: install the CLI, read the services file from the GitOps repository, `waas plan`, a `waas deploy --plan` per service, and one `waas notify` for the run.
+[`deliver.sh`](plain/deliver.sh) delivers from any other CI, or a laptop, in plain shell: install the CLI, read the services file from the GitOps repository, `waas plan`, a `waas deliver --plan` per service, and one `waas notify` for the run.
 
 ## acme
 
-Acme runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one deploys the same way, and none of them carries deployment logic.
+Acme runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one delivers the same way, and none of them carries delivery logic.
 
-**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its package feeds. It calls WaaS's actions at `@v0`. Changing how Acme deploys is a change in one place.
+**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its package feeds. It calls WaaS's actions at `@v0`. Changing how Acme delivers is a change in one place.
 
-**Every service repository has the same few lines.** [`deploy.yml`](acme/deploy.yml) calls `acme/gitops`'s workflow at its `v1` tag and passes no inputs, since the catalog says what the repository deploys. The monorepo and the single-service repositories carry the identical file.
+**Every service repository has the same few lines.** [`deliver.yml`](acme/deliver.yml) calls `acme/gitops`'s workflow at its `v1` tag and passes no inputs, since the catalog says what the repository delivers. The monorepo and the single-service repositories carry the identical file.
 
-**One catalog describes every service.** [`services/services.json`](acme/services/services.json) lists each service under its repository. Its `requires` and `notes` are optional, for the people reading the file; WaaS doesn't act on them. A repository with one entry deploys as a single service; one with several deploys them all, in parallel. Shared settings sit once under `repositories`: the .NET monorepo's SDK version and the databases it needs, the frontends' Node version. Each entry adds only what differs: its directory, its Nx project, its own environments.
+**One catalog describes every service.** [`services/services.json`](acme/services/services.json) lists each service under its repository. Its `requires` and `notes` are optional, for the people reading the file; WaaS doesn't act on them. A repository with one entry delivers as a single service; one with several delivers them all, in parallel. Shared settings sit once under `repositories`: the .NET monorepo's SDK version and the databases it needs, the frontends' Node version. Each entry adds only what differs: its directory, its Nx project, its own environments.
 
-**Branches pick the environment.** A merge into `dev` deploys to staging, built as `Release`; a merge into `main` deploys to production, built as `Production`. Each environment has its own domain, which completes a service's values key (`api-acme-dev`).
+**Branches pick the environment.** A merge into `dev` delivers to staging, built as `Release`; a merge into `main` delivers to production, built as `Production`. Each environment has its own domain, which completes a service's values key (`api-acme-dev`).
 
 **Production reuses staging's image.** When `main` receives the code staging already runs, production gets staging's image, verified and copied, instead of a new build.
 

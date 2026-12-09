@@ -39,7 +39,7 @@ func DecideCmd(getCI func() ci.Context) *cobra.Command {
 		Long: `Reads the image the source environment runs from its values (--dir, --target,
 --service and --environment name the source), and says whether to promote it:
 its tag names a commit (build-<run>-sha-<commit>), and no file differs between
-that commit and the one being deployed. Anything else, a values file not found
+that commit and the one being delivered. Anything else, a values file not found
 included, builds instead.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -91,7 +91,7 @@ included, builds instead.`,
 	w.Flags(cmd.Flags())
 	f := cmd.Flags()
 	f.StringVar(&repository, "default-repository", "", "the source image's repository when its values don't say, registry/name")
-	f.StringVar(&commit, "commit", "", "the commit being deployed (default: the CI's)")
+	f.StringVar(&commit, "commit", "", "the commit being delivered (default: the CI's)")
 	f.StringVar(&compare, "compare", "", "how commits are compared: github (its API) or git (this checkout) (default: github inside GitHub Actions, else git)")
 	f.StringVar(&slug, "slug", "", "the repository compared, owner/name (default: the CI's)")
 	f.StringVar(&token, "token", env.Get(env.GitHubToken, ""), "a token reading the repository, for --compare github (default: $WAAS_GITHUB_TOKEN)")

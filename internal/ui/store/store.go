@@ -1,5 +1,5 @@
-// Package store keeps the deployments the WaaS UI shows: one Record per
-// service deployed, as waas metrics record sent it, with who wrote it.
+// Package store keeps the deliveries the WaaS UI shows: one Record per
+// service delivered, as waas metrics record sent it, with who wrote it.
 package store
 
 import (
@@ -11,11 +11,11 @@ import (
 	"github.com/rollwright/waas/internal/metrics"
 )
 
-// Record is one deployment as stored.
+// Record is one delivery as stored.
 type Record struct {
 	ID int64 `json:"id"`
-	metrics.Deployment
-	// At is when it was deployed: the Deployment's Timestamp, or when it
+	metrics.Delivery
+	// At is when it was delivered: the Delivery's Timestamp, or when it
 	// was received when that is missing.
 	At time.Time `json:"at"`
 	// WrittenBy is who recorded it: key:<name> for an API key, or
@@ -46,7 +46,7 @@ type Store interface {
 	Add(ctx context.Context, r Record) (Record, error)
 	// List is the records f matches, newest first.
 	List(ctx context.Context, f Filter) ([]Record, error)
-	// Current is each environment's latest successful deploy of each
+	// Current is each environment's latest successful delivery of each
 	// service: what it runs now, as far as WaaS knows.
 	Current(ctx context.Context) ([]Record, error)
 	// Ping reports whether the store can be reached.

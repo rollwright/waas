@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"github.com/rollwright/waas/internal/services"
 )
 
-// Change is what a deploy would do, found without doing it, and the values
+// Change is what a delivery would do, found without doing it, and the values
 // file it reads.
 type Change struct {
 	services.Change
@@ -68,9 +68,9 @@ func Tag(run, commit string) (string, error) {
 // Online is what an online plan reaches to decide and check its services.
 type Online struct {
 	// Registry is where images go, registry/path: a service's image is
-	// <registry>/<deploy name>.
+	// <registry>/<delivery name>.
 	Registry string
-	// Tag is this run's image tag; Commit the commit deployed.
+	// Tag is this run's image tag; Commit the commit delivered.
 	Tag, Commit string
 	// Deps are the GitOps checkout and its git, the registry, and the
 	// commit comparison promotion decides with.
@@ -84,7 +84,7 @@ type Online struct {
 // every check runs, and a failure fails the plan, listing them all.
 func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 	p.Online, p.Tag = true, o.Tag
-	if !p.Deploy {
+	if !p.Deliver {
 		return nil
 	}
 	var errs []error
@@ -123,10 +123,10 @@ func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 	return nil
 }
 
-// requestFor is what deploying e would ask, as far as deciding it needs:
+// requestFor is what delivering e would ask, as far as deciding it needs:
 // its values key, where it's written, its image, and where it promotes from.
 func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
-	name := e.DeployName()
+	name := e.DeliveryName()
 	to, err := e.GitOps()
 	if err != nil {
 		return Request{}, fmt.Errorf("%s: gitops: %w", e.Name(), err)
@@ -138,7 +138,7 @@ func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 		if err != nil {
 			return Request{}, fmt.Errorf("%s: gitops_from: %w", e.Name(), err)
 		}
-		fromName := e.DeployNameFrom()
+		fromName := e.DeliveryNameFrom()
 		r.Promote = &Source{Service: fromName, Environment: from.Name, Target: src, Repository: registry + "/" + fromName}
 	}
 	return r, nil

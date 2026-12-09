@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 	"github.com/rollwright/waas/internal/services"
 )
 
-// fromPlan sets each deploy flag not given from entry's place in the plan
+// fromPlan sets each delivery flag not given from entry's place in the plan
 // file (what waas plan prints): its values key (<name>-<domain>), its
 // environment and build configuration, its project, where its image is
 // written, its tests, the environment it promotes from (unless it sets
@@ -25,8 +25,8 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return fmt.Errorf("--plan %s: %w", file, err)
 	}
-	if !p.Deploy {
-		return fmt.Errorf("--plan %s: the branch %s deploys nowhere", file, p.Branch)
+	if !p.Deliver {
+		return fmt.Errorf("--plan %s: the branch %s delivers nowhere", file, p.Branch)
 	}
 	var e services.Entry
 	for _, s := range p.Services {
@@ -46,7 +46,7 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		return string(b)
 	}
 	set := [][2]string{
-		{"service", e.DeployName()},
+		{"service", e.DeliveryName()},
 		{"environment", p.Name},
 		{"configuration", p.BuildConfiguration},
 		{"type", e.Text("project_type")},
@@ -63,7 +63,7 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		set = append(set, [2]string{"nx-project", nx})
 	}
 	if from := p.PromoteFrom; from != nil && e.Promotes() {
-		set = append(set, [2]string{"promote-from-service", e.DeployNameFrom()},
+		set = append(set, [2]string{"promote-from-service", e.DeliveryNameFrom()},
 			[2]string{"promote-from-environment", from.Name}, [2]string{"promote-from-gitops", asJSON("gitops_from")})
 	}
 	if s := p.Signing; s != nil {

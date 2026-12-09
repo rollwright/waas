@@ -1,4 +1,4 @@
-// Package metrics records each deployment: a Deployment is POSTed as JSON to
+// Package metrics records each delivery: a Delivery is POSTed as JSON to
 // an endpoint, the WaaS UI's or one of your own, signed in with an API key or
 // the CI's OIDC token as Authorization: Bearer.
 package metrics
@@ -18,14 +18,14 @@ import (
 	"github.com/rollwright/waas/internal/ui/api"
 )
 
-// Deployment is one deploy of one service, as the endpoint receives it.
-type Deployment struct {
+// Delivery is one delivery of one service, as the endpoint receives it.
+type Delivery struct {
 	Environment string `json:"environment"`
 	Service     string `json:"service"`
 	ServiceType string `json:"service_type"`
 	// Status is success or failure.
 	Status string `json:"status"`
-	// Outcome is what the deploy did: built, promoted or unchanged; ""
+	// Outcome is what the delivery did: built, promoted or unchanged; ""
 	// when it didn't get that far.
 	Outcome  string `json:"outcome,omitempty"`
 	Duration int    `json:"duration_seconds"`
@@ -43,11 +43,11 @@ type Deployment struct {
 	TriggeredBy string `json:"triggered_by"`
 }
 
-// Fill sets d from a deploy's result r (waas deploy --result), except the
+// Fill sets d from a delivery's result r (waas deliver --result), except the
 // fields given already says are set: "service", "environment", "status",
-// "image-tag", "duration" and "service-type". What the deploy did, its
+// "image-tag", "duration" and "service-type". What the delivery did, its
 // Outcome, always comes from r; an empty service type in r changes nothing.
-func Fill(d *Deployment, r notify.Result, given func(field string) bool) {
+func Fill(d *Delivery, r notify.Result, given func(field string) bool) {
 	if !given("service") {
 		d.Service = r.Service
 	}
@@ -69,7 +69,7 @@ func Fill(d *Deployment, r notify.Result, given func(field string) bool) {
 	}
 }
 
-// Stamp is t as a Deployment's Timestamp.
+// Stamp is t as a Delivery's Timestamp.
 func Stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000") }
 
 // Short is commit's first seven characters.
@@ -80,20 +80,20 @@ func Short(commit string) string {
 	return commit
 }
 
-// Recorder records a deployment.
+// Recorder records a delivery.
 type Recorder interface {
-	Record(ctx context.Context, d Deployment) (Recorded, error)
+	Record(ctx context.Context, d Delivery) (Recorded, error)
 }
 
 // Recorded is what an endpoint answered a record with. URL, when it gives
-// one, is where the deployment can be seen.
+// one, is where the delivery can be seen.
 type Recorded struct {
 	URL string `json:"url"`
 }
 
 var _ Recorder = API{}
 
-// Endpoint is where deployments are recorded: the WaaS UI at uiURL (its
+// Endpoint is where deliveries are recorded: the WaaS UI at uiURL (its
 // api.Record), or url as it is, for a system of your own. One or the
 // other: both is an error. Neither is "": nothing is recorded.
 func Endpoint(uiURL, url string) (string, error) {
@@ -116,7 +116,7 @@ type API struct {
 
 // Record POSTs d; any status but 2xx is an error holding the response. A
 // JSON answer with a "url" is kept; any other answer is fine and gives none.
-func (a API) Record(ctx context.Context, d Deployment) (Recorded, error) {
+func (a API) Record(ctx context.Context, d Delivery) (Recorded, error) {
 	var rec Recorded
 	body, err := json.Marshal(d)
 	if err != nil {
@@ -134,23 +134,23 @@ func (a API) Record(ctx context.Context, d Deployment) (Recorded, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return rec, fmt.Errorf("recording the deployment: %w", err)
+		return rec, fmt.Errorf("recording the delivery: %w", err)
 	}
 	defer resp.Body.Close()
 	got, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode/100 != 2 {
-		return rec, fmt.Errorf("recording the deployment: %s: %s", resp.Status, strings.TrimSpace(string(got[:min(len(got), 2048)])))
+		return rec, fmt.Errorf("recording the delivery: %s: %s", resp.Status, strings.TrimSpace(string(got[:min(len(got), 2048)])))
 	}
 	_ = json.Unmarshal(got, &rec)
 	return rec, nil
 }
 
-// Link is where a recorded deployment d can be seen, or "" when nowhere:
+// Link is where a recorded delivery d can be seen, or "" when nowhere:
 // template, when set, filled from d ({service}, {environment}, {status},
 // {image_tag}, {commit} and {run_id}, each escaped for a URL); else the URL
 // the endpoint answered with; else, with the WaaS UI at uiURL, its page for
 // d's service and environment.
-func Link(template, uiURL string, r Recorded, d Deployment) string {
+func Link(template, uiURL string, r Recorded, d Delivery) string {
 	switch {
 	case template != "":
 		return strings.NewReplacer(

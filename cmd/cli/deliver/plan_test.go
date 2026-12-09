@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"io"
@@ -11,16 +11,16 @@ import (
 )
 
 const plan = `{
-  "deploy": true, "name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release", "tag": "build-9-sha-0bf6e22",
+  "deliver": true, "name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release", "tag": "build-9-sha-0bf6e22",
   "promote_from": {"name": "staging", "branch": "dev", "domain": "shop-staging"},
   "services": [
     {"name": "web", "project_type": "nx", "service_type": "frontend",
-     "deploy_name": "web-shop", "deploy_name_from": "web-shop-staging",
+     "delivery_name": "web-shop", "delivery_name_from": "web-shop-staging",
      "action": "build", "current": "build-8-sha-1111111", "next": "build-9-sha-0bf6e22",
      "gitops": {"path": "environment/production", "key": ".services.web-shop"},
      "gitops_from": {"path": "environment/staging"}},
     {"name": "api", "project_type": "dotnet", "directory": "src/Api", "promote": false,
-     "deploy_name": "api-shop", "deploy_name_from": "api-shop-staging",
+     "delivery_name": "api-shop", "delivery_name_from": "api-shop-staging",
      "tests": [{"name": "unit", "phase": "pre_build", "run": "make test"}]}
   ],
   "signing": {"keyless": {"enabled": true, "identity": "^https://github.com/acme/", "issuer": "https://issuer"}}
@@ -73,17 +73,17 @@ func TestFromPlan(t *testing.T) {
 	if err := fromPlan(cmd.Flags(), file, "nope"); err == nil {
 		t.Error("an unknown entry: no error")
 	}
-	if _, _, err := deploy(t, "--plan", file); err == nil {
+	if _, _, err := deliver(t, "--plan", file); err == nil {
 		t.Error("--plan without --entry: no error")
 	}
 }
 
-// TestDeploy_FromPlan deploys a plan's entry: its values key and environment
+// TestDeliver_FromPlan delivers a plan's entry: its values key and environment
 // come from the plan, and the re-run stops unchanged.
-func TestDeploy_FromPlan(t *testing.T) {
+func TestDeliver_FromPlan(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
 	file := filepath.Join(t.TempDir(), "plan.json")
-	p := `{"deploy": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [{"name": "api", "deploy_name": "api-staging", "project_type": "generic"}]}`
+	p := `{"deliver": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [{"name": "api", "delivery_name": "api-staging", "project_type": "generic"}]}`
 	if err := os.WriteFile(file, []byte(p), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
-// Package services reads a services file, JSON or YAML: the services a repository deploys,
-// each with the environments it deploys to and its build options, and a
+// Package services reads a services file, JSON or YAML: the services a repository delivers,
+// each with the environments it delivers to and its build options, and a
 // repository's defaults under its entries.
 //
 //	{
@@ -10,7 +10,7 @@
 //
 // An entry is kept as it is written: WaaS reads name, repository and
 // environments, and passes every other field through to the workflow that
-// builds and deploys it.
+// builds and delivers it.
 //
 // The same file in YAML (.yaml or .yml):
 //
@@ -27,7 +27,7 @@ import (
 	"os"
 )
 
-// DefaultEnvironments are the environments an entry deploys to when neither
+// DefaultEnvironments are the environments an entry delivers to when neither
 // it nor the file's metadata.default_environments says.
 var DefaultEnvironments = []string{"staging", "production"}
 
@@ -42,7 +42,7 @@ type File struct {
 	// DefaultEnvironments when the file has none.
 	DefaultEnvironments []string
 	// Environments are metadata.environments: where the file's repositories
-	// deploy, and from which branch. Empty: the caller's defaults apply.
+	// deliver, and from which branch. Empty: the caller's defaults apply.
 	Environments Environments
 	// Signing is metadata.signing: how images are signed; nil, not at all.
 	Signing *Signing
@@ -76,7 +76,7 @@ func (f *File) Names() []string {
 
 // WithDefaults returns e over its repository's defaults: e's own fields win,
 // and fields that are objects on both sides (such as "version") merge key by
-// key. The repository's "branches" and "values" say where it deploys, not
+// key. The repository's "branches" and "values" say where it delivers, not
 // how a service builds, and are left out. "tests" merge by name (TestsOf),
 // each with its phase filled in.
 func (f *File) WithDefaults(e Entry) Entry {
@@ -99,7 +99,7 @@ func (f *File) WithDefaults(e Entry) Entry {
 	return out
 }
 
-// EnvironmentsOf are the environments e deploys to: its own, else the file's
+// EnvironmentsOf are the environments e delivers to: its own, else the file's
 // defaults.
 func (f *File) EnvironmentsOf(e Entry) []string {
 	if v, set := e["environments"]; set && v != nil {

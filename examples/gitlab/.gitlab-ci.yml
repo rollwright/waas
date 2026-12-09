@@ -1,10 +1,10 @@
 # A service repository's .gitlab-ci.yml: the same services file as
-# examples/minimal, deployed from GitLab. GIT_TOKEN (a token that reads and
+# examples/minimal, delivered from GitLab. GIT_TOKEN (a token that reads and
 # pushes the GitOps repository) and ARTIFACT_REGISTRY are the project's CI/CD
 # variables, masked; SLACK_WEBHOOK_URL, WAAS_API_URL (or WAAS_METRICS_URL)
 # and WAAS_API_KEY too, when wanted.
 #
-# The file signs keyless and trusts GitHub's workflow identities: deploying
+# The file signs keyless and trusts GitHub's workflow identities: delivering
 # from GitLab, set metadata.signing.keyless's identity and issuer to GitLab's
 # (https://gitlab.com), or a promotion can't verify an image and builds it.
 include:
@@ -16,6 +16,6 @@ variables:
   WAAS_SERVICES_CATALOG: services.yaml
   # The api is dotnet, the storefront nx: an image with docker's CLI and both
   # toolchains.
-  WAAS_DEPLOY_IMAGE: registry.example/ci/dotnet-node-docker:latest
+  WAAS_DELIVER_IMAGE: registry.example/ci/dotnet-node-docker:latest
   # The registry login, for a registry docker doesn't sign in to already.
-  WAAS_BEFORE_DEPLOY: echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example
+  WAAS_BEFORE_DELIVER: echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example

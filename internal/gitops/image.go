@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Image is what a deployment writes: its repository (registry/name), tag
+// Image is what a delivery writes: its repository (registry/name), tag
 // and digest.
 type Image struct {
 	Repository string

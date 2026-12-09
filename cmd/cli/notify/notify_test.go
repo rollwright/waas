@@ -82,7 +82,7 @@ func TestNotify_Results(t *testing.T) {
 		t.Fatalf("%v %s", err, log)
 	}
 	s := text((*got)[0])
-	for _, part := range []string{"✅ Deployment succeeded", "Environment: staging", "• api-staging: built r/api:1", "• web-staging: unchanged"} {
+	for _, part := range []string{"✅ Delivery succeeded", "Environment: staging", "• api-staging: built r/api:1", "• web-staging: unchanged"} {
 		if !strings.Contains(s, part) {
 			t.Errorf("no %q in\n%s", part, s)
 		}
@@ -99,15 +99,15 @@ func TestNotify_Results(t *testing.T) {
 	if _, _, err := run(t, "--kind", "workload", "--results", same, "--expect", "web-staging,api-staging", "--webhook", srv.URL); err != nil || len(*got) != 2 {
 		t.Fatalf("expect: %v", err)
 	}
-	if s := text((*got)[1]); !strings.Contains(s, "❌ Deployment failed") || !strings.Contains(s, "• api-staging: ❌ failed") {
+	if s := text((*got)[1]); !strings.Contains(s, "❌ Delivery failed") || !strings.Contains(s, "• api-staging: ❌ failed") {
 		t.Fatalf("%s", s)
 	}
 	*got = (*got)[:1]
-	// The job failed though its results didn't say so: a deploy failed early.
+	// The job failed though its results didn't say so: a delivery failed early.
 	if _, _, err := run(t, "--kind", "workload", "--results", same, "--status", "failure", "--webhook", srv.URL); err != nil || len(*got) != 2 {
 		t.Fatalf("job failure: %v", err)
 	}
-	if !strings.Contains(text((*got)[1]), "❌ Deployment failed") {
+	if !strings.Contains(text((*got)[1]), "❌ Delivery failed") {
 		t.Fatalf("%s", text((*got)[1]))
 	}
 }

@@ -1,6 +1,6 @@
 // Package source compares two commits of a repository: how many files
 // differ between them. Promotion asks it whether the image another
-// environment runs was built from the code being deployed.
+// environment runs was built from the code being delivered.
 package source
 
 import (

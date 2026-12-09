@@ -2,29 +2,29 @@
 
 ## The run's notice
 
-After a run's deploys, WaaS posts one notice to a Slack incoming webhook: the title, the status, a line for each service (what it deployed, unchanged, or failed), who started the run, and links to the commit and the run. It is sent only when a deploy changed something or failed: a re-run that deploys nothing stays quiet.
+After a run's deliveries, WaaS posts one notice to a Slack incoming webhook: the title, the status, a line for each service (what it delivered, unchanged, or failed), who started the run, and links to the commit and the run. It is sent only when a delivery changed something or failed: a re-run that delivers nothing stays quiet.
 
-Each deploy writes how it ended (`waas deploy --result`); `waas notify --results` reads them all. The run fails when any deploy failed, or left no result: GitHub's deploy job fails then, and in GitLab and elsewhere `--expect` names the services that should have reported.
+Each delivery writes how it ended (`waas deliver --result`); `waas notify --results` reads them all. The run fails when any delivery failed, or left no result: GitHub's delivery job fails then, and in GitLab and elsewhere `--expect` names the services that should have reported.
 
 The webhook is `SLACK_WEBHOOK_URL` everywhere: a secret in GitHub, a CI/CD variable in GitLab, an environment variable elsewhere.
 
 Without a webhook nothing is posted. `--mention` calls `@channel` (the default in the workflows), `@here`, or a Slack user or group id.
 
-## Recording deploys
+## Recording deliveries
 
-After each service's deploy, `waas metrics record` POSTs a record of it as JSON. Where it goes is up to you, one or the other:
+After each service's delivery, `waas metrics record` POSTs a record of it as JSON. Where it goes is up to you, one or the other:
 
 - **The [WaaS UI](ui.md):** set `WAAS_API_URL` to its address; the record goes to `<url>/api/record`.
 - **A system of your own:** set `WAAS_METRICS_URL` to the endpoint, and the record goes there as it is. You don't need to run the WaaS UI to have the data.
 
-With neither set nothing is sent; with both, nothing is sent either, and the step says why. It signs in as `Authorization: Bearer`: with `WAAS_API_KEY` when set, else with the CI's OIDC token for `WAAS_API_AUDIENCE` (default `waas-ui`; your endpoint checks it like the [WaaS UI does](ui.md#oidc-tokens)). Any answer but a `2xx` is logged; a record that fails never fails the deploy.
+With neither set nothing is sent; with both, nothing is sent either, and the step says why. It signs in as `Authorization: Bearer`: with `WAAS_API_KEY` when set, else with the CI's OIDC token for `WAAS_API_AUDIENCE` (default `waas-ui`; your endpoint checks it like the [WaaS UI does](ui.md#oidc-tokens)). Any answer but a `2xx` is logged; a record that fails never fails the delivery.
 
 ### Where to see it
 
-A recorded deploy's link goes in the run's summary (GitHub's step summary; the job's log in GitLab and elsewhere), beside the GitOps controller's:
+A recorded delivery's link goes in the run's summary (GitHub's step summary; the job's log in GitLab and elsewhere), beside the GitOps controller's:
 
 - **The WaaS UI:** its page for the service in that environment. Nothing to set.
-- **Your own endpoint:** the `url` it answers with, as JSON (`{"url": "https://…"}`). If it answers with none, set `WAAS_METRICS_LINK` to a template, such as `https://grafana.example/d/deploys?var-service={service}&var-env={environment}`. It's filled from the record: `{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}` and `{run_id}`, each escaped for a URL.
+- **Your own endpoint:** the `url` it answers with, as JSON (`{"url": "https://…"}`). If it answers with none, set `WAAS_METRICS_LINK` to a template, such as `https://grafana.example/d/deliveries?var-service={service}&var-env={environment}`. It's filled from the record: `{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}` and `{run_id}`, each escaped for a URL.
 
 A template, when set, is used even when the endpoint answers with a link.
 
@@ -49,6 +49,6 @@ A template, when set, is used even when the endpoint answers with a link.
 }
 ```
 
-- `status` is `success` or `failure`; `outcome` is what the deploy did, `built`, `promoted` or `unchanged`, and is left out when it failed before deciding.
-- `service` is what it deployed as, `<name>-<domain>`; `timestamp` is when it was recorded, UTC with no zone.
+- `status` is `success` or `failure`; `outcome` is what the delivery did, `built`, `promoted` or `unchanged`, and is left out when it failed before deciding.
+- `service` is what it delivered as, `<name>-<domain>`; `timestamp` is when it was recorded, UTC with no zone.
 - `run_url` and `run_id` are the CI run's page and id, whichever CI it was.

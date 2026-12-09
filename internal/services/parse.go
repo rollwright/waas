@@ -235,7 +235,7 @@ func defaultEnvironments(v any, declared Environments) []string {
 	if len(declared) == 0 {
 		return DefaultEnvironments
 	}
-	// An entry without environments deploys to every one declared.
+	// An entry without environments delivers to every one declared.
 	out := make([]string, 0, len(declared))
 	for _, e := range declared {
 		out = append(out, e.Name)

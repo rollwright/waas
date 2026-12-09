@@ -69,7 +69,7 @@ func TestTest(t *testing.T) {
 	}
 
 	for args, want := range map[string]string{
-		"--phase deploy --tests []":                       "--phase is pre_build or post_build",
+		"--phase deliver --tests []":                      "--phase is pre_build or post_build",
 		"--phase pre_build":                               "--tests, or --service with -f",
 		"--phase pre_build -f " + file + " --service web": `no service named "web"`,
 	} {

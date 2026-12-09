@@ -14,7 +14,7 @@ func TestParse_TestsProblems(t *testing.T) {
 		"bad name":       {`[{"name": "a b", "run": "x"}]`, `name "a b"`},
 		"nothing to run": {`[{"name": "a"}]`, "set run (a command) or jig (a jig file)"},
 		"run and jig":    {`[{"name": "a", "run": "x", "jig": "j.yaml"}]`, "set run or jig, not both"},
-		"phase":          {`[{"name": "a", "run": "x", "phase": "post_deploy"}]`, `phase "post_deploy": use pre_build or post_build`},
+		"phase":          {`[{"name": "a", "run": "x", "phase": "post_deliver"}]`, `phase "post_deliver": use pre_build or post_build`},
 		"flag":           {`[{"name": "a", "run": "x", "continue_on_error": "yes"}]`, "continue_on_error must be true or false"},
 		"unknown field":  {`[{"name": "a", "run": "x", "continueOnError": true}]`, `unknown field "continueOnError"`},
 		"jig outside":    {`[{"name": "a", "jig": "../j.yaml"}]`, "jig:"},

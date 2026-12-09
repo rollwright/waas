@@ -31,7 +31,7 @@ type Config struct {
 	// DefaultPort.
 	Port string
 	// DatabaseURL is the PostgreSQL database, postgres://...; empty keeps
-	// deployments in memory, lost when the UI stops.
+	// deliveries in memory, lost when the UI stops.
 	DatabaseURL string
 	// KeysDir is a directory of API keys (see auth.Keys).
 	KeysDir string
@@ -166,7 +166,7 @@ func signIn(c Config, log *slog.Logger) (*login.Login, error) {
 // open is the store at url, and how to close it.
 func open(ctx context.Context, url string, log *slog.Logger) (store.Store, func(), error) {
 	if url == "" {
-		log.Warn("deployments are kept in memory and lost when the UI stops: set --database-url to keep them")
+		log.Warn("deliveries are kept in memory and lost when the UI stops: set --database-url to keep them")
 		return &store.Memory{}, func() {}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

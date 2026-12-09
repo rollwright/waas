@@ -1,7 +1,7 @@
 name: 'WaaS Plan'
 description: >-
-  Plans a push, as terraform plan does: reads the services file and gives the environment the branch deploys to
-  (from the file's metadata.environments, else dev to staging and main to production) and the services that deploy
+  Plans a push, as terraform plan does: reads the services file and gives the environment the branch delivers to
+  (from the file's metadata.environments, else dev to staging and main to production) and the services that deliver
   there. Online (the default), it reads the GitOps repository: each service is unchanged, promoted or built, only
   those that change are in the matrix, and their pushes (the registry, the GitOps repository) are checked first.
 
@@ -19,7 +19,7 @@ inputs:
     description: >-
       Shared services file (YAML or JSON, the extension optional), in services_dir. A repository without its own services file is looked up here: its
       entries are those whose "repository" is the repository's name (or, when none is, the entry whose "name" is
-      the service input). One entry deploys as a polyrepo under the entry's "name"; several deploy as a monorepo.
+      the service input). One entry delivers as a polyrepo under the entry's "name"; several deliver as a monorepo.
       A service input naming one of the repository's entries picks that one.
     required: false
     default: 'services'
@@ -28,7 +28,7 @@ inputs:
     required: false
     default: ${{ github.event.repository.name }}
   branch:
-    description: "The branch pushed to; the services file's environments say where it deploys"
+    description: "The branch pushed to; the services file's environments say where it delivers"
     required: false
     default: ${{ github.ref_name }}
   load_default:
@@ -71,11 +71,11 @@ inputs:
   offline:
     description: >-
       Plan from the services file alone: no GitOps repository, registry or credentials beyond reading the services
-      file, and every service deploys. Default: online
+      file, and every service delivers. Default: online
     required: false
     default: 'false'
   secret_names:
-    description: 'Comma-separated names an online plan loads. Empty: what a deploy reads (waas secrets load --help lists them)'
+    description: 'Comma-separated names an online plan loads. Empty: what a delivery reads (waas secrets load --help lists them)'
     required: false
     default: ''
 
@@ -84,22 +84,22 @@ outputs:
     description: "Regular service name: the catalog entry's name when the repository has one entry there"
     value: ${{ steps.plan.outputs.service || steps.process-repo-type.outputs.service }}
   monorepo:
-    description: 'Whether the repository deploys as a monorepo: from its number of entries when found in the catalog'
+    description: 'Whether the repository delivers as a monorepo: from its number of entries when found in the catalog'
     value: ${{ steps.plan.outputs.monorepo || inputs.monorepo }}
   all-services:
     description: 'All services as JSON matrix'
     value: ${{ steps.plan.outputs.all-services }}
   staging-services:
-    description: 'Services filtered for staging deployment'
+    description: 'Services filtered for staging delivery'
     value: ${{ steps.plan.outputs.staging-services }}
   production-services:
-    description: 'Services filtered for production deployment'
+    description: 'Services filtered for production delivery'
     value: ${{ steps.plan.outputs.production-services }}
-  deploy:
-    description: 'Whether anything deploys: the branch deploys somewhere, and a service there changes'
-    value: ${{ steps.plan.outputs.deploy }}
+  deliver:
+    description: 'Whether anything delivers: the branch delivers somewhere, and a service there changes'
+    value: ${{ steps.plan.outputs.deliver }}
   environment:
-    description: 'The environment the branch deploys to'
+    description: 'The environment the branch delivers to'
     value: ${{ steps.plan.outputs.environment }}
   domain:
     description: "The environment's domain"
@@ -110,7 +110,7 @@ outputs:
   matrix:
     description: >-
       The services that change in the environment, as a JSON list: online, each with its action, current and next
-      image, deploy_name (deploy_name_from where it promotes from), and preflight once checked; offline, every
+      image, delivery_name (delivery_name_from where it promotes from), and preflight once checked; offline, every
       service there
     value: ${{ steps.plan.outputs.matrix }}
   changes:
@@ -151,7 +151,7 @@ runs:
         # one. A polyrepo reads its own when it can reach it: the caller's
         # (load_default false), or the GitOps repo's with a GIT_TOKEN (from
         # Vault, Secret Manager or the environment). Without either it
-        # deploys by its name alone, as before.
+        # delivers by its name alone, as before.
         if [[ "$MONOREPO" == "true" ]]; then
           echo "monorepo=true" >> "$GITHUB_OUTPUT"
           echo "load=true" >> "$GITHUB_OUTPUT"
@@ -161,14 +161,14 @@ runs:
           if [[ "$LOAD_DEFAULT" != "true" || "$HAS_SOURCE" == "true" ]]; then
             echo "load=true" >> "$GITHUB_OUTPUT"
           else
-            echo "[INFO] - No GIT_TOKEN source: deploying $SERVICE by name, without a services file"
+            echo "[INFO] - No GIT_TOKEN source: delivering $SERVICE by name, without a services file"
             echo "load=false" >> "$GITHUB_OUTPUT"
           fi
         fi
 
     # Offline, the GitOps services file needs GIT_TOKEN alone; online, the
     # plan reads the GitOps repository and checks the registry, so it loads
-    # what a deploy does. It fails here, saying so, when a name is missing.
+    # what a delivery does. It fails here, saying so, when a name is missing.
     - name: Load secrets
       id: secretdata
       if: inputs.offline != 'true' || (inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true')
@@ -232,7 +232,7 @@ runs:
         GIT_REF: ${{ inputs.git_ref }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
-        # What deploy needs: the environment the branch deploys to and,
+        # What deliver needs: the environment the branch delivers to and,
         # online, what each service there will do. See "waas plan -h".
         args=(plan -f "$SERVICES_FILE" --repository "$REPOSITORY" --branch "$BRANCH" --service "$SERVICE" --monorepo="$MONOREPO")
         [[ -n "$CATALOG_FILE" ]] && args+=(--catalog "$CATALOG_FILE")
@@ -241,6 +241,6 @@ runs:
         else
           args+=(--gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF")
         fi
-        # A polyrepo that can't read a services file deploys by its name.
+        # A polyrepo that can't read a services file delivers by its name.
         [[ "$LOAD" == "true" ]] || args+=(--by-name)
         waas "${args[@]}"

@@ -11,14 +11,14 @@ imagePullSecrets: []
 replicas: 1
 
 # The PostgreSQL database: a Secret holding its URL, postgres://... Without
-# one, deployments are kept in memory and lost when the pod restarts: fine to
+# one, deliveries are kept in memory and lost when the pod restarts: fine to
 # try it, not to keep a history.
 database:
   secret:
     name: ""
     key: uri
 
-# Who may record deployments: keys, OIDC issuers, or both. At least one.
+# Who may record deliveries: keys, OIDC issuers, or both. At least one.
 keys:
   # A Secret of API keys: each entry's name is a key's name, its value the
   # key. Mounted as files and read again every 10 seconds, so keys change

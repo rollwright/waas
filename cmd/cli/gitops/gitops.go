@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/rollwright/waas/internal/ci"
-	dep "github.com/rollwright/waas/internal/deploy"
+	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/gitops"
 )
 
@@ -93,21 +93,21 @@ func found(err error, mustExist bool, cmd *cobra.Command) (bool, error) {
 	return false, err
 }
 
-// deploy is what confirm and write report.
-type deploy struct {
+// deliver is what confirm and write report.
+type deliver struct {
 	image        gitops.Image
 	dashboardURL string
 	result       string
 }
 
-func (d *deploy) flags(fs *pflag.FlagSet) {
+func (d *deliver) flags(fs *pflag.FlagSet) {
 	fs.StringVar(&d.image.Tag, "image-tag", "", "the image's tag")
 	fs.StringVar(&d.image.Repository, "image-repository", "", "the image without its tag, registry/name; needed where the target writes the repository or the full image")
-	fs.StringVar(&d.dashboardURL, "dashboard-url", "", "a link to the deployment for the summary; {environment} and {app} (the values file's name) are filled in")
+	fs.StringVar(&d.dashboardURL, "dashboard-url", "", "a link to the delivery for the summary; {environment} and {app} (the values file's name) are filled in")
 }
 
-// deploySummary is the deployment's summary.
-func deploySummary(c ci.Context, w Where, d deploy, file, image, result string) string {
-	return dep.Summary(dep.Row{Service: w.service, Environment: w.environment, Image: image, Commit: c.Commit(),
+// deliverSummary is the delivery's summary.
+func deliverSummary(c ci.Context, w Where, d deliver, file, image, result string) string {
+	return dl.Summary(dl.Row{Service: w.service, Environment: w.environment, Image: image, Commit: c.Commit(),
 		Result: result, File: file, DashboardURL: d.dashboardURL})
 }

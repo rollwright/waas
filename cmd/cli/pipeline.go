@@ -15,7 +15,7 @@ import (
 func pipelineCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pipeline",
-		Short: "write a CI's pipeline for a plan: one deploy job per service",
+		Short: "write a CI's pipeline for a plan: one delivery job per service",
 	}
 	cmd.AddCommand(gitlabPipelineCmd())
 	return cmd
@@ -26,15 +26,15 @@ func gitlabPipelineCmd() *cobra.Command {
 	var includes []string
 	cmd := &cobra.Command{
 		Use:   "gitlab",
-		Short: "a GitLab child pipeline deploying a plan",
+		Short: "a GitLab child pipeline delivering a plan",
 		Long: `Prints a GitLab child pipeline for the plan file --plan (waas plan's output):
-a job per service, "deploy <name>", extending .waas-deploy with WAAS_ENTRY set
+a job per service, "deliver <name>", extending .waas-deliver with WAAS_ENTRY set
 to the service's name, then "notify", extending .waas-notify, with each
-deploy's artifacts and WAAS_EXPECT, the services' values keys. --include
-names the files defining those two jobs (WaaS's gitlab/deploy.yml, or yours),
-each a URL or a GitLab include entry as JSON. A plan that deploys nothing
+delivery's artifacts and WAAS_EXPECT, the services' values keys. --include
+names the files defining those two jobs (WaaS's gitlab/deliver.yml, or yours),
+each a URL or a GitLab include entry as JSON. A plan that delivers nothing
 is a single job saying so.`,
-		Example: `  waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/deploy.yml > deploys.yml`,
+		Example: `  waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/deliver.yml > deliveries.yml`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			raw, err := os.ReadFile(planFile)
@@ -54,7 +54,7 @@ is a single job saying so.`,
 		},
 	}
 	cmd.Flags().StringVar(&planFile, "plan", "", "the plan file, as waas plan prints it")
-	cmd.Flags().StringArrayVar(&includes, "include", nil, "a file defining .waas-deploy and .waas-notify: a URL, or a GitLab include entry as JSON; repeat for more")
+	cmd.Flags().StringArrayVar(&includes, "include", nil, "a file defining .waas-deliver and .waas-notify: a URL, or a GitLab include entry as JSON; repeat for more")
 	_ = cmd.MarkFlagRequired("plan")
 	return cmd
 }
@@ -64,20 +64,20 @@ is a single job saying so.`,
 func gitlabPipeline(p services.Plan, includes []string) (string, error) {
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	var b strings.Builder
-	b.WriteString("# The deploys of a plan, one job per service: written by waas pipeline gitlab.\n")
-	if !p.Deploy || len(p.Work()) == 0 {
+	b.WriteString("# The deliveries of a plan, one job per service: written by waas pipeline gitlab.\n")
+	if !p.Deliver || len(p.Work()) == 0 {
 		why := "no environment takes the branch " + p.Branch
 		switch {
-		case p.Deploy && len(p.Services) == 0:
-			why = "no service deploys to " + p.Name
-		case p.Deploy:
+		case p.Deliver && len(p.Services) == 0:
+			why = "no service delivers to " + p.Name
+		case p.Deliver:
 			why = "no changes: " + p.Unchanged()
 		}
-		fmt.Fprintf(&b, "nothing to deploy:\n  script:\n    - echo %s\n", q(why))
+		fmt.Fprintf(&b, "nothing to deliver:\n  script:\n    - echo %s\n", q(why))
 		return b.String(), nil
 	}
 	if len(includes) == 0 {
-		return "", errors.New("pipeline gitlab: --include, the file defining .waas-deploy and .waas-notify")
+		return "", errors.New("pipeline gitlab: --include, the file defining .waas-deliver and .waas-notify")
 	}
 	b.WriteString("include:\n")
 	for _, inc := range includes {
@@ -91,14 +91,14 @@ func gitlabPipeline(p services.Plan, includes []string) (string, error) {
 		}
 		fmt.Fprintf(&b, "  - remote: %s\n", q(inc))
 	}
-	b.WriteString("stages: [deploy, notify]\n")
+	b.WriteString("stages: [deliver, notify]\n")
 	var jobs, keys []string
 	for _, e := range p.Work() {
 		name := e.Name()
-		job := "deploy " + name
+		job := "deliver " + name
 		jobs = append(jobs, job)
-		keys = append(keys, e.DeployName())
-		fmt.Fprintf(&b, "%s:\n  extends: .waas-deploy\n  variables:\n    WAAS_ENTRY: %s\n", q(job), q(name))
+		keys = append(keys, e.DeliveryName())
+		fmt.Fprintf(&b, "%s:\n  extends: .waas-deliver\n  variables:\n    WAAS_ENTRY: %s\n", q(job), q(name))
 	}
 	b.WriteString("notify:\n  extends: .waas-notify\n  needs:\n")
 	for _, j := range jobs {

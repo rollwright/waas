@@ -11,7 +11,7 @@ import (
 type Entry map[string]any
 type Entries []Entry
 
-// Name is what the service deploys as.
+// Name is what the service delivers as.
 func (e Entry) Name() string { return e.Text("name") }
 
 // Repository is the repository the service is built from, "" when unset.
@@ -26,24 +26,24 @@ func (e Entry) Promotes() bool { return e["promote"] != false }
 
 // What a plan adds to each entry.
 const (
-	fieldDeployName = "deploy_name"
-	fieldFromName   = "deploy_name_from"
-	fieldGitOps     = "gitops"
-	fieldGitOpsFrom = "gitops_from"
-	fieldAction     = "action"
-	fieldCurrent    = "current"
-	fieldNext       = "next"
-	fieldReason     = "reason"
-	fieldPreflight  = "preflight"
+	fieldDeliveryName = "delivery_name"
+	fieldFromName     = "delivery_name_from"
+	fieldGitOps       = "gitops"
+	fieldGitOpsFrom   = "gitops_from"
+	fieldAction       = "action"
+	fieldCurrent      = "current"
+	fieldNext         = "next"
+	fieldReason       = "reason"
+	fieldPreflight    = "preflight"
 )
 
-// DeployName is the service's values key and image name in the plan's
+// DeliveryName is the service's values key and image name in the plan's
 // environment (Key), "" before planning.
-func (e Entry) DeployName() string { return e.Text(fieldDeployName) }
+func (e Entry) DeliveryName() string { return e.Text(fieldDeliveryName) }
 
-// DeployNameFrom is its deploy name in the environment promoted from, ""
+// DeliveryNameFrom is its delivery name in the environment promoted from, ""
 // when the plan promotes from none.
-func (e Entry) DeployNameFrom() string { return e.Text(fieldFromName) }
+func (e Entry) DeliveryNameFrom() string { return e.Text(fieldFromName) }
 
 // GitOps is where the service's image is written in the plan's environment.
 func (e Entry) GitOps() (Target, error) { return targetOf(e[fieldGitOps]) }
