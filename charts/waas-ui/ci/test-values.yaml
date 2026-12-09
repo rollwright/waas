@@ -1,0 +1,14 @@
+# Every option on: what CI renders (make chart-check).
+database: { secret: { name: waas-ui-db, key: uri } }
+keys: { secret: waas-ui-keys }
+oidc:
+  issuers:
+    - name: github
+      url: https://token.actions.githubusercontent.com
+      audience: waas-ui
+      claims: { repository_owner: [onDgoHQ] }
+ingress:
+  enabled: true
+  host: waas.example.com
+  annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+  tls: { secretName: waas-ui-tls }

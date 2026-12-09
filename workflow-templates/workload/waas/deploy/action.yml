@@ -311,6 +311,7 @@ runs:
         image_tag: ${{ steps.deploy.outputs.image-tag || steps.decide.outputs.image-tag }}
         waas_api_url: ${{ env.WAAS_API_URL }}
         waas_api_key: ${{ env.WAAS_API_KEY }}
+        result: ${{ runner.temp }}/waas-result/result.json
       continue-on-error: true
 
     # How this service's deploy ended, for the run's one notice (waas notify

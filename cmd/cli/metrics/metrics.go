@@ -25,15 +25,19 @@ func Command(getCI func() ci.Context) *cobra.Command {
 
 func recordCmd(getCI func() ci.Context) *cobra.Command {
 	var d metrics.Deployment
-	var url, key, result string
+	var url, key, audience, result string
 	cmd := &cobra.Command{
 		Use:   "record",
 		Short: "record one service's deploy",
 		Long: `Records one service's deploy with the WaaS API at --url: a POST of JSON to
-<url>/api/deployments, with --key in X-API-Key. The commit, who started the
-run, the commit's message and the run's id and page come from the CI. No
---url (nor $WAAS_API_URL): nothing is recorded. --result reads the deploy
-from the file waas deploy --result wrote.`,
+<url>/api/deployments, signed in as Authorization: Bearer with --key when
+one is set; without one, with the CI's OIDC token for --audience
+(default waas-ui):
+$WAAS_API_ID_TOKEN when set (GitLab: an id_tokens entry), else the token
+the CI gives (GitHub Actions: id-token: write). The commit, who
+started the run, the commit's message and the run's id and page come from
+the CI. No --url (nor $WAAS_API_URL): nothing is recorded. --result reads
+the deploy from the file waas deploy --result wrote.`,
 		Example: `  waas metrics record --service api-staging --environment staging --status success --duration 95 --image-tag build-7-sha-abcdef0`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -47,12 +51,16 @@ from the file waas deploy --result wrote.`,
 			if d.Service == "" || d.Environment == "" || d.Status == "" {
 				return fmt.Errorf("metrics record: --service, --environment and --status are needed, or --result")
 			}
-			r := metrics.New(url, key)
-			if _, off := r.(metrics.None); off {
+			if url == "" {
 				fmt.Fprintln(cmd.OutOrStdout(), "ℹ️ No WaaS API set: nothing recorded")
 				return nil
 			}
 			c := getCI()
+			token, err := ci.ApiToken(cmd.Context(), c, key, env.Get(env.APIIDToken, ""), audience)
+			if err != nil {
+				return err
+			}
+			r := metrics.API{URL: url, Token: token}
 			e := c.Event()
 			d.Timestamp = metrics.Stamp(time.Now())
 			d.Commit = metrics.Short(c.Commit())
@@ -74,10 +82,14 @@ from the file waas deploy --result wrote.`,
 	f.StringVar(&d.ImageTag, "image-tag", "", "the image tag deployed")
 	f.StringVar(&result, "result", "", "a deploy's result file (waas deploy --result): the service, environment, status, duration and tag, unless given")
 	f.StringVar(&url, "url", env.Get(env.APIURL, ""), "the WaaS API (default: $WAAS_API_URL)")
-	f.StringVar(&key, "key", "", "the WaaS API's key (default: $WAAS_API_KEY)")
+	f.StringVar(&key, "key", "", "the WaaS API's key (default: $WAAS_API_KEY); without one, the CI's OIDC token is sent")
+	f.StringVar(&audience, "audience", "", "the audience of the OIDC token sent (default: $WAAS_API_AUDIENCE, else waas-ui)")
 	cmd.PreRun = func(*cobra.Command, []string) {
 		if key == "" {
 			key = env.Get(env.APIKey, "")
+		}
+		if audience == "" {
+			audience = env.Get(env.APIAudience, "")
 		}
 	}
 	return cmd
@@ -101,6 +113,7 @@ func fill(cmd *cobra.Command, d *metrics.Deployment, r notify.Result) {
 	if !given("duration") {
 		d.Duration = r.Duration
 	}
+	d.Outcome = r.Outcome
 	if !given("service-type") && r.ServiceType != "" {
 		d.ServiceType = r.ServiceType
 	}

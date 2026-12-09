@@ -57,8 +57,15 @@ const (
 	VaultToken = "VAULT_TOKEN"
 	// APIURL is the WaaS API deployments are recorded to; unset, none are.
 	APIURL = "WAAS_API_URL"
-	// APIKey is the WaaS API's key.
+	// APIKey is the WaaS API's key; unset, the CI's OIDC token is sent.
 	APIKey = "WAAS_API_KEY"
+	// APIAudience is the audience of the OIDC token sent to the WaaS API;
+	// default: waas-ui.
+	APIAudience = "WAAS_API_AUDIENCE"
+	// APIIDToken is the OIDC token sent to the WaaS API, where the CI
+	// can't be asked for one: in GitLab an id_tokens entry whose aud is
+	// the API's audience.
+	APIIDToken = "WAAS_API_ID_TOKEN"
 	// SlackWebhook is the Slack incoming webhook notices go to.
 	SlackWebhook = "SLACK_WEBHOOK_URL"
 )

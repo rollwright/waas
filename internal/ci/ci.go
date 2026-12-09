@@ -93,3 +93,27 @@ func Detect(getenv func(string) string, out io.Writer) Context {
 	}
 	return &Plain{Getenv: getenv, Out: out}
 }
+
+// DefaultAPIAudience is the audience of the OIDC token sent to the WaaS
+// API, and the one the WaaS UI expects, unless both are told otherwise.
+const DefaultAPIAudience = "waas-ui"
+
+// ApiToken is what the WaaS API is signed in with: key when there is one;
+// else an OIDC token, the one given in apiIdToken ($WAAS_API_ID_TOKEN) or
+// one the CI issues for audience (default DefaultAPIAudience).
+func ApiToken(ctx context.Context, c Context, key, apiIdToken, audience string) (string, error) {
+	if key != "" {
+		return key, nil
+	}
+	if apiIdToken != "" {
+		return apiIdToken, nil
+	}
+	if audience == "" {
+		audience = DefaultAPIAudience
+	}
+	t, err := c.IDToken(ctx, audience)
+	if err != nil {
+		return "", fmt.Errorf("metrics record: no API key, and %w", err)
+	}
+	return t, nil
+}

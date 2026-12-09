@@ -1,0 +1,12 @@
+apiVersion: v2
+name: waas-ui
+description: The WaaS UI, every deploy on record. Pipelines write to it with an API key or their CI's OIDC token.
+type: application
+# Set to the release at packaging (make chart-ui): the chart, the image and
+# the CLI are one version.
+version: 0.0.0
+appVersion: dev
+home: https://github.com/rollwright/waas
+sources:
+  - https://github.com/rollwright/waas
+icon: https://raw.githubusercontent.com/rollwright/waas/main/assets/waas.svg

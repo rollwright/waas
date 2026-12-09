@@ -1,4 +1,4 @@
-name: Go
+name: CI
 
 on:
   pull_request:
@@ -11,6 +11,8 @@ on:
       - 'workflow-templates/**'
       - 'gitlab/**'
       - 'examples/**'
+      - 'ui/**'
+      - 'charts/**'
       - '.github/workflows/**'
   push:
     branches: [main]
@@ -21,10 +23,23 @@ on:
       - 'install.sh'
       - 'workflow-templates/**'
       - 'gitlab/**'
+      - 'ui/**'
+      - 'charts/**'
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The WaaS UI's store tests run against a real PostgreSQL
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WAAS_UI_TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -32,8 +47,20 @@ jobs:
           go-version-file: go.mod
       # The signing tests run the real cosign
       - uses: sigstore/cosign-installer@v4.1.4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
       - name: Check
         run: make check
+      # waas-ui with its frontend built in, and its image
+      - name: Build the UI
+        run: make build-ui && bin/waas-ui --version
+      - name: Build the UI's image
+        run: make image-ui
+      - name: Check the UI's chart
+        run: make chart-check
       # install.sh installs and verifies a real release
       - name: Install a release
         env:

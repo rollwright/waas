@@ -15,6 +15,7 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deploy.
 | `WAAS_SECRETS` | `--from env` | `waas secrets load`'s source and its flags |
 | `WAAS_SECRET_NAMES` | `ARTIFACT_REGISTRY,GIT_TOKEN` | The secrets a deploy loads |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | The audience of `WAAS_ID_TOKEN`, for a Vault login |
+| `WAAS_API_AUDIENCE` | `waas-ui` | The audience of `WAAS_API_ID_TOKEN`, the token a deploy records with when there is no `WAAS_API_KEY` |
 | `WAAS_DEPLOY_IMAGE` | `docker:cli` | The deploy jobs' image: docker's CLI and the project's toolchain |
 | `WAAS_BEFORE_DEPLOY` | none | Shell run before each deploy, such as a registry login |
 | `WAAS_DASHBOARD_URL` | none | A link to the deployment in the GitOps controller; `{environment}` and `{app}` are filled in |
@@ -23,4 +24,4 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deploy.
 | `WAAS_VERSION` | `latest` | The waas release |
 | `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | Where `install.sh` and `gitlab/deploy.yml` are read: a fork, or a pinned ref |
 
-The secrets, as CI/CD variables or in `WAAS_SECRETS`' source: `GIT_TOKEN`, `ARTIFACT_REGISTRY`, and for the notice and the record `SLACK_WEBHOOK_URL`, `WAAS_API_URL` and `WAAS_API_KEY`.
+The secrets, as CI/CD variables or in `WAAS_SECRETS`' source: `GIT_TOKEN`, `ARTIFACT_REGISTRY`, and for the notice and the record `SLACK_WEBHOOK_URL`, `WAAS_API_URL`, and `WAAS_API_KEY` unless the [WaaS UI](../ui.md) trusts the jobs' OIDC tokens.

@@ -11,6 +11,6 @@ Each deploy writes how it ended (`waas deploy --result`); `waas notify --results
 
 Without a webhook nothing is posted. `--mention` calls `@channel` (the default in the workflows), `@here`, or a Slack user or group id.
 
-## Metrics and the dashboard
+## Metrics and the WaaS UI
 
-Every deployment is recorded on the WaaS dashboard: its environment, service, status, duration, commit, image tag and workflow run. `waas metrics record` sends the record to `POST <url>/api/deployments` with the key in `X-API-Key`, from `WAAS_API_URL` and `WAAS_API_KEY`; without a URL nothing is sent. The dashboard shows the history and its statistics by environment, service, status and time.
+Every deployment is recorded with the [WaaS UI](ui.md): its environment, service, status, what it did (built, promoted or unchanged), duration, commit, image tag and CI run. `waas metrics record` sends the record to `POST <url>/api/deployments` from `WAAS_API_URL`; without a URL nothing is sent. It signs in with `WAAS_API_KEY` when set, else with the CI's OIDC token (see [Who may record](ui.md#who-may-record)). A record that fails never fails the deploy.

@@ -1,0 +1,61 @@
+# The WaaS UI. See docs/ui.md in rollwright/waas.
+
+image:
+  repository: ghcr.io/rollwright/waas-ui
+  # Default: the chart's appVersion, the release it came with.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicas: 1
+
+# The PostgreSQL database: a Secret holding its URL, postgres://...
+# Required.
+database:
+  secret:
+    name: ""
+    key: uri
+
+# Who may record deployments: keys, OIDC issuers, or both. At least one.
+keys:
+  # A Secret of API keys: each entry's name is a key's name, its value the
+  # key. Mounted as files and read again every 10 seconds, so keys change
+  # without a restart.
+  secret: ""
+oidc:
+  # The OIDC issuers whose tokens are trusted, and which of their tokens.
+  # For example:
+  #   - name: github
+  #     url: https://token.actions.githubusercontent.com
+  #     audience: waas-ui
+  #     claims:
+  #       repository_owner: [acme]
+  issuers: []
+
+# Reading is not guarded by the UI: put it behind what guards your other
+# internal tools, here through the ingress' annotations (oauth2-proxy's
+# auth-url and auth-signin, basic auth, an allowlist).
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  annotations: {}
+  # A TLS Secret for host; with cert-manager, an annotation makes it.
+  tls:
+    secretName: ""
+
+service:
+  port: 80
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

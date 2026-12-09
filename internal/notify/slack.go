@@ -48,7 +48,7 @@ func (Slack) Payload(m Message) any {
 		att.Fields = append(att.Fields, slackField{Title: "commit", Value: v, Short: true})
 	}
 	if m.RunURL != "" {
-		att.Fields = append(att.Fields, slackField{Title: "workflow", Value: "<" + m.RunURL + "|run>", Short: true})
+		att.Fields = append(att.Fields, slackField{Title: "run", Value: "<" + m.RunURL + "|open>", Short: true})
 	}
 	text := m.Headline()
 	if at := mention(m.Mention); at != "" {

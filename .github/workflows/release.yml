@@ -2,7 +2,9 @@ name: Release
 
 # A pushed version tag (v1.2.3) releases WaaS: the waas CLI's binaries are
 # built, their checksums signed, and both published on a GitHub Release, where
-# the setup-waas action downloads and verifies them. The major tag (v1) is
+# the setup-waas action downloads and verifies them; the waas-ui image is
+# pushed to ghcr.io/rollwright/waas-ui and signed, and its chart to
+# oci://ghcr.io/rollwright/charts/waas-ui, the same version. The major tag (v1) is
 # moved by whoever releases (make release prints the push): a release commit
 # changes workflow files, which this workflow's token may not push.
 on:
@@ -12,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  packages: write  # the waas-ui image
   id-token: write  # keyless signing with this workflow's identity
 
 jobs:
@@ -25,6 +28,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
 
       - name: Check
         run: make check
@@ -51,3 +60,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: gh release create "$VERSION" dist/* --title "$VERSION" --generate-notes --verify-tag
+
+      - name: Push the waas-ui image
+        id: image
+        env:
+          VERSION: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/waas-ui
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          make image-ui UI_IMAGE="$image:$VERSION"
+          docker push "$image:$VERSION"
+          echo "ref=$image@$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$VERSION" | cut -d@ -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the waas-ui image
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: cosign sign --yes "$REF"
+
+      - name: Push the waas-ui chart
+        env:
+          VERSION: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          make chart-ui VERSION="$VERSION"
+          helm push "dist/waas-ui-${VERSION#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"

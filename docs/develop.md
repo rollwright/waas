@@ -9,7 +9,9 @@
 | `workflow-templates/infrastructure/` | Terraform actions: setup, plan, apply, security scans |
 | `workflow-templates/shared/` | `setup-waas`, `secrets`, gcloud authentication, `slack-notify` |
 | `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deploy.yml` (the child pipeline's jobs) |
-| `cmd/`, `internal/`, `Makefile` | The `waas` CLI and its build; every decision is here, with tests |
+| `cmd/`, `internal/`, `Makefile` | The `waas` CLI and `waas-ui`, and their build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
+| `ui/` | The WaaS UI's frontend (React, Vite), built into `internal/ui/web/dist` and embedded in `waas-ui` |
+| `charts/waas-ui/` | The WaaS UI's Helm chart |
 | `install.sh`, `hack/release.sh` | Installing the CLI anywhere; making a release |
 | `docs/` | The docs: guides, then `reference/` |
 | `examples/` | A minimal setup, GitLab and plain-shell deploys, and a real platform's workflow and catalog |
@@ -24,13 +26,19 @@ The `Makefile` runs what CI runs:
 | `make check` | `gofmt`, `go vet` and the tests: what a pull request must pass |
 | `make build` | `bin/waas` for this machine |
 | `make dist` | The release binaries and `checksums.txt`, in `dist/` |
+| `make ui` | The UI's frontend, into `internal/ui/web/dist` (needs Node) |
+| `make build-ui` | `bin/waas-ui`, its frontend built in |
+| `make image-ui` | The `waas-ui` image (`UI_IMAGE`, default `waas-ui:dev`) |
+| `make chart-check` | Lints the `waas-ui` chart and renders it with every option on |
 | `make release VERSION=v1.2.3` | The release commit and tag, every reference pinned (below) |
 
 To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the tag it prints (`git push origin v1.2.3`), and once the release is published, the major tag (`git push -f origin v1`).
 
 - On `main`, WaaS refers to its own workflows, actions and files at `@main`. `make release` writes a commit off `main` in which every one of those references, and every raw URL of `main` (the GitLab template, `install.sh`), names `v1.2.3`, and tags it. Everything a release runs is that release: pinning `@v1.2.3` pins all of it. The tag is never moved.
-- Pushing the tag runs the `Release` workflow: it checks and builds, signs the checksums with cosign (keyless, the workflow's GitHub identity), and publishes the GitHub Release.
+- Pushing the tag runs the `Release` workflow: it checks and builds, signs the checksums with cosign (keyless, the workflow's GitHub identity), publishes the GitHub Release, pushes and signs the `ghcr.io/rollwright/waas-ui` image, and pushes its chart to `oci://ghcr.io/rollwright/charts/waas-ui`, the same version.
 - `make release` also moves the major tag (`v1`) to the release, locally; push it once the release is published, so `@v1` never points at a release without its CLI. The workflow can't move it: a release commit changes workflow files, which its token may not push.
 - `setup-waas` installs the CLI that goes with the ref it runs at: a release's own binary at `@v1.2.3`, the latest release at `@v1`, and at `@main` (or any branch or commit) it builds the CLI from its own checkout, so templates and CLI always match.
+
+To work on the UI's frontend, run `waas-ui --database-url memory --keys-dir <dir>` on `:8080` and `npm run dev` in `ui/`: Vite serves the frontend and passes `/api` to it. The store's tests run against PostgreSQL when `WAAS_UI_TEST_DATABASE_URL` is set, as CI does.
 
 To add a project type, implement `build.Project` in `internal/build` (its build commands, artifacts and image build arguments) and return it from `build.New` for that `project_type`; the deploy action sets up its toolchain.

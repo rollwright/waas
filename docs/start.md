@@ -22,7 +22,7 @@ jobs:
     secrets: inherit
 ```
 
-A deploy reads `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMAIL`, `WORKLOAD_IDENTITY_PROVIDER`, `WAAS_API_KEY` and `WAAS_API_URL`. Keep them where suits you:
+A deploy reads `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMAIL`, `WORKLOAD_IDENTITY_PROVIDER`, `WAAS_API_URL` and, unless the [WaaS UI](ui.md) trusts the workflow's OIDC token, `WAAS_API_KEY`. Keep them where suits you:
 
 - **Repository or organization secrets** of those names, passed with `secrets: inherit`. No secret store needed.
 - **Vault:** the secrets `VAULT_ADDR`, `VAULT_ROLE` and `VAULT_SECRET_PATH` instead. WaaS logs in with the workflow's OIDC token (`id-token: write`) and reads the names as keys of that secret, KV 1 or 2.
@@ -50,7 +50,7 @@ The workload workflow, [`.github/workflows/waas.yml`](../.github/workflows/waas.
    - runs the `pre_build` tests, then builds the project for its type: `dotnet` restores `<directory>/<directory>.csproj`, `nx` runs `nx build` and checks its artifacts, and any other type leaves it to the Dockerfile;
    - builds the image (buildx, or docker where buildx isn't there) with the type's build arguments, runs the `post_build` tests on it, and pushes it only when they pass;
    - signs it when the services file asks, then writes it (its tag, or the fields [`values`](gitops.md#where-the-image-is-written) names) to the service's values file in the GitOps repository;
-   - sends the deployment's metrics to the WaaS dashboard API (`waas metrics record`), and keeps how the deploy ended for the run's notice.
+   - records the deployment with the [WaaS UI](ui.md) (`waas metrics record`), and keeps how the deploy ended for the run's notice.
 
    The action calls `waas deploy` twice: first with `--until decide`, which promotes or stops on an unchanged tag with no toolchain set up; only when a build is needed does it set up .NET, Node or jig and run it again.
 3. **Notify.** Posts one notice for the run to Slack (`waas notify --results`), from every service's result: a line for each, failed when any deploy failed. It is sent only when a deploy changed something or failed.

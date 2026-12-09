@@ -12,7 +12,9 @@ WAAS_LDFLAGS := -X github.com/rollwright/waas/cmd/cli.Version=$(GIT_VERSION) \
 # The platforms a release ships, as os/arch.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: check fmt vet test build dist clean release
+UI_LDFLAGS := -X main.Version=$(GIT_VERSION)
+
+.PHONY: check fmt vet test build dist clean release ui ui-check build-ui image-ui chart-check chart-ui
 
 # check is what a pull request must pass: formatted, vetted, tested.
 check: vet test
@@ -44,6 +46,35 @@ dist: clean
 
 clean:
 	rm -rf bin dist
+
+# ui builds the frontend into internal/ui/web/dist, where waas-ui embeds it.
+ui:
+	cd ui && npm ci --no-audit --no-fund && npm run build
+
+# ui-check typechecks the frontend.
+ui-check:
+	cd ui && npm ci --no-audit --no-fund && npm run typecheck
+
+# build-ui puts waas-ui, its frontend built and embedded, in bin/.
+build-ui: ui
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $(UI_LDFLAGS)" -o bin/waas-ui ./cmd/waas-ui
+
+# image-ui builds the waas-ui image, tagged UI_IMAGE (default waas-ui:dev).
+UI_IMAGE ?= waas-ui:dev
+image-ui:
+	docker build -f cmd/waas-ui/Dockerfile --build-arg VERSION=$(GIT_VERSION) -t $(UI_IMAGE) .
+
+# chart-check lints the waas-ui chart and renders it with every option on.
+chart-check:
+	helm lint charts/waas-ui -f charts/waas-ui/ci/test-values.yaml
+	helm template waas-ui charts/waas-ui -f charts/waas-ui/ci/test-values.yaml > /dev/null
+
+# chart-ui packages the waas-ui chart as VERSION (vX.Y.Z), its image the
+# same release, into dist/.
+chart-ui:
+	@test -n "$(VERSION)" || { echo "VERSION is required, such as v1.2.3"; exit 1; }
+	@mkdir -p dist
+	helm package charts/waas-ui --version "$(VERSION:v%=%)" --app-version "$(VERSION)" -d dist
 
 # release tags VERSION (vX.Y.Z) on a commit off main whose references to
 # WaaS's own workflows, actions and files pin VERSION; pushing the tag
