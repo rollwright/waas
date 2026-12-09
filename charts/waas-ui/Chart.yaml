@@ -9,4 +9,4 @@ appVersion: dev
 home: https://github.com/rollwright/waas
 sources:
   - https://github.com/rollwright/waas
-icon: https://raw.githubusercontent.com/rollwright/waas/main/assets/waas.svg
+icon: https://raw.githubusercontent.com/rollwright/waas/v0.5.0/assets/waas.svg

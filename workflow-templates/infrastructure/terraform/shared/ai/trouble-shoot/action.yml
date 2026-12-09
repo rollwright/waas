@@ -97,7 +97,7 @@ runs:
         echo "Response Response: ${{ steps.troubleshoot.outputs.response }}"
 
     - name: Get Module Name
-      uses: rollwright/waas/workflow-templates/infrastructure/terraform/shared/utils/get-module-name@main
+      uses: rollwright/waas/workflow-templates/infrastructure/terraform/shared/utils/get-module-name@v0.5.0
       with:
         working_directory: ${{ inputs.working_directory }}
 
