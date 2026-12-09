@@ -21,7 +21,7 @@ user=${GIT_USER:-x-access-token}
 
 # Needs curl, cosign (to verify the CLI), git, docker and jq.
 # The CLI, verified.
-curl -fsSL https://raw.githubusercontent.com/rollwright/waas/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
 PATH="$HOME/.local/bin:$PATH"
 
 # The secrets, when they're kept in Vault or Google's Secret Manager:

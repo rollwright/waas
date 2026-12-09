@@ -21,6 +21,6 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deploy.
 | `WAAS_MENTION` | `@channel` | Who the notice calls: `@channel`, `@here`, a Slack id, or empty |
 | `WAAS_IMAGE` | `docker:cli` | The plan and notify jobs' image: `sh`, or `apk` to add curl, git and cosign |
 | `WAAS_VERSION` | `latest` | The waas release |
-| `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/main` | Where `install.sh` and `gitlab/deploy.yml` are read: a fork, or a pinned ref |
+| `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | Where `install.sh` and `gitlab/deploy.yml` are read: a fork, or a pinned ref |
 
 The secrets, as CI/CD variables or in `WAAS_SECRETS`' source: `GIT_TOKEN`, `ARTIFACT_REGISTRY`, and for the notice and the record `SLACK_WEBHOOK_URL`, `WAAS_API_URL` and `WAAS_API_KEY`.

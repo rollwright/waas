@@ -34,7 +34,7 @@ deploy's artifacts and WAAS_EXPECT, the services' values keys. --include
 names the files defining those two jobs (WaaS's gitlab/deploy.yml, or yours),
 each a URL or a GitLab include entry as JSON. A plan that deploys nothing
 is a single job saying so.`,
-		Example: `  waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.com/rollwright/waas/main/gitlab/deploy.yml > deploys.yml`,
+		Example: `  waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/deploy.yml > deploys.yml`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			raw, err := os.ReadFile(planFile)

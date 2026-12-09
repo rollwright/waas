@@ -3,7 +3,7 @@
 Everything WaaS does is the `waas` CLI; the GitHub workflow and the GitLab template only call it. Any CI, or a laptop, deploys the same way:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/rollwright/waas/main/install.sh | sh   # verified; needs curl and cosign
+curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh   # verified; needs curl and cosign
 waas gitops clone acme/gitops gitops                                                 # $GIT_TOKEN signs in
 waas plan -f gitops/services/shop --catalog gitops/services/services > plan.json
 for entry in $(jq -r '.services[].name' plan.json); do
