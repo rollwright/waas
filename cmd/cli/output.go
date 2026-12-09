@@ -79,7 +79,92 @@ func planSummary(branch string, p *services.Plan) string {
 	for _, r := range rows {
 		fmt.Fprintf(&b, "| %s | %s |\n", r[0], r[1])
 	}
+	if p.Online {
+		b.WriteString(changesSummary(p))
+	}
 	b.WriteString(gitopsSummary(p.Services))
+	return b.String()
+}
+
+// marks are how a plan shows each action, as terraform plan marks its
+// resources.
+var marks = map[string]string{services.Build: "+", services.Promote: "~", services.Unchanged: "="}
+
+// totalsLine is "1 to build, 0 to promote, 2 unchanged".
+func totalsLine(p *services.Plan) string {
+	var parts []string
+	for _, t := range p.Totals() {
+		if t.Action == services.Unchanged {
+			parts = append(parts, fmt.Sprintf("%d unchanged", t.N))
+		} else {
+			parts = append(parts, fmt.Sprintf("%d to %s", t.N, t.Action))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// change is one service's line: what it holds now, what it will hold, and
+// how.
+func change(e services.Entry) (action, now, then string) {
+	c := e.Change()
+	action, now, then = c.Action, c.Current, c.Next
+	if now == "" {
+		now = "nothing"
+	}
+	if action == services.Unchanged {
+		then = ""
+	}
+	return action, now, then
+}
+
+// planChanges is an online plan for the log: a line per service, marked +
+// (build), ~ (promote) or = (unchanged), then the totals.
+func planChanges(p *services.Plan) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nPlan for %s:\n", p.Name)
+	for _, e := range p.Services {
+		action, now, then := change(e)
+		how := action
+		if action == services.Promote && p.PromoteFrom != nil {
+			how += " from " + p.PromoteFrom.Name
+		}
+		if then == "" {
+			fmt.Fprintf(&b, "  %s %s: %s (%s)\n", marks[action], e.Name(), now, how)
+		} else {
+			fmt.Fprintf(&b, "  %s %s: %s → %s (%s)\n", marks[action], e.Name(), now, then, how)
+		}
+	}
+	if len(p.Work()) == 0 {
+		fmt.Fprintf(&b, "\nNo changes: %s runs every image already.\n", p.Name)
+		return b.String()
+	}
+	fmt.Fprintf(&b, "\nPlan: %s.\n", totalsLine(p))
+	return b.String()
+}
+
+// changesSummary is an online plan's changes as a table, for the run's
+// summary.
+func changesSummary(p *services.Plan) string {
+	if len(p.Services) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n### Changes\n\n| | Service | Now | Then |\n|---|---|---|---|\n")
+	for _, e := range p.Services {
+		action, now, then := change(e)
+		cell := func(s string) string {
+			if s == "" {
+				return ""
+			}
+			return "`" + s + "`"
+		}
+		fmt.Fprintf(&b, "| %s %s | `%s` | %s | %s |\n", marks[action], action, e.Name(), cell(now), cell(then))
+	}
+	if len(p.Work()) == 0 {
+		fmt.Fprintf(&b, "\n**No changes:** %s runs every image already.\n", p.Name)
+	} else {
+		fmt.Fprintf(&b, "\n**Plan:** %s.\n", totalsLine(p))
+	}
 	return b.String()
 }
 
@@ -93,8 +178,8 @@ func gitopsSummary(entries services.Entries) string {
 	var b strings.Builder
 	b.WriteString("\n### GitOps\n\n| Service | Values | Key | Writes |\n|---|---|---|---|\n")
 	for _, e := range entries {
-		t, ok := e["gitops"].(services.Target)
-		if !ok {
+		t, err := e.GitOps()
+		if err != nil {
 			continue
 		}
 		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` | %s |\n", e.Name(), t.Path, dotted(t.Key), writes(t))

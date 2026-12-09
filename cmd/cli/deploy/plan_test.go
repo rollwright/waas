@@ -15,9 +15,11 @@ const plan = `{
   "promote_from": {"name": "staging", "branch": "dev", "domain": "shop-staging"},
   "services": [
     {"name": "web", "project_type": "nx", "service_type": "frontend",
+     "deploy_name": "web-shop", "deploy_name_from": "web-shop-staging",
      "gitops": {"path": "environment/production", "key": ".services.web-shop"},
      "gitops_from": {"path": "environment/staging"}},
     {"name": "api", "project_type": "dotnet", "directory": "src/Api", "promote": false,
+     "deploy_name": "api-shop", "deploy_name_from": "api-shop-staging",
      "tests": [{"name": "unit", "phase": "pre_build", "run": "make test"}]}
   ],
   "signing": {"keyless": {"enabled": true, "identity": "^https://github.com/acme/", "issuer": "https://issuer"}}
@@ -75,7 +77,7 @@ func TestFromPlan(t *testing.T) {
 func TestDeploy_FromPlan(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
 	file := filepath.Join(t.TempDir(), "plan.json")
-	p := `{"deploy": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [{"name": "api", "project_type": "generic"}]}`
+	p := `{"deploy": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [{"name": "api", "deploy_name": "api-staging", "project_type": "generic"}]}`
 	if err := os.WriteFile(file, []byte(p), 0o644); err != nil {
 		t.Fatal(err)
 	}

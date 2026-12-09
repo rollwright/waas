@@ -12,14 +12,67 @@ type Plan struct {
 	Source string `json:"source"`
 	// Services are the services deploying to the environment, each over its
 	// repository's defaults; empty when the branch deploys nowhere. Each
-	// carries "gitops", the Target its image is written to, and, when the
-	// environment promotes from another, "gitops_from", the Target its image
-	// is read from there.
+	// carries "deploy_name", its values key and image name (Key), "gitops",
+	// the Target its image is written to, and, when the environment promotes
+	// from another, "gitops_from", the Target its image is read from there,
+	// and "deploy_name_from", its deploy name there.
+	// An online plan adds what each will do: "action", "current", "next",
+	// "reason", and "preflight" once its pushes were checked.
 	Services Entries `json:"services"`
+	// Online says the plan looked at the GitOps repository and the
+	// registry: Services say what each will do, and Work is what changes.
+	Online bool `json:"online"`
 	// Signing is how the images are signed; nil, not at all.
 	Signing *Signing `json:"signing,omitempty"`
 	// Matrix is everything Resolve found, for the outputs per environment.
 	Matrix *Matrix `json:"-"`
+}
+
+// Actions an online plan gives a service.
+const (
+	// Unchanged: the values hold the image already; nothing deploys.
+	Unchanged = "unchanged"
+	// Promote: the environment before runs an image of this commit.
+	Promote = "promote"
+	// Build: a new image is built.
+	Build = "build"
+)
+
+// Key is a service's values key and image name in an environment of
+// domain: <name>-<domain>, or name alone without a domain.
+func Key(name, domain string) string {
+	if domain == "" {
+		return name
+	}
+	return name + "-" + domain
+}
+
+// Work are the services that change: those whose action isn't Unchanged,
+// every service for an offline plan.
+func (p *Plan) Work() Entries {
+	out := Entries{}
+	for _, e := range p.Services {
+		if e.Change().Action != Unchanged {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Total is how many services take an action.
+type Total struct {
+	Action string
+	N      int
+}
+
+// Totals are how many services take each action an online plan gives, in
+// the order shown: "1 to build, 0 to promote, 2 unchanged".
+func (p *Plan) Totals() []Total {
+	n := map[string]int{}
+	for _, e := range p.Services {
+		n[e.Change().Action]++
+	}
+	return []Total{{Build, n[Build]}, {Promote, n[Promote]}, {Unchanged, n[Unchanged]}}
 }
 
 // PlanPush resolves what r's repository deploys and routes branch through
@@ -52,21 +105,23 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 // environment, and "gitops_from", where it is read in the one route promotes
 // from.
 func targets(f *File, route Route, e Entry) (Entry, error) {
-	out := make(Entry, len(e)+2)
+	out := make(Entry, len(e)+3)
 	for k, v := range e {
 		out[k] = v
 	}
+	out[fieldDeployName] = Key(e.Name(), route.Domain)
 	to, err := f.TargetFor(route.Environment, e)
 	if err != nil {
 		return nil, err
 	}
-	out["gitops"] = to
+	out[fieldGitOps] = to
 	if route.PromoteFrom != nil {
 		from, err := f.TargetFor(*route.PromoteFrom, e)
 		if err != nil {
 			return nil, err
 		}
-		out["gitops_from"] = from
+		out[fieldGitOpsFrom] = from
+		out[fieldFromName] = Key(e.Name(), route.PromoteFrom.Domain)
 	}
 	return out, nil
 }

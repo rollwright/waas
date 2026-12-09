@@ -57,7 +57,7 @@ A services file lists what a repository deploys. It lives in the GitOps reposito
 ```
 
 - A push to an environment's branch deploys there; a push to any other branch deploys nothing.
-- `domain` completes each service's values key, `<name>-<domain>`; `build_configuration` is passed to the build.
+- `domain` completes each service's values key, `<name>-<domain>` (the name alone when it is empty); `build_configuration` is passed to the build.
 - The order is the promotion path: an environment can promote the image the one before it built.
 - A repository whose branches differ maps its own in `repositories.<repository>.branches`, an object of branch to environment: `{ "develop": "staging", "main": "production" }`. It replaces the file's branches for that repository; an environment it doesn't map gets nothing from it.
 

@@ -65,10 +65,13 @@ func gitlabPipeline(p services.Plan, includes []string) (string, error) {
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	var b strings.Builder
 	b.WriteString("# The deploys of a plan, one job per service: written by waas pipeline gitlab.\n")
-	if !p.Deploy || len(p.Services) == 0 {
+	if !p.Deploy || len(p.Work()) == 0 {
 		why := "no environment takes the branch " + p.Branch
-		if p.Deploy {
+		switch {
+		case p.Deploy && len(p.Services) == 0:
 			why = "no service deploys to " + p.Name
+		case p.Deploy:
+			why = "no changes: " + p.Name + " runs every image already"
 		}
 		fmt.Fprintf(&b, "nothing to deploy:\n  script:\n    - echo %s\n", q(why))
 		return b.String(), nil
@@ -90,15 +93,11 @@ func gitlabPipeline(p services.Plan, includes []string) (string, error) {
 	}
 	b.WriteString("stages: [deploy, notify]\n")
 	var jobs, keys []string
-	for _, e := range p.Services {
+	for _, e := range p.Work() {
 		name := e.Name()
 		job := "deploy " + name
 		jobs = append(jobs, job)
-		key := name
-		if p.Domain != "" {
-			key += "-" + p.Domain
-		}
-		keys = append(keys, key)
+		keys = append(keys, e.DeployName())
 		fmt.Fprintf(&b, "%s:\n  extends: .waas-deploy\n  variables:\n    WAAS_ENTRY: %s\n", q(job), q(name))
 	}
 	b.WriteString("notify:\n  extends: .waas-notify\n  needs:\n")

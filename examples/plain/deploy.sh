@@ -35,13 +35,17 @@ trap 'rm -rf "$work"' EXIT
 # its entries in the catalog.
 waas gitops clone "$GITOPS_REPO" "$work/gitops" --gitops-host "$host" --git-user "$user"
 services="$work/gitops/services"
-waas plan -f "$services/$(basename "$(git rev-parse --show-toplevel)")" --catalog "$services/services" > "$work/plan.json"
+# The plan says what each service will do, as terraform plan does, reading
+# the checkout and checking the pushes ($ARTIFACT_REGISTRY): only what
+# changes deploys.
+waas plan -f "$services/$(basename "$(git rev-parse --show-toplevel)")" --catalog "$services/services" \
+  --gitops-dir "$work/gitops" > "$work/plan.json"
 
-# One deploy per service; each writes its result, and a failure doesn't stop
-# the others.
+# One deploy per service that changes; each writes its result, and a failure
+# doesn't stop the others.
 mkdir -p "$work/results"
 status=0
-for entry in $(jq -r '.services[].name' "$work/plan.json"); do
+for entry in $(jq -r '.services[] | select(.action != "unchanged") | .name' "$work/plan.json"); do
   waas deploy --plan "$work/plan.json" --entry "$entry" --gitops-repo "$GITOPS_REPO" \
     --gitops-host "$host" --git-user "$user" --result "$work/results/$entry.json" || status=1
   waas metrics record --result "$work/results/$entry.json" || true

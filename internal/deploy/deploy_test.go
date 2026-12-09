@@ -32,6 +32,9 @@ type fakes struct {
 	testErr   error
 	changed   int // files differing, for promotion
 	images    map[string]string
+	// checkPush fails CheckPush; checked are the repositories it checked.
+	checkPush error
+	checked   []string
 }
 
 func (f *fakes) add(s string) { f.log = append(f.log, s) }
@@ -61,7 +64,10 @@ func (f *fakes) Copy(_ context.Context, src, dst string) error {
 	f.images[dst] = f.images[src]
 	return nil
 }
-func (f *fakes) CheckPush(context.Context, string) error { return nil }
+func (f *fakes) CheckPush(_ context.Context, repo string) error {
+	f.checked = append(f.checked, repo)
+	return f.checkPush
+}
 
 func (f *fakes) Changed(context.Context, string, string) (int, error) { return f.changed, nil }
 

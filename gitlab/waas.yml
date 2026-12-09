@@ -6,9 +6,10 @@
 #   variables:
 #     WAAS_GITOPS_REPO: acme/gitops
 #
-# waas-plan reads the services file and runs waas plan; waas-deploy runs the
-# child pipeline it writes: a job per service (waas deploy --plan), then one
-# notice for the run. Every setting is a variable below; set yours in
+# waas-plan reads the services file and runs waas plan, which says what each
+# service will do (unchanged, promoted or built) and checks the pushes;
+# waas-deploy runs the child pipeline it writes: a job per service that
+# changes (waas deploy --plan), then one notice for the run. Every setting is a variable below; set yours in
 # .gitlab-ci.yml or the project's CI/CD variables. Secrets (GIT_TOKEN,
 # ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL, WAAS_API_URL or WAAS_METRICS_URL, and
 # WAAS_API_KEY unless the endpoint trusts the jobs' OIDC tokens) are the
@@ -37,6 +38,11 @@ variables:
   WAAS_SERVICES_CATALOG: services
   # Whether the repository deploys several services.
   WAAS_MONOREPO: 'true'
+  # 'true' plans from the services file alone, every service deploying.
+  # Online (the default), the plan reads the GitOps repository and checks the
+  # registry, as terraform plan does: only what changes deploys. It signs in
+  # as the deploys do: the secrets, then WAAS_BEFORE_DEPLOY (docker login).
+  WAAS_PLAN_OFFLINE: 'false'
   # waas secrets load's arguments, and the names it loads:
   # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
   # (signed in with WAAS_ID_TOKEN), or "--from gcp --gcp-project …".
@@ -64,11 +70,20 @@ waas-plan:
   stage: plan
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
+  services: [docker:dind]
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
   id_tokens:
     WAAS_ID_TOKEN:
       aud: $WAAS_ID_TOKEN_AUDIENCE
   script:
-    - eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
+    - |
+      if [ "$WAAS_PLAN_OFFLINE" = true ]; then
+        eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
+      else
+        eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
+        eval "${WAAS_BEFORE_DEPLOY:-}"
+      fi
     - |
       dir="$WAAS_SERVICES_DIR"
       if [ "$WAAS_SERVICES_FROM" = gitops ]; then
@@ -76,8 +91,13 @@ waas-plan:
           --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
         dir=".waas-gitops/$WAAS_SERVICES_DIR"
       fi
+      set -- --offline
+      if [ "$WAAS_PLAN_OFFLINE" != true ]; then
+        set -- --gitops-repo "$WAAS_GITOPS_REPO" --gitops-host "$WAAS_GITOPS_HOST" \
+          --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
+      fi
       waas plan -f "$dir/$CI_PROJECT_NAME" --catalog "$dir/$WAAS_SERVICES_CATALOG" \
-        --monorepo="$WAAS_MONOREPO" > plan.json
+        --monorepo="$WAAS_MONOREPO" "$@" > plan.json
     - waas pipeline gitlab --plan plan.json --include "$WAAS_SOURCE/gitlab/deploy.yml" > waas-deploys.yml
   artifacts:
     paths: [plan.json, waas-deploys.yml]

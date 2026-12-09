@@ -19,7 +19,9 @@ The smallest setup: a service repository calls WaaS's workflow, and one services
 
 Acme runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one deploys the same way, and none of them carries deployment logic.
 
-**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its package feeds. It calls WaaS's actions at `@v0`. A service repository's workflow is a few lines that call this one; changing how Acme deploys is a change in one place.
+**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its package feeds. It calls WaaS's actions at `@v0`. Changing how Acme deploys is a change in one place.
+
+**Every service repository has the same few lines.** [`deploy.yml`](acme/deploy.yml) calls `acme/gitops`'s workflow at its `v1` tag and passes no inputs, since the catalog says what the repository deploys. The monorepo and the single-service repositories carry the identical file.
 
 **One catalog describes every service.** [`services/services.json`](acme/services/services.json) lists each service under its repository. Its `requires` and `notes` are optional, for the people reading the file; WaaS doesn't act on them. A repository with one entry deploys as a single service; one with several deploys them all, in parallel. Shared settings sit once under `repositories`: the .NET monorepo's SDK version and the databases it needs, the frontends' Node version. Each entry adds only what differs: its directory, its Nx project, its own environments.
 

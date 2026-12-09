@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -43,5 +44,36 @@ func TestGitLabPipeline(t *testing.T) {
 	}
 	if _, err := gitlabPipeline(*p, nil); err == nil {
 		t.Error("no include: no error")
+	}
+}
+
+// An online plan's unchanged services get no job; with nothing changing,
+// the pipeline says so.
+func TestGitLabPipeline_Changes(t *testing.T) {
+	p, err := services.PlanPush(services.Request{File: "../../examples/minimal/services/services.yaml", Repository: "shop", Monorepo: true}, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Online = true
+	p.Services[0].SetChange(services.Change{Action: services.Build})
+	p.Services[1].SetChange(services.Change{Action: services.Unchanged})
+	out, err := gitlabPipeline(*p, []string{"https://example.com/deploy.yml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := yaml.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["deploy "+p.Services[0].Name()]; !ok {
+		t.Errorf("no job for the change:\n%s", out)
+	}
+	if _, ok := got["deploy "+p.Services[1].Name()]; ok {
+		t.Errorf("a job for the unchanged:\n%s", out)
+	}
+	p.Services[0].SetChange(services.Change{Action: services.Unchanged})
+	out, _ = gitlabPipeline(*p, nil)
+	if !strings.Contains(out, "no changes: production runs every image already") {
+		t.Errorf("no changes:\n%s", out)
 	}
 }

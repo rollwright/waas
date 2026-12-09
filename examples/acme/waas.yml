@@ -4,7 +4,12 @@ on:
   workflow_call:
     inputs:
       dry-run:
-        description: 'Dry run mode'
+        description: 'Plan only, as terraform plan does: the run shows what each service would do, and deploys nothing'
+        required: false
+        type: boolean
+        default: false
+      offline:
+        description: "Plan from the services file alone, without reading the GitOps repository or checking the registry: every service deploys"
         required: false
         type: boolean
         default: false
@@ -142,6 +147,7 @@ jobs:
           catalog_file: ${{ inputs.services_catalog }}
           services_dir: ${{ inputs.services_dir }}
           load_default: ${{ inputs.load_default }}
+          offline: ${{ inputs.offline }}
           gitops_repo: ${{ inputs.gitops_repo }}
           git_ref: ${{ inputs.git_ref }}
           project_type: ${{ inputs.project_type }}
@@ -194,7 +200,8 @@ jobs:
           gitops_repo: ${{ inputs.gitops_repo }}
           git_ref: ${{ inputs.git_ref }}
           project_type: ${{ env.PROJECT_TYPE }}
-          service: ${{ env.SERVICE }}-${{ env.DOMAIN }}
+          service: ${{ matrix.service.deploy_name }}
+          preflighted: ${{ matrix.service.preflight == true }}
           service_type: ${{ env.SERVICE_TYPE }}
           dashboard_url: ${{ inputs.dashboard_url }}
           signing_key: ${{ needs.plan.outputs.signing_key }}
@@ -204,7 +211,7 @@ jobs:
           github_packages: ${{ inputs.github_packages }}
           nuget_sources: ${{ inputs.nuget_sources }}
           promote: ${{ inputs.promote && matrix.service.promote != false }}
-          promote_from_service: ${{ needs.plan.outputs.promote_from_environment != '' && format('{0}-{1}', env.SERVICE, needs.plan.outputs.promote_from_domain) || '' }}
+          promote_from_service: ${{ matrix.service.deploy_name_from || '' }}
           promote_from_environment: ${{ needs.plan.outputs.promote_from_environment }}
           gitops: ${{ matrix.service.gitops && toJSON(matrix.service.gitops) || '' }}
           promote_from_gitops: ${{ matrix.service.gitops_from && toJSON(matrix.service.gitops_from) || '' }}

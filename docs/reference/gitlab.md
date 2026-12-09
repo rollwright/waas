@@ -12,6 +12,7 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deploy.
 | `WAAS_SERVICES_DIR` | `services` | The services files' directory there |
 | `WAAS_SERVICES_CATALOG` | `services` | The catalog, in that directory; the repository's own file is `<project name>` |
 | `WAAS_MONOREPO` | `true` | The repository deploys several services |
+| `WAAS_PLAN_OFFLINE` | `false` | `true` plans from the services file alone, every service deploying; otherwise the plan reads the GitOps repository and checks the registry, and only what changes deploys |
 | `WAAS_SECRETS` | `--from env` | `waas secrets load`'s source and its flags |
 | `WAAS_SECRET_NAMES` | `ARTIFACT_REGISTRY,GIT_TOKEN` | The secrets a deploy loads |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | The audience of `WAAS_ID_TOKEN`, for a Vault login |
