@@ -46,10 +46,10 @@ func keyDir(t *testing.T, keys map[string]string) string {
 // A key is known by its name; an unknown one, or one from a file since
 // removed, is refused.
 func TestKeys(t *testing.T) {
-	dir := keyDir(t, map[string]string{"ondgo-products": "k-1", "gitlab-acme": "k-2"})
+	dir := keyDir(t, map[string]string{"acme-deploys": "k-1", "gitlab-acme": "k-2"})
 	k, err := LoadKeys(dir)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"ondgo-products", "gitlab-acme"}, k.Names())
+	assert.ElementsMatch(t, []string{"acme-deploys", "gitlab-acme"}, k.Names())
 
 	id, err := k.Authenticate(key("k-2"))
 	require.NoError(t, err)

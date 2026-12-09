@@ -19,6 +19,11 @@ COPY --from=frontend /src/internal/ui/web/dist/ internal/ui/web/dist/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /waas-ui ./cmd/waas-ui
 
 FROM gcr.io/distroless/static-debian12:nonroot
+# Links the package on ghcr.io to the repository, so the release workflow's
+# token may push it.
+LABEL org.opencontainers.image.source=https://github.com/rollwright/waas
+LABEL org.opencontainers.image.description="The WaaS UI: every deploy on record"
+LABEL org.opencontainers.image.licenses=Apache-2.0
 COPY --from=build /waas-ui /waas-ui
 EXPOSE 8080
 ENTRYPOINT ["/waas-ui"]

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 140" role="img" aria-label="Plan: which services, where and how. Then Deploy: build, test, sign, push, and write the tag into GitOps. Then, optionally, Report: one Slack notice for the run and a record per deploy.">
+  <style>
+    .bg { fill: #FFFFFF; }
+    .box { fill: #F0FDFA; stroke: #0D9488; stroke-width: 2; }
+    .box.optional { fill: none; stroke-dasharray: 6 5; }
+    .arrow { fill: none; stroke: #0D9488; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .title { fill: #14213D; font-size: 18px; font-weight: 700; }
+    .tag { fill: #5B6475; font-size: 12px; font-style: italic; }
+    .detail { fill: #5B6475; font-size: 13px; }
+    text { font-family: ui-sans-serif, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0D1117; }
+      .box { fill: #0F2A2A; stroke: #2DD4BF; }
+      .box.optional { fill: none; }
+      .arrow { stroke: #2DD4BF; }
+      .title { fill: #F0F3F6; }
+      .tag, .detail { fill: #A3ACBA; }
+    }
+  </style>
+
+  <!-- A background of its own, like the logo, so it reads on any page. -->
+  <rect class="bg" x="0" y="0" width="720" height="140" rx="16"/>
+
+  <!-- Plan -->
+  <rect class="box" x="20" y="20" width="200" height="100" rx="10"/>
+  <text class="title" x="40" y="52">Plan</text>
+  <text class="detail" x="40" y="78">which services,</text>
+  <text class="detail" x="40" y="96">where, and how</text>
+
+  <path class="arrow" d="M228 70 L252 70 M245 63 L252 70 L245 77"/>
+
+  <!-- Deploy -->
+  <rect class="box" x="260" y="20" width="200" height="100" rx="10"/>
+  <text class="title" x="280" y="52">Deploy</text>
+  <text class="detail" x="280" y="78">build, test, sign, push;</text>
+  <text class="detail" x="280" y="96">write the tag into GitOps</text>
+
+  <path class="arrow" d="M468 70 L492 70 M485 63 L492 70 L485 77"/>
+
+  <!-- Report, optional: dashed -->
+  <rect class="box optional" x="500" y="20" width="200" height="100" rx="10"/>
+  <text class="title" x="520" y="52">Report <tspan class="tag" dx="4">optional</tspan></text>
+  <text class="detail" x="520" y="78">one Slack notice per run,</text>
+  <text class="detail" x="520" y="96">a record per deploy</text>
+</svg>
