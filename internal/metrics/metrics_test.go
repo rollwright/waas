@@ -24,18 +24,18 @@ func TestRecord(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d := Deployment{Environment: "staging", Service: "api-staging", ServiceType: "dotnet", Status: "success",
+	d := Delivery{Environment: "staging", Service: "api-staging", ServiceType: "dotnet", Status: "success",
 		Duration: 42, Timestamp: Stamp(time.Date(2026, 12, 8, 9, 30, 0, 1000, time.UTC)), Commit: Short("abcdef0123"),
 		Author: "dev", Message: "Fix: \"quotes\"\nand lines", RunURL: "https://ci/run/9", ImageTag: "build-3-sha-abcdef0",
 		RunID: "9", TriggeredBy: "dev"}
-	rec, err := (API{URL: srv.URL + "/hooks/deploys", Token: "k3y"}).Record(context.Background(), d)
+	rec, err := (API{URL: srv.URL + "/hooks/deliveries", Token: "k3y"}).Record(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rec.URL != "" {
 		t.Errorf("no answer, but a link %q", rec.URL)
 	}
-	if key != "Bearer k3y" || path != "/hooks/deploys" {
+	if key != "Bearer k3y" || path != "/hooks/deliveries" {
 		t.Fatalf("key %q path %q", key, path)
 	}
 	want := map[string]any{"environment": "staging", "service": "api-staging", "service_type": "dotnet",
@@ -57,7 +57,7 @@ func TestRecordRefused(t *testing.T) {
 		http.Error(w, "bad key", http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	_, err := API{URL: srv.URL}.Record(context.Background(), Deployment{})
+	_, err := API{URL: srv.URL}.Record(context.Background(), Delivery{})
 	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "bad key") {
 		t.Fatalf("err = %v", err)
 	}
@@ -69,7 +69,7 @@ func TestEndpoint(t *testing.T) {
 	}{
 		{name: "neither", want: ""},
 		{name: "the WaaS UI", ui: "https://waas.example/", want: "https://waas.example/api/record"},
-		{name: "your own, as it is", url: "https://metrics.example/hooks/deploys", want: "https://metrics.example/hooks/deploys"},
+		{name: "your own, as it is", url: "https://metrics.example/hooks/deliveries", want: "https://metrics.example/hooks/deliveries"},
 		{name: "both", ui: "https://waas.example", url: "https://metrics.example/x", err: "both set"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -87,7 +87,7 @@ func TestEndpoint(t *testing.T) {
 	}
 }
 
-// An endpoint that answers with a url gives the deploy's link; any other
+// An endpoint that answers with a url gives the delivery's link; any other
 // answer is fine.
 func TestRecordAnswer(t *testing.T) {
 	for answer, want := range map[string]string{
@@ -98,7 +98,7 @@ func TestRecordAnswer(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(answer))
 		}))
-		rec, err := API{URL: srv.URL}.Record(context.Background(), Deployment{})
+		rec, err := API{URL: srv.URL}.Record(context.Background(), Delivery{})
 		srv.Close()
 		if err != nil || rec.URL != want {
 			t.Errorf("answer %s: %q, %v; want %q", answer, rec.URL, err, want)
@@ -107,7 +107,7 @@ func TestRecordAnswer(t *testing.T) {
 }
 
 func TestLink(t *testing.T) {
-	d := Deployment{Service: "api shop", Environment: "staging", Status: "success", ImageTag: "build-3", Commit: "abcdef0", RunID: "9"}
+	d := Delivery{Service: "api shop", Environment: "staging", Status: "success", ImageTag: "build-3", Commit: "abcdef0", RunID: "9"}
 	for _, c := range []struct {
 		name, template, ui, answered, want string
 	}{
@@ -126,18 +126,18 @@ func TestLink(t *testing.T) {
 	}
 }
 
-// Fill takes a deploy's result, but not over the fields given.
+// Fill takes a delivery's result, but not over the fields given.
 func TestFill(t *testing.T) {
 	r := notify.Result{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure",
 		Tag: "build-3", Duration: 61, ServiceType: "backend"}
-	d := Deployment{Status: "success", ServiceType: "nx"}
+	d := Delivery{Status: "success", ServiceType: "nx"}
 	Fill(&d, r, func(f string) bool { return f == "status" })
-	want := Deployment{Service: "api-shop", Environment: "production", Outcome: "built", Status: "success",
+	want := Delivery{Service: "api-shop", Environment: "production", Outcome: "built", Status: "success",
 		ImageTag: "build-3", Duration: 61, ServiceType: "backend"}
 	if d != want {
 		t.Errorf("Fill:\n got %+v\nwant %+v", d, want)
 	}
-	d = Deployment{ServiceType: "nx"}
+	d = Delivery{ServiceType: "nx"}
 	Fill(&d, notify.Result{}, func(string) bool { return false })
 	if d.ServiceType != "nx" {
 		t.Errorf("an empty service type in the result changed it: %q", d.ServiceType)

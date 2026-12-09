@@ -1,7 +1,7 @@
 # The backend services in staging: read together with base.yaml.
 
 services:
-  # accounts, deployed from its own repository. Settings: its docs.
+  # accounts, delivered from its own repository. Settings: its docs.
   accounts-staging:
     tag: build-41-sha-180c645
     component: "backend"

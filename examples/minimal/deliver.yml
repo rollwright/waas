@@ -1,11 +1,11 @@
-# A service repository's workflow: .github/workflows/deploy.yml
-name: Deploy
+# A service repository's workflow: .github/workflows/deliver.yml
+name: Deliver
 
 on:
   push:
 
 jobs:
-  deploy:
+  deliver:
     uses: rollwright/waas/.github/workflows/waas.yml@v0
     with:
       project_type: nx

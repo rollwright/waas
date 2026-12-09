@@ -1,6 +1,6 @@
 apiVersion: v2
 name: waas-ui
-description: The WaaS UI, every deploy on record. Pipelines write to it with an API key or their CI's OIDC token.
+description: The WaaS UI, every delivery on record. Pipelines write to it with an API key or their CI's OIDC token.
 type: application
 # Set to the release at packaging (make chart-ui): the chart, the image and
 # the CLI are one version.

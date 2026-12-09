@@ -25,14 +25,14 @@ $SLACK_WEBHOOK_URL): its --title (or the title of its --kind), --status
 (success, failure, cancelled; anything else is skipped), the service and
 environment, who started the run, and links to the commit and the run.
 
-With --results, a directory of the results waas deploy --result wrote (the
-files of a run's deploys, in subdirectories too), the notice is the run's:
-a line for each service, failed when any deploy failed or --status (the
-deploy job's own result) is failure, and sent only when something changed or
+With --results, a directory of the results waas deliver --result wrote (the
+files of a run's deliveries, in subdirectories too), the notice is the run's:
+a line for each service, failed when any delivery failed or --status (the
+delivery job's own result) is failure, and sent only when something changed or
 failed, unless --always. Outputs notification_sent. No webhook: nothing is
 sent.`,
 		Example: `  waas notify --kind image-security-scan --status failure
-  waas notify --kind workload --results results/ --status "$DEPLOY_RESULT" --mention @channel`,
+  waas notify --kind workload --results results/ --status "$DELIVER_RESULT" --mention @channel`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := getCI()
@@ -79,12 +79,12 @@ sent.`,
 	f := cmd.Flags()
 	f.StringVar(&kind, "kind", "", "what ran, for the title: workload, image-security-scan, static-code-analysis or quality-gate (others: Workflow)")
 	f.StringVar(&m.Title, "title", "", "the title, over --kind's")
-	f.StringVar(&status, "status", "", "how it ended: success, failure or cancelled; with --results, the deploy job's result")
+	f.StringVar(&status, "status", "", "how it ended: success, failure or cancelled; with --results, the delivery job's result")
 	f.StringVar(&m.Service, "service", "", "the service (default: the repository's name)")
-	f.StringVar(&m.Environment, "environment", "", "the environment (default with --results: the deploys', when they share one)")
+	f.StringVar(&m.Environment, "environment", "", "the environment (default with --results: the deliveries', when they share one)")
 	f.StringVar(&m.Mention, "mention", "", "who to call: @channel, @here, or a Slack user or group id")
-	f.StringVar(&results, "results", "", "a directory of deploy results: notify for the whole run")
-	f.StringSliceVar(&expect, "expect", nil, "with --results: the services that deploy; one without a result failed (for a CI that can't say a job failed)")
+	f.StringVar(&results, "results", "", "a directory of delivery results: notify for the whole run")
+	f.StringSliceVar(&expect, "expect", nil, "with --results: the services that deliver; one without a result failed (for a CI that can't say a job failed)")
 	f.BoolVar(&always, "always", false, "with --results: notify even when nothing changed and nothing failed")
 	f.StringVar(&webhook, "webhook", "", "the Slack incoming webhook (default: $SLACK_WEBHOOK_URL)")
 	cmd.PreRun = func(*cobra.Command, []string) {

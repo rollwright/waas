@@ -1,6 +1,6 @@
-// Package secrets loads what a deploy needs from where a client keeps it:
+// Package secrets loads what a delivery needs from where a client keeps it:
 // the environment, Vault, or Google's Secret Manager. Every source answers
-// the same question, a value for each name, so a deploy runs the same with
+// the same question, a value for each name, so a delivery runs the same with
 // any of them, and with only environment variables and no secret store.
 package secrets
 
@@ -13,9 +13,9 @@ import (
 	"strings"
 )
 
-// Deploy are the names a deploy needs, unless the caller names others: where
+// Deliver are the names a delivery needs, unless the caller names others: where
 // images go, the GitOps token, and Google's Workload Identity.
-var Deploy = []string{
+var Deliver = []string{
 	"ARTIFACT_REGISTRY",
 	"GIT_TOKEN",
 	"GKE_PROJECT",
@@ -23,7 +23,7 @@ var Deploy = []string{
 	"WORKLOAD_IDENTITY_PROVIDER",
 }
 
-// Report are the names a deploy reads when they're there: where its record
+// Report are the names a delivery reads when they're there: where its record
 // goes (the WaaS UI or an endpoint of your own), the key it signs in with,
 // and where it can be seen. Recording is optional, so none of them is ever
 // missing.
@@ -36,7 +36,7 @@ var Report = []string{
 
 // Visible are the names whose values are addresses, not secrets: where a
 // record goes and where it can be seen. They're loaded with the secrets but
-// left unmasked, so the link a deploy prints and adds to the run's summary
+// left unmasked, so the link a delivery prints and adds to the run's summary
 // reads in full.
 var Visible = []string{
 	"WAAS_API_URL",

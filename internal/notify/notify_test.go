@@ -15,7 +15,7 @@ import (
 func TestText(t *testing.T) {
 	m := Message{Title: Title("workload"), Status: Success, Service: "shop", Environment: "staging", Actor: "dev",
 		Services: []string{"api-staging: built x:1", "web-staging: unchanged"}}
-	want := "Deployment Notification\n\nService: shop\nEnvironment: staging\nStatus: ✅ Deployment succeeded\n" +
+	want := "Delivery Notification\n\nService: shop\nEnvironment: staging\nStatus: ✅ Delivery succeeded\n" +
 		"• api-staging: built x:1\n• web-staging: unchanged\n\nTriggered by: @dev"
 	if got := m.Text(); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
@@ -54,12 +54,12 @@ func TestSlack(t *testing.T) {
 		_ = json.Unmarshal(raw, &got)
 	}))
 	defer srv.Close()
-	m := Message{Title: "Deployment", Status: Failure, Mention: "@channel", Commit: "abcdef0123",
+	m := Message{Title: "Delivery", Status: Failure, Mention: "@channel", Commit: "abcdef0123",
 		CommitURL: "https://github.com/acme/shop/commit/abcdef0123", RunURL: "https://github.com/acme/shop/actions/runs/9"}
 	if err := (Slack{Webhook: srv.URL}).Notify(context.Background(), m); err != nil {
 		t.Fatal(err)
 	}
-	if got.Text != "<!channel> ❌ Deployment failed" || len(got.Attachments) != 1 {
+	if got.Text != "<!channel> ❌ Delivery failed" || len(got.Attachments) != 1 {
 		t.Fatalf("payload %+v", got)
 	}
 	a := got.Attachments[0]
@@ -101,7 +101,7 @@ func TestOverall(t *testing.T) {
 	if run := Overall([]Result{same, failed}, Failure); run.Status != Failure || !run.Notify {
 		t.Fatalf("a failure: %+v", run)
 	}
-	// A deploy that failed before writing its result: the job says so.
+	// A delivery that failed before writing its result: the job says so.
 	if run := Overall([]Result{same}, Failure); run.Status != Failure || !run.Notify {
 		t.Fatalf("job failed: %+v", run)
 	}

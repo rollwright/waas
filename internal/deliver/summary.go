@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"fmt"
@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Row is a deployment, as its summary shows it.
+// Row is a delivery, as its summary shows it.
 type Row struct {
 	Service, Environment string
 	// Image is the image as the target writes it.
@@ -16,7 +16,7 @@ type Row struct {
 	Result string
 	// File is the values file.
 	File string
-	// DashboardURL links the deployment; {environment} and {app} (the
+	// DashboardURL links the delivery; {environment} and {app} (the
 	// values file's name) are filled in. "": no link.
 	DashboardURL string
 }
@@ -29,7 +29,7 @@ func Summary(r Row) string {
 		commit = commit[:7]
 	}
 	var b strings.Builder
-	b.WriteString("## Deploy\n\n| | |\n|---|---|\n")
+	b.WriteString("## Deliver\n\n| | |\n|---|---|\n")
 	for _, row := range [][2]string{
 		{"Service", "`" + r.Service + "`"},
 		{"Environment", r.Environment},
@@ -43,7 +43,7 @@ func Summary(r Row) string {
 	if r.DashboardURL != "" {
 		app := strings.TrimSuffix(strings.TrimSuffix(path.Base(r.File), ".yaml"), ".yml")
 		url := strings.NewReplacer("{environment}", r.Environment, "{app}", app).Replace(r.DashboardURL)
-		fmt.Fprintf(&b, "\n[View the deployment](%s)\n", url)
+		fmt.Fprintf(&b, "\n[View the delivery](%s)\n", url)
 	}
 	return b.String()
 }

@@ -1,5 +1,5 @@
 // Package server is the WaaS UI's HTTP server: pipelines record
-// deployments with POST to api.Record, a path of its own that nothing reads,
+// deliveries with POST to api.Record, a path of its own that nothing reads,
 // so it can be exposed without the guard in front of reading; the frontend
 // reads them back, signed in when Login is set, and everything else is the
 // frontend itself.
@@ -28,9 +28,9 @@ import (
 // Server serves the UI.
 type Server struct {
 	Store store.Store
-	// Auth decides who may record deployments.
+	// Auth decides who may record deliveries.
 	Auth auth.Authenticator
-	// Login, when set, signs people in to read: the deployments are served
+	// Login, when set, signs people in to read: the deliveries are served
 	// only with a session. Nil leaves reading open, or to a guard in front.
 	Login *login.Login
 	// Web is the frontend: index.html and its assets.
@@ -62,13 +62,13 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in to read", "login": true, "providers": s.Login.Providers()})
 }
 
-// Statuses are the statuses a deployment can be recorded with.
+// Statuses are the statuses a delivery can be recorded with.
 var Statuses = []string{"success", "failure", "cancelled"}
 
 const (
-	// maxBody is the largest deployment accepted, in bytes.
+	// maxBody is the largest delivery accepted, in bytes.
 	maxBody = 64 << 10
-	// defaultLimit and maxLimit bound how many deployments a list holds.
+	// defaultLimit and maxLimit bound how many deliveries a list holds.
 	defaultLimit, maxLimit = 500, 5000
 )
 
@@ -76,7 +76,7 @@ const (
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+api.Record, s.record)
-	mux.HandleFunc("GET "+api.Deployments, s.read(s.list))
+	mux.HandleFunc("GET "+api.Deliveries, s.read(s.list))
 	mux.HandleFunc("GET "+api.Summary, s.read(s.summary))
 	mux.HandleFunc("GET "+api.Current, s.read(s.current))
 	mux.HandleFunc("GET "+api.Me, s.me)
@@ -99,11 +99,11 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
-// record stores a deployment a pipeline sent.
+// record stores a delivery a pipeline sent.
 func (s *Server) record(w http.ResponseWriter, r *http.Request) {
 	id, err := s.Auth.Authenticate(r)
 	if err != nil {
-		s.Log.Warn("refused a deployment", "from", r.RemoteAddr, "error", err)
+		s.Log.Warn("refused a delivery", "from", r.RemoteAddr, "error", err)
 		msg := "unauthorized"
 		if errors.Is(err, auth.ErrNoCredentials) {
 			msg = err.Error()
@@ -111,12 +111,12 @@ func (s *Server) record(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, msg)
 		return
 	}
-	var d metrics.Deployment
+	var d metrics.Delivery
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&d); err != nil {
-		writeError(w, http.StatusBadRequest, "the body is not a deployment: "+err.Error())
+		writeError(w, http.StatusBadRequest, "the body is not a delivery: "+err.Error())
 		return
 	}
-	rec := store.Record{Deployment: d, WrittenBy: id.Name}
+	rec := store.Record{Delivery: d, WrittenBy: id.Name}
 	if rec.At, err = s.at(d.Timestamp); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -127,16 +127,16 @@ func (s *Server) record(w http.ResponseWriter, r *http.Request) {
 	}
 	rec, err = s.Store.Add(r.Context(), rec)
 	if err != nil {
-		s.Log.Error("storing a deployment", "error", err)
-		writeError(w, http.StatusInternalServerError, "the deployment could not be stored")
+		s.Log.Error("storing a delivery", "error", err)
+		writeError(w, http.StatusInternalServerError, "the delivery could not be stored")
 		return
 	}
 	s.Log.Info("recorded", "service", d.Service, "environment", d.Environment, "status", d.Status, "by", id.Name)
 	writeJSON(w, http.StatusCreated, rec)
 }
 
-// check reports what a deployment is missing.
-func check(d metrics.Deployment) error {
+// check reports what a delivery is missing.
+func check(d metrics.Delivery) error {
 	var errs []error
 	if d.Environment == "" {
 		errs = append(errs, errors.New("environment is required"))
@@ -153,7 +153,7 @@ func check(d metrics.Deployment) error {
 	return errors.Join(errs...)
 }
 
-// at is when a deployment happened: its timestamp (metrics.Stamp's form,
+// at is when a delivery happened: its timestamp (metrics.Stamp's form,
 // or RFC 3339), or now without one.
 func (s *Server) at(stamp string) (time.Time, error) {
 	if stamp == "" {
@@ -167,7 +167,7 @@ func (s *Server) at(stamp string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("timestamp %q is not a time", stamp)
 }
 
-// list is the deployments the query matches, newest first.
+// list is the deliveries the query matches, newest first.
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	f, err := s.filter(r)
 	if err != nil {
@@ -191,7 +191,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, orEmpty(recs))
 }
 
-// summary is the numbers for the deployments the query matches.
+// summary is the numbers for the deliveries the query matches.
 func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	f, err := s.filter(r)
 	if err != nil {
@@ -257,8 +257,8 @@ func parseSince(v string) (time.Duration, error) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
-	s.Log.Error("reading deployments", "error", err)
-	writeError(w, http.StatusInternalServerError, "deployments could not be read")
+	s.Log.Error("reading deliveries", "error", err)
+	writeError(w, http.StatusInternalServerError, "deliveries could not be read")
 }
 
 // frontend serves Web; a path that isn't a file is the app's own route,

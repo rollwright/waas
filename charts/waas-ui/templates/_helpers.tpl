@@ -18,7 +18,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- /* The values checked: someone who may record, and a database for more than one pod. */}}
 {{- define "waas-ui.check" -}}
 {{- if and (gt (int .Values.replicas) 1) (not .Values.database.secret.name) }}
-{{- fail "replicas above 1 need database.secret.name: in memory, each pod would keep its own deployments" }}
+{{- fail "replicas above 1 need database.secret.name: in memory, each pod would keep its own deliveries" }}
 {{- end }}
 {{- if not (or .Values.keys.secret .Values.oidc.issuers) }}
 {{- fail "keys.secret or oidc.issuers is required, or no pipeline could record" }}

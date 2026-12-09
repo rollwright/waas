@@ -14,7 +14,7 @@ func TestGitLabPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := gitlabPipeline(*p, []string{"https://example.com/deploy.yml", `{"project": "acme/ci", "file": "waas.yml"}`})
+	out, err := gitlabPipeline(*p, []string{"https://example.com/deliver.yml", `{"project": "acme/ci", "file": "waas.yml"}`})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,14 +23,14 @@ func TestGitLabPipeline(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	inc := got["include"].([]any)
-	if inc[0].(map[string]any)["remote"] != "https://example.com/deploy.yml" || inc[1].(map[string]any)["project"] != "acme/ci" {
+	if inc[0].(map[string]any)["remote"] != "https://example.com/deliver.yml" || inc[1].(map[string]any)["project"] != "acme/ci" {
 		t.Errorf("include %v", inc)
 	}
-	api := got["deploy api"].(map[string]any)
-	if api["extends"] != ".waas-deploy" || api["variables"].(map[string]any)["WAAS_ENTRY"] != "api" {
-		t.Errorf("deploy api %v", api)
+	api := got["deliver api"].(map[string]any)
+	if api["extends"] != ".waas-deliver" || api["variables"].(map[string]any)["WAAS_ENTRY"] != "api" {
+		t.Errorf("deliver api %v", api)
 	}
-	if _, ok := got["deploy storefront"]; !ok {
+	if _, ok := got["deliver storefront"]; !ok {
 		t.Errorf("no storefront job:\n%s", out)
 	}
 	notify := got["notify"].(map[string]any)
@@ -57,7 +57,7 @@ func TestGitLabPipeline_Changes(t *testing.T) {
 	p.Online = true
 	p.Services[0].SetChange(services.Change{Action: services.Build})
 	p.Services[1].SetChange(services.Change{Action: services.Unchanged})
-	out, err := gitlabPipeline(*p, []string{"https://example.com/deploy.yml"})
+	out, err := gitlabPipeline(*p, []string{"https://example.com/deliver.yml"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,10 +65,10 @@ func TestGitLabPipeline_Changes(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := got["deploy "+p.Services[0].Name()]; !ok {
+	if _, ok := got["deliver "+p.Services[0].Name()]; !ok {
 		t.Errorf("no job for the change:\n%s", out)
 	}
-	if _, ok := got["deploy "+p.Services[1].Name()]; ok {
+	if _, ok := got["deliver "+p.Services[1].Name()]; ok {
 		t.Errorf("a job for the unchanged:\n%s", out)
 	}
 	p.Services[0].SetChange(services.Change{Action: services.Unchanged})

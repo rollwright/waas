@@ -59,10 +59,10 @@ func TestPlan_Outputs(t *testing.T) {
 	}
 	got := outputs(t, "plan", "--offline", "-f", file, "--branch", "main")
 	for k, want := range map[string]string{
-		"deploy": "true", "environment": "live", "domain": "l", "config": "Production",
+		"deliver": "true", "environment": "live", "domain": "l", "config": "Production",
 		"promote_from_environment": "staging", "promote_from_domain": "s",
 		// Each service carries where its image is written (gitops) and read for promotion (gitops_from).
-		"matrix": `[{"deploy_name":"a-l","deploy_name_from":"a-s",` +
+		"matrix": `[{"delivery_name":"a-l","delivery_name_from":"a-s",` +
 			`"gitops":{"path":"environment/live","key":".\"services\".\"a-l\"","tag":".\"services\".\"a-l\".\"tag\""},` +
 			`"gitops_from":{"path":"environment/staging","key":".\"services\".\"a-s\"","tag":".\"services\".\"a-s\".\"tag\""},` +
 			`"name":"a"}]`,

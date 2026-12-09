@@ -29,7 +29,7 @@ const (
 	CommitMessage = "WAAS_COMMIT_MESSAGE"
 )
 
-// What a deploy is given: the secrets waas secrets load provides.
+// What a delivery is given: the secrets waas secrets load provides.
 const (
 	// ArtifactRegistry is where images go, registry/path: the service's
 	// image is <it>/<service>.
@@ -55,13 +55,13 @@ const (
 	VaultAddr = "VAULT_ADDR"
 	// VaultToken signs in to Vault instead of a JWT login; Vault's own name.
 	VaultToken = "VAULT_TOKEN"
-	// APIURL is the WaaS UI deployments are recorded to (its
+	// APIURL is the WaaS UI deliveries are recorded to (its
 	// /api/record). Set it or MetricsURL, not both; neither: none are.
 	APIURL = "WAAS_API_URL"
-	// MetricsURL is an endpoint of your own deployments are recorded to,
+	// MetricsURL is an endpoint of your own deliveries are recorded to,
 	// POSTed to as it is.
 	MetricsURL = "WAAS_METRICS_URL"
-	// MetricsLink is where a recorded deployment can be seen, a template
+	// MetricsLink is where a recorded delivery can be seen, a template
 	// ({service}, {environment}, …): for an endpoint of your own that
 	// answers with no link. The WaaS UI needs none.
 	MetricsLink = "WAAS_METRICS_LINK"

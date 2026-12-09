@@ -14,7 +14,7 @@ func matrixCmd(a *app) *cobra.Command {
 	var envs string
 	cmd := &cobra.Command{
 		Use:   "matrix",
-		Short: "what a repository deploys, per environment",
+		Short: "what a repository delivers, per environment",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := cmdutil.CheckRequest("matrix", r); err != nil {

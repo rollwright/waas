@@ -71,8 +71,8 @@ func do(t *testing.T, method, url, token, body string) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
-func deployment(svc, env, status, stamp string) string {
-	b, _ := json.Marshal(metrics.Deployment{Service: svc, Environment: env, Status: status, Timestamp: stamp,
+func delivery(svc, env, status, stamp string) string {
+	b, _ := json.Marshal(metrics.Delivery{Service: svc, Environment: env, Status: status, Timestamp: stamp,
 		Duration: 60, ImageTag: "build-1-sha-abcdef0", Outcome: "built"})
 	return string(b)
 }
@@ -80,7 +80,7 @@ func deployment(svc, env, status, stamp string) string {
 // What waas metrics record sends is stored with who sent it, and read back.
 func TestRecordAndRead(t *testing.T) {
 	srv := newServer(t, nil, nil)
-	code, body := do(t, "POST", srv.URL+api.Record, "good", deployment("api", "staging", "success", "2026-12-09T11:00:00.000000"))
+	code, body := do(t, "POST", srv.URL+api.Record, "good", delivery("api", "staging", "success", "2026-12-09T11:00:00.000000"))
 	require.Equal(t, http.StatusCreated, code, body)
 	var rec store.Record
 	require.NoError(t, json.Unmarshal([]byte(body), &rec))
@@ -89,10 +89,10 @@ func TestRecordAndRead(t *testing.T) {
 	assert.Equal(t, "built", rec.Outcome)
 
 	// No timestamp: now.
-	code, _ = do(t, "POST", srv.URL+api.Record, "good", deployment("api", "production", "failure", ""))
+	code, _ = do(t, "POST", srv.URL+api.Record, "good", delivery("api", "production", "failure", ""))
 	require.Equal(t, http.StatusCreated, code)
 
-	code, body = do(t, "GET", srv.URL+api.Deployments+"?environment=production", "", "")
+	code, body = do(t, "GET", srv.URL+api.Deliveries+"?environment=production", "", "")
 	require.Equal(t, http.StatusOK, code)
 	var list []store.Record
 	require.NoError(t, json.Unmarshal([]byte(body), &list))
@@ -115,7 +115,7 @@ func TestRecordAndRead(t *testing.T) {
 
 func TestRecord_Refused(t *testing.T) {
 	srv := newServer(t, nil, nil)
-	good := deployment("api", "staging", "success", "")
+	good := delivery("api", "staging", "success", "")
 	for name, tc := range map[string]struct {
 		token, body string
 		code        int
@@ -123,12 +123,12 @@ func TestRecord_Refused(t *testing.T) {
 	}{
 		"no credentials":   {"", good, 401, "no credentials"},
 		"bad credentials":  {"bad", good, 401, `"unauthorized"`}, // the reason is logged, not told
-		"not JSON":         {"good", "{", 400, "not a deployment"},
+		"not JSON":         {"good", "{", 400, "not a delivery"},
 		"missing fields":   {"good", `{"status":"done"}`, 400, "environment is required"},
-		"bad status":       {"good", deployment("a", "b", "done", ""), 400, "status is one of"},
-		"bad timestamp":    {"good", deployment("a", "b", "success", "yesterday"), 400, "not a time"},
+		"bad status":       {"good", delivery("a", "b", "done", ""), 400, "status is one of"},
+		"bad timestamp":    {"good", delivery("a", "b", "success", "yesterday"), 400, "not a time"},
 		"negative seconds": {"good", `{"service":"a","environment":"b","status":"success","duration_seconds":-1}`, 400, "negative"},
-		"too big":          {"good", `{"commit_message":"` + strings.Repeat("x", maxBody) + `"}`, 400, "not a deployment"},
+		"too big":          {"good", `{"commit_message":"` + strings.Repeat("x", maxBody) + `"}`, 400, "not a delivery"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, body := do(t, "POST", srv.URL+api.Record, tc.token, tc.body)
@@ -137,7 +137,7 @@ func TestRecord_Refused(t *testing.T) {
 			assert.NotContains(t, body, "evil")
 		})
 	}
-	_, body := do(t, "GET", srv.URL+api.Deployments+"?since=all", "", "")
+	_, body := do(t, "GET", srv.URL+api.Deliveries+"?since=all", "", "")
 	assert.Equal(t, "[]\n", body, "nothing stored")
 }
 
@@ -145,11 +145,11 @@ func TestList_Query(t *testing.T) {
 	st := &store.Memory{}
 	for i, ago := range []time.Duration{time.Hour, 2 * 24 * time.Hour, 40 * 24 * time.Hour} {
 		_, _ = st.Add(context.Background(), store.Record{At: now.Add(-ago),
-			Deployment: metrics.Deployment{Service: "api", Environment: "staging", Status: "success", RunID: string(rune('a' + i))}})
+			Delivery: metrics.Delivery{Service: "api", Environment: "staging", Status: "success", RunID: string(rune('a' + i))}})
 	}
 	srv := newServer(t, st, nil)
 	count := func(q string) int {
-		code, body := do(t, "GET", srv.URL+api.Deployments+q, "", "")
+		code, body := do(t, "GET", srv.URL+api.Deliveries+q, "", "")
 		require.Equal(t, http.StatusOK, code, body)
 		var l []store.Record
 		require.NoError(t, json.Unmarshal([]byte(body), &l))
@@ -163,7 +163,7 @@ func TestList_Query(t *testing.T) {
 	assert.Equal(t, 0, count("?since=all&service=web"))
 
 	for _, q := range []string{"?since=soon", "?since=-1h", "?since=0d", "?limit=0", "?limit=x"} {
-		code, _ := do(t, "GET", srv.URL+api.Deployments+q, "", "")
+		code, _ := do(t, "GET", srv.URL+api.Deliveries+q, "", "")
 		assert.Equal(t, http.StatusBadRequest, code, q)
 	}
 	code, _ := do(t, "GET", srv.URL+api.Summary+"?since=soon", "", "")
@@ -188,10 +188,10 @@ func (*broken) Ping(context.Context) error                                 { ret
 
 func TestStoreDown(t *testing.T) {
 	srv := newServer(t, &broken{}, nil)
-	code, body := do(t, "POST", srv.URL+api.Record, "good", deployment("a", "b", "success", ""))
+	code, body := do(t, "POST", srv.URL+api.Record, "good", delivery("a", "b", "success", ""))
 	assert.Equal(t, http.StatusInternalServerError, code)
 	assert.NotContains(t, body, "connection refused")
-	for _, p := range []string{api.Deployments, api.Summary, api.Current} {
+	for _, p := range []string{api.Deliveries, api.Summary, api.Current} {
 		code, _ := do(t, "GET", srv.URL+p, "", "")
 		assert.Equal(t, http.StatusInternalServerError, code, p)
 	}
@@ -240,7 +240,7 @@ func TestFrontend(t *testing.T) {
 func TestSummarize(t *testing.T) {
 	at := func(h int) time.Time { return time.Date(2026, 12, 8, h, 0, 0, 0, time.UTC) }
 	r := func(env, svc, status string, when time.Time, secs int) store.Record {
-		return store.Record{At: when, Deployment: metrics.Deployment{Environment: env, Service: svc, Status: status, Duration: secs}}
+		return store.Record{At: when, Delivery: metrics.Delivery{Environment: env, Service: svc, Status: status, Duration: secs}}
 	}
 	s := Summarize([]store.Record{ // newest first
 		r("staging", "api", "success", at(23).Add(2*time.Hour), 30),
@@ -275,8 +275,8 @@ func TestRecordPathWriteOnly(t *testing.T) {
 	srv := newServer(t, &store.Memory{}, nil)
 	code, _ := do(t, "GET", srv.URL+api.Record, "", "")
 	assert.Equal(t, http.StatusNotFound, code)
-	code, _ = do(t, "POST", srv.URL+api.Deployments, "good", deployment("a", "b", "success", ""))
-	assert.Equal(t, http.StatusNotFound, code, "deployments are read here, recorded at /api/record")
+	code, _ = do(t, "POST", srv.URL+api.Deliveries, "good", delivery("a", "b", "success", ""))
+	assert.Equal(t, http.StatusNotFound, code, "deliveries are read here, recorded at /api/record")
 }
 
 // Without Login, reading is open, and the frontend is told there's no
@@ -286,7 +286,7 @@ func TestMe_NoLogin(t *testing.T) {
 	code, body := do(t, "GET", srv.URL+api.Me, "", "")
 	assert.Equal(t, http.StatusOK, code)
 	assert.JSONEq(t, `{"login":false}`, body)
-	code, _ = do(t, "GET", srv.URL+api.Deployments, "", "")
+	code, _ = do(t, "GET", srv.URL+api.Deliveries, "", "")
 	assert.Equal(t, http.StatusOK, code)
 	code, _ = do(t, "GET", srv.URL+api.SignIn+"github", "", "")
 	assert.Equal(t, http.StatusNotFound, code, "no sign-in routes")
@@ -301,7 +301,7 @@ func TestLogin_GuardsReading(t *testing.T) {
 	require.NoError(t, err)
 	srv := serve(t, &Server{Login: l, Web: fstest.MapFS{"index.html": {Data: []byte("<html>")}}})
 
-	for _, path := range []string{api.Deployments, api.Summary, api.Current} {
+	for _, path := range []string{api.Deliveries, api.Summary, api.Current} {
 		code, body := do(t, "GET", srv.URL+path, "", "")
 		assert.Equal(t, http.StatusUnauthorized, code, path)
 		assert.JSONEq(t, `{"error":"sign in to read","login":true}`, body, path)
@@ -310,7 +310,7 @@ func TestLogin_GuardsReading(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, code)
 	assert.JSONEq(t, `{"error":"sign in to read","login":true,"providers":[{"name":"github","title":"GitHub"}]}`, body)
 
-	code, _ = do(t, "POST", srv.URL+api.Record, "good", deployment("api", "staging", "success", ""))
+	code, _ = do(t, "POST", srv.URL+api.Record, "good", delivery("api", "staging", "success", ""))
 	assert.Equal(t, http.StatusCreated, code, "pipelines record with keys and tokens, not sessions")
 	for _, path := range []string{"/healthz", "/readyz", "/"} {
 		code, _ = do(t, "GET", srv.URL+path, "", "")

@@ -134,7 +134,7 @@ func TestResolve(t *testing.T) {
 			service: "billing",
 			all:     []string{"billing"}, staging: []string{"billing"}, production: []string{"billing"},
 		},
-		"no file, not in the catalog, polyrepo deploys by name": {
+		"no file, not in the catalog, polyrepo delivers by name": {
 			req:     Request{File: p("x.json"), Catalog: p("services.json"), Repository: "x", Service: "x"},
 			service: "x",
 			all:     []string{"x"}, staging: []string{"x"}, production: []string{"x"},

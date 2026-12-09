@@ -1,5 +1,5 @@
 # WaaS for GitLab CI/CD. Include it in .gitlab-ci.yml and a push to an
-# environment's branch deploys, as WaaS's GitHub workflow does:
+# environment's branch delivers, as WaaS's GitHub workflow does:
 #
 #   include:
 #     - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/waas.yml
@@ -8,8 +8,8 @@
 #
 # waas-plan reads the services file and runs waas plan, which says what each
 # service will do (unchanged, promoted or built) and checks the pushes;
-# waas-deploy runs the child pipeline it writes: a job per service that
-# changes (waas deploy --plan), then one notice for the run. Every setting is a variable below; set yours in
+# waas-deliver runs the child pipeline it writes: a job per service that
+# changes (waas deliver --plan), then one notice for the run. Every setting is a variable below; set yours in
 # .gitlab-ci.yml or the project's CI/CD variables. Secrets (GIT_TOKEN,
 # ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL, WAAS_API_URL or WAAS_METRICS_URL, and
 # WAAS_API_KEY unless the endpoint trusts the jobs' OIDC tokens) are the
@@ -17,7 +17,7 @@
 # WAAS_SECRETS.
 
 variables:
-  # Where WaaS comes from: install.sh and gitlab/deploy.yml are read here.
+  # Where WaaS comes from: install.sh and gitlab/deliver.yml are read here.
   WAAS_SOURCE: https://raw.githubusercontent.com/rollwright/waas/main
   # The waas release, such as v1.2.3.
   WAAS_VERSION: latest
@@ -36,12 +36,12 @@ variables:
   WAAS_SERVICES_FROM: gitops
   WAAS_SERVICES_DIR: services
   WAAS_SERVICES_CATALOG: services
-  # Whether the repository deploys several services.
+  # Whether the repository delivers several services.
   WAAS_MONOREPO: 'true'
-  # 'true' plans from the services file alone, every service deploying.
+  # 'true' plans from the services file alone, every service delivering.
   # Online (the default), the plan reads the GitOps repository and checks the
-  # registry, as terraform plan does: only what changes deploys. It signs in
-  # as the deploys do: the secrets, then WAAS_BEFORE_DEPLOY (docker login).
+  # registry, as terraform plan does: only what changes delivers. It signs in
+  # as the deliveries do: the secrets, then WAAS_BEFORE_DELIVER (docker login).
   WAAS_PLAN_OFFLINE: 'false'
   # waas secrets load's arguments, and the names it loads:
   # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
@@ -52,12 +52,12 @@ variables:
   WAAS_SECRET_NAMES: ARTIFACT_REGISTRY,GIT_TOKEN
   # The audience of WAAS_ID_TOKEN, for a Vault JWT login.
   WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
-  # The audience of WAAS_API_ID_TOKEN, the token a deploy records with when
+  # The audience of WAAS_API_ID_TOKEN, the token a delivery records with when
   # there is no WAAS_API_KEY: the audience the endpoint expects (the WaaS UI's
   # is waas-ui).
   WAAS_API_AUDIENCE: waas-ui
 
-stages: [plan, deploy]
+stages: [plan, deliver]
 
 .waas-cli:
   image: $WAAS_IMAGE
@@ -82,7 +82,7 @@ waas-plan:
         eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
       else
         eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
-        eval "${WAAS_BEFORE_DEPLOY:-}"
+        eval "${WAAS_BEFORE_DELIVER:-}"
       fi
     - |
       dir="$WAAS_SERVICES_DIR"
@@ -98,13 +98,13 @@ waas-plan:
       fi
       waas plan -f "$dir/$CI_PROJECT_NAME" --catalog "$dir/$WAAS_SERVICES_CATALOG" \
         --monorepo="$WAAS_MONOREPO" "$@" > plan.json
-    - waas pipeline gitlab --plan plan.json --include "$WAAS_SOURCE/gitlab/deploy.yml" > waas-deploys.yml
+    - waas pipeline gitlab --plan plan.json --include "$WAAS_SOURCE/gitlab/deliver.yml" > waas-deliveries.yml
   artifacts:
-    paths: [plan.json, waas-deploys.yml]
+    paths: [plan.json, waas-deliveries.yml]
     expire_in: 1 day
 
-waas-deploy:
-  stage: deploy
+waas-deliver:
+  stage: deliver
   needs: [waas-plan]
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
@@ -112,6 +112,6 @@ waas-deploy:
     PARENT_PIPELINE_ID: $CI_PIPELINE_ID
   trigger:
     include:
-      - artifact: waas-deploys.yml
+      - artifact: waas-deliveries.yml
         job: waas-plan
     strategy: depend

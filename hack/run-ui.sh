@@ -1,9 +1,9 @@
 #!/bin/sh
 # Runs the WaaS UI here, as built by make build-ui: make run-ui.
 #
-# Deployments are kept in memory, and a key is made for the run, so it needs
+# Deliveries are kept in memory, and a key is made for the run, so it needs
 # nothing else. PORT is where it serves (default 8080); SEED=1 records thirty
-# sample deployments over ten days, across staging and production, a few
+# sample deliveries over ten days, across staging and production, a few
 # failed, so the page has something to show. LOGIN is a login configuration
 # (docs/ui.md, Who may read), to sign in to read; its client secrets come from
 # the environment variables it names. Ctrl-C stops it, and its data goes with
@@ -39,14 +39,14 @@ if [ "${SEED:-}" = 1 ]; then
       -d "{\"environment\":\"$env\",\"service\":\"$svc-acme-$env\",\"service_type\":\"backend\",\"status\":\"$status\",\"outcome\":\"built\",\"duration_seconds\":$((60 + i * 7)),\"timestamp\":\"$at\",\"commit_hash\":\"abc$((1000 + i))\",\"commit_author\":\"dev\",\"commit_message\":\"Change $i\",\"run_url\":\"https://ci.example/runs/$i\",\"image_tag\":\"build-$i-sha-abc$((1000 + i))\",\"run_id\":\"$i\",\"triggered_by\":\"dev\"}"
     i=$((i + 1))
   done
-  echo "Recorded 30 sample deployments."
+  echo "Recorded 30 sample deliveries."
 fi
 
 cat <<EOF
 
 The WaaS UI: http://localhost:$port
 Its key for this run: $key
-Record a deploy:
+Record a delivery:
   WAAS_API_URL=http://localhost:$port WAAS_API_KEY=$key waas metrics record --service api-staging --environment staging --status success
 
 EOF

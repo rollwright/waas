@@ -70,10 +70,10 @@ func TestEnvironments_Problems(t *testing.T) {
 		"not a list":       {`{"metadata": {"environments": {}}, "services": []}`, "metadata.environments must be a list"},
 		"no name":          {`{"metadata": {"environments": [{"branch": "dev"}]}, "services": []}`, "[0] is missing its name"},
 		"name twice":       {`{"metadata": {"environments": [{"name": "a"}, {"name": "a"}]}, "services": []}`, "a is listed twice"},
-		"branch twice":     {`{"metadata": {"environments": [{"name": "a", "branch": "dev"}, {"name": "b", "branch": "dev"}]}, "services": []}`, "branch dev deploys to both a and b"},
+		"branch twice":     {`{"metadata": {"environments": [{"name": "a", "branch": "dev"}, {"name": "b", "branch": "dev"}]}, "services": []}`, "branch dev delivers to both a and b"},
 		"field not text":   {`{"metadata": {"environments": [{"name": "a", "domain": 1}]}, "services": []}`, "[0].domain must be text"},
 		"unknown env":      {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "b"}}}, "services": []}`, "b is not an environment"},
-		"two branches":     {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "a", "x": "a"}}}, "services": []}`, "both deploy to a"},
+		"two branches":     {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "a", "x": "a"}}}, "services": []}`, "both deliver to a"},
 		"no environments":  {`{"repositories": {"r": {"branches": {"dev": "a"}}}, "services": []}`, "needs metadata.environments"},
 		"branches not map": {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": ["dev"]}}, "services": []}`, "must be an object of branch"},
 	} {
@@ -94,7 +94,7 @@ func TestRouteBranch(t *testing.T) {
 	envs := f.EnvironmentsFor("shop")
 
 	r, err := RouteBranch(envs, "main")
-	if err != nil || !r.Deploy || r.Name != "production" || r.Domain != "shop" {
+	if err != nil || !r.Deliver || r.Name != "production" || r.Domain != "shop" {
 		t.Fatalf("main: %+v, %v", r, err)
 	}
 	if r.PromoteFrom == nil || r.PromoteFrom.Name != "staging" || r.PromoteFrom.Domain != "shop-stg" {
@@ -103,8 +103,8 @@ func TestRouteBranch(t *testing.T) {
 	if r, _ := RouteBranch(envs, "develop"); r.PromoteFrom != nil {
 		t.Errorf("the first environment promotes from nothing, got %+v", r.PromoteFrom)
 	}
-	if r, err := RouteBranch(envs, "feature/x"); err != nil || r.Deploy {
-		t.Errorf("an unmapped branch: %+v, %v; want no deploy and no error", r, err)
+	if r, err := RouteBranch(envs, "feature/x"); err != nil || r.Deliver {
+		t.Errorf("an unmapped branch: %+v, %v; want no delivery and no error", r, err)
 	}
 	if _, err := RouteBranch(envs, ""); err == nil {
 		t.Error("an empty branch routed")
@@ -121,7 +121,7 @@ func TestResolve_EnvironmentsFromTheFile(t *testing.T) {
 	for env, list := range m.Environments {
 		got[env] = names(list)
 	}
-	// web has no environments of its own: it deploys to every environment the
+	// web has no environments of its own: it delivers to every environment the
 	// file declares. admin lists uat and staging.
 	want := map[string][]string{"uat": {"web", "admin"}, "staging": {"web", "admin"}, "production": {"web"}}
 	if !reflect.DeepEqual(got, want) {
@@ -140,7 +140,7 @@ func TestPlanPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Deploy || p.Name != "production" || p.Domain != "shop" || p.PromoteFrom.Name != "staging" || !p.Monorepo {
+	if !p.Deliver || p.Name != "production" || p.Domain != "shop" || p.PromoteFrom.Name != "staging" || !p.Monorepo {
 		t.Errorf("plan = %+v", p)
 	}
 	if got := names(p.Services); !reflect.DeepEqual(got, []string{"web"}) {
@@ -149,25 +149,25 @@ func TestPlanPush(t *testing.T) {
 
 	// legacy's own branches.
 	p, _ = PlanPush(Request{File: filepath.Join(dir, "none.json"), Catalog: cat, Repository: "legacy", Service: "legacy"}, "master")
-	if !p.Deploy || p.Name != "production" || p.Service != "old" {
+	if !p.Deliver || p.Name != "production" || p.Service != "old" {
 		t.Errorf("legacy on master = %+v", p)
 	}
 
 	// A branch no environment takes.
 	p, _ = PlanPush(Request{File: filepath.Join(dir, "none.json"), Catalog: cat, Repository: "shop", Service: "shop"}, "feature/x")
-	if p.Deploy || len(p.Services) != 0 {
+	if p.Deliver || len(p.Services) != 0 {
 		t.Errorf("feature/x = %+v", p)
 	}
 
 	// A file without environments takes the defaults.
 	p, _ = PlanPush(Request{File: filepath.Join(dir, "plain.json"), Monorepo: true}, "dev")
-	if !p.Deploy || p.Name != "staging" || p.Domain != "staging" || p.BuildConfiguration != "Release" || len(p.Services) != 1 {
+	if !p.Deliver || p.Name != "staging" || p.Domain != "staging" || p.BuildConfiguration != "Release" || len(p.Services) != 1 {
 		t.Errorf("defaults on dev = %+v", p)
 	}
 
 	// No file at all: the polyrepo by its name, with the defaults.
 	p, _ = PlanPush(Request{ByName: true, Service: "api"}, "main")
-	if !p.Deploy || p.Name != "production" || names(p.Services)[0] != "api" {
+	if !p.Deliver || p.Name != "production" || names(p.Services)[0] != "api" {
 		t.Errorf("by name on main = %+v", p)
 	}
 }

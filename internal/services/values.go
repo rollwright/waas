@@ -27,7 +27,7 @@ import (
 //   - digest, beside any of them: the image's digest, sha256:….
 //
 // path and key take the placeholders {environment}, {name} and {domain}.
-// {name}-{domain} is the service's deploy name (Key): the name alone in an
+// {name}-{domain} is the service's delivery name (Key): the name alone in an
 // environment without a domain.
 type Values struct {
 	Path  string       `json:"path,omitempty"`
@@ -35,7 +35,7 @@ type Values struct {
 	Image *ImageFields `json:"image,omitempty"`
 }
 
-// ImageFields are the fields a deployment writes, each a dotted path
+// ImageFields are the fields a delivery writes, each a dotted path
 // relative to Values.Key; "" is not written.
 type ImageFields struct {
 	Tag        string `json:"tag,omitempty"`

@@ -6,7 +6,7 @@ Open it with: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "w
 {{- end }}
 {{- if not .Values.database.secret.name }}
 
-Deployments are kept in memory and lost when the pod restarts. To keep them,
+Deliveries are kept in memory and lost when the pod restarts. To keep them,
 set database.secret.name to a Secret holding a PostgreSQL URL.
 {{- end }}
 {{- if .Values.login.providers }}

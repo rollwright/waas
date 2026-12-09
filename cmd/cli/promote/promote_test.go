@@ -48,7 +48,7 @@ func outputs(t *testing.T, args ...string) map[string]string {
 }
 
 func TestDecide(t *testing.T) {
-	// The API: aaaaaaa is the deployed code, bbbbbbb differs from it.
+	// The API: aaaaaaa is the delivered code, bbbbbbb differs from it.
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/repos/shop/app/compare/aaaaaaa...cccccccccccccccccccccccccccccccccccccccc" &&
 			r.URL.Path != "/repos/shop/app/compare/bbbbbbb...cccccccccccccccccccccccccccccccccccccccc" {

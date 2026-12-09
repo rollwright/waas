@@ -11,18 +11,18 @@ import (
 	"strings"
 )
 
-// Result is how one service's deploy ended, as waas deploy --result writes
+// Result is how one service's delivery ended, as waas deliver --result writes
 // it: what a run's notice is made of.
 type Result struct {
 	Service     string `json:"service"`
 	Environment string `json:"environment"`
 	// Outcome is unchanged, promoted, built or build-needed; "" when the
-	// deploy failed before it knew.
+	// deliver failed before it knew.
 	Outcome string `json:"outcome"`
 	// Status is success or failure.
 	Status string `json:"status"`
 	Image  string `json:"image,omitempty"`
-	// Tag is the image tag the run deploys; Duration how long it took, in
+	// Tag is the image tag the run delivers; Duration how long it took, in
 	// seconds.
 	Tag      string `json:"tag,omitempty"`
 	Duration int    `json:"duration"`
@@ -43,7 +43,7 @@ func ReadOne(file string) (Result, error) {
 	return r, nil
 }
 
-// Changed is whether the deploy changed what runs: it built or promoted.
+// Changed is whether the delivery changed what runs: it built or promoted.
 func (r Result) Changed() bool { return r.Outcome == "built" || r.Outcome == "promoted" }
 
 // Line is r as a line of a notice.
@@ -70,7 +70,7 @@ func (r Result) Write(file string) error {
 
 // Read is every result in dir's *.json files, its subdirectories' too (a
 // CI's artifacts, one directory each), by service. No dir is no results:
-// every deploy failed before writing one.
+// every delivery failed before writing one.
 func Read(dir string) ([]Result, error) {
 	var out []Result
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
@@ -88,24 +88,24 @@ func Read(dir string) ([]Result, error) {
 	return out, err
 }
 
-// Run is how a run of several deploys went.
+// Run is how a run of several deliveries went.
 type Run struct {
-	// Status is failure when a deploy, or the job, failed; cancelled when the
+	// Status is failure when a delivery, or the job, failed; cancelled when the
 	// job was; else success.
 	Status string
-	// Changed is whether any deploy changed what runs.
+	// Changed is whether any delivery changed what runs.
 	Changed bool
 	// Notify is whether the run is worth a notice: something changed, or
 	// something failed.
 	Notify bool
-	// Environment is the deploys' environment, when they share one.
+	// Environment is the deliveries' environment, when they share one.
 	Environment string
-	// Lines is each deploy's line, by service.
+	// Lines is each delivery's line, by service.
 	Lines []string
 }
 
 // Expect adds a failed result for each service in want that results lack:
-// a deploy that failed before it wrote one, where the CI can't say so.
+// a delivery that failed before it wrote one, where the CI can't say so.
 func Expect(results []Result, want []string) []Result {
 	have := map[string]bool{}
 	for _, r := range results {
@@ -120,8 +120,8 @@ func Expect(results []Result, want []string) []Result {
 	return results
 }
 
-// Overall is the run results make. job is the deploy job's own result
-// (success, failure, cancelled, skipped; "" unknown): a deploy that failed
+// Overall is the run results make. job is the delivery job's own result
+// (success, failure, cancelled, skipped; "" unknown): a delivery that failed
 // before it wrote its result fails the job.
 func Overall(results []Result, job string) Run {
 	run := Run{Status: Success}

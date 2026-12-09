@@ -30,7 +30,7 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// vault is a Vault answering a JWT login for role "deploy" with jwt "oidc",
+// vault is a Vault answering a JWT login for role "deliver" with jwt "oidc",
 // and the secret at secret/data/app (KV 2) and kv1/app (KV 1).
 func vault(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -40,7 +40,7 @@ func vault(t *testing.T) *httptest.Server {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/auth/jwt/login":
 			var in map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["role"] != "deploy" || in["jwt"] != "oidc" {
+			if in["role"] != "deliver" || in["jwt"] != "oidc" {
 				write(http.StatusBadRequest, map[string]any{"errors": []string{"role or jwt wrong"}})
 				return
 			}
@@ -64,7 +64,7 @@ func TestVault(t *testing.T) {
 	srv := vault(t)
 	oidc := func(context.Context) (string, error) { return "oidc", nil }
 
-	v := Vault{Addr: srv.URL, Path: "secret/data/app", Role: "deploy", JWT: oidc}
+	v := Vault{Addr: srv.URL, Path: "secret/data/app", Role: "deliver", JWT: oidc}
 	got, err := Load(ctx, v, "vault", []string{"GIT_TOKEN"}, nil)
 	if err != nil || got[0][1] != "g" {
 		t.Errorf("kv2 with jwt: %v, %v", got, err)
@@ -86,7 +86,7 @@ func TestVault(t *testing.T) {
 		"bad token":  {Vault{Addr: srv.URL, Path: "secret/data/app", Token: "nope"}, "permission denied"},
 		"no way in":  {Vault{Addr: srv.URL, Path: "secret/data/app"}, "give a token, or a role"},
 		"no address": {Vault{Path: "p", Token: "t"}, "address and the secret path"},
-		"no oidc":    {Vault{Addr: srv.URL, Path: "p", Role: "deploy", JWT: func(context.Context) (string, error) { return "", errors.New("no OIDC token") }}, "no OIDC token"},
+		"no oidc":    {Vault{Addr: srv.URL, Path: "p", Role: "deliver", JWT: func(context.Context) (string, error) { return "", errors.New("no OIDC token") }}, "no OIDC token"},
 	} {
 		if _, err := tc.v.Get(ctx, []string{"GIT_TOKEN"}); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v; want %q", name, err, tc.want)

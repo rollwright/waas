@@ -146,8 +146,8 @@ func TestRecordToOwnEndpoint(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("WAAS_API_URL", "")
 	t.Setenv("WAAS_API_KEY", "k")
-	t.Setenv("WAAS_METRICS_URL", srv.URL+"/hooks/deploys")
-	if out, err := record(t, "--service", "a", "--environment", "e", "--status", "success"); err != nil || path != "/hooks/deploys" {
+	t.Setenv("WAAS_METRICS_URL", srv.URL+"/hooks/deliveries")
+	if out, err := record(t, "--service", "a", "--environment", "e", "--status", "success"); err != nil || path != "/hooks/deliveries" {
 		t.Fatalf("path %q: %v %s", path, err, out)
 	}
 
@@ -159,7 +159,7 @@ func TestRecordToOwnEndpoint(t *testing.T) {
 	}
 }
 
-// The recorded deploy's link is printed and goes in the run's summary: the
+// The recorded delivery's link is printed and goes in the run's summary: the
 // WaaS UI's page for it, or --link filled in.
 func TestRecordLink(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

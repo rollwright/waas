@@ -60,7 +60,7 @@ build-ui: ui
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $(UI_LDFLAGS)" -o bin/waas-ui ./cmd/waas-ui
 
 # run-ui builds the UI and runs it here, in memory, with a key made for the
-# run: PORT (default 8080); SEED=1 records sample deployments. Ctrl-C stops it.
+# run: PORT (default 8080); SEED=1 records sample deliveries. Ctrl-C stops it.
 run-ui: build-ui
 	@PORT="$(PORT)" SEED="$(SEED)" LOGIN="$(LOGIN)" hack/run-ui.sh
 

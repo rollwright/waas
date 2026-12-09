@@ -34,7 +34,7 @@ repositories:
       image: { repository: image.repository, tag: image.tag }
 ```
 
-`waas plan` gives each service the result, with placeholders filled in, as `gitops` (where its image is written) and `gitops_from` (where it is read in the environment it promotes from); pass them to `deploy` as `gitops` and `promote_from_gitops`. Without them, `deploy` writes the default. A re-run skips the build when every field already holds this run's image; the digest is not compared, since it is known only after the build.
+`waas plan` gives each service the result, with placeholders filled in, as `gitops` (where its image is written) and `gitops_from` (where it is read in the environment it promotes from); pass them to `deliver` as `gitops` and `promote_from_gitops`. Without them, `deliver` writes the default. A re-run skips the build when every field already holds this run's image; the digest is not compared, since it is known only after the build.
 
 ## How it is written
 

@@ -1,28 +1,28 @@
 package services
 
-// Plan is what a push deploys: the environment its branch takes, and the
+// Plan is what a push delivers: the environment its branch takes, and the
 // repository's services there.
 type Plan struct {
 	Route
-	// Monorepo says the repository deploys as a monorepo.
+	// Monorepo says the repository delivers as a monorepo.
 	Monorepo bool `json:"monorepo"`
 	// Service is the polyrepo's service name, "" for a monorepo.
 	Service string `json:"service"`
-	// Source is the file the services came from, "" when deployed by name.
+	// Source is the file the services came from, "" when delivered by name.
 	Source string `json:"source"`
-	// Services are the services deploying to the environment, each over its
-	// repository's defaults; empty when the branch deploys nowhere. Each
-	// carries "deploy_name", its values key and image name (Key), "gitops",
+	// Services are the services delivering to the environment, each over its
+	// repository's defaults; empty when the branch delivers nowhere. Each
+	// carries "delivery_name", its values key and image name (Key), "gitops",
 	// the Target its image is written to, and, when the environment promotes
 	// from another, "gitops_from", the Target its image is read from there,
-	// and "deploy_name_from", its deploy name there.
+	// and "delivery_name_from", its delivery name there.
 	// An online plan adds what each will do: "action", "current", "next",
 	// "reason", and "preflight" once its pushes were checked.
 	Services Entries `json:"services"`
 	// Online says the plan looked at the GitOps repository and the
 	// registry: Services say what each will do, and Work is what changes.
 	Online bool `json:"online"`
-	// Tag is the image tag an online plan decided with: deploys from the
+	// Tag is the image tag an online plan decided with: deliveries from the
 	// plan build it, where their own run's number could differ (a GitLab
 	// child pipeline's).
 	Tag string `json:"tag,omitempty"`
@@ -34,7 +34,7 @@ type Plan struct {
 
 // Actions an online plan gives a service.
 const (
-	// Unchanged: the values hold the image already; nothing deploys.
+	// Unchanged: the values hold the image already; nothing delivers.
 	Unchanged = "unchanged"
 	// Promote: the environment before runs an image of this commit.
 	Promote = "promote"
@@ -88,7 +88,7 @@ func (p *Plan) Totals() []Total {
 	return []Total{{Build, n[Build]}, {Promote, n[Promote]}, {Unchanged, n[Unchanged]}}
 }
 
-// PlanPush resolves what r's repository deploys and routes branch through
+// PlanPush resolves what r's repository delivers and routes branch through
 // its environments (Resolve's routes).
 func PlanPush(r Request, branch string) (*Plan, error) {
 	r.Environments = nil
@@ -101,7 +101,7 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 		return nil, err
 	}
 	p := &Plan{Route: route, Monorepo: m.Monorepo, Service: m.Service, Source: m.Source, Services: Entries{}, Signing: m.Signing, Matrix: m}
-	if !route.Deploy {
+	if !route.Deliver {
 		return p, nil
 	}
 	for _, e := range m.Environments[route.Name] {
@@ -122,7 +122,7 @@ func targets(f *File, route Route, e Entry) (Entry, error) {
 	for k, v := range e {
 		out[k] = v
 	}
-	out[fieldDeployName] = Key(e.Name(), route.Domain)
+	out[fieldDeliveryName] = Key(e.Name(), route.Domain)
 	to, err := f.TargetFor(route.Environment, e)
 	if err != nil {
 		return nil, err

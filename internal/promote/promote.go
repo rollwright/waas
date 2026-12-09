@@ -1,6 +1,6 @@
 // Package promote decides whether an environment takes the image another
 // one runs instead of building its own: when that image was built from the
-// code being deployed.
+// code being delivered.
 package promote
 
 import (
@@ -41,7 +41,7 @@ func Decide(ctx context.Context, repository, tag, commit string, compare source.
 		d.Reason = fmt.Sprintf("%s differs from %s (%d files): building", tag, commit, files)
 	default:
 		d.Promote = true
-		d.Reason = fmt.Sprintf("%s is the code being deployed: promoting", tag)
+		d.Reason = fmt.Sprintf("%s is the code being delivered: promoting", tag)
 	}
 	return d
 }

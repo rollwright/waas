@@ -2,7 +2,7 @@
 
 export type Status = "success" | "failure" | "cancelled";
 
-export interface Deployment {
+export interface Delivery {
   id: number;
   at: string;
   environment: string;
@@ -34,7 +34,7 @@ export interface ServiceSummary {
   total: number;
   failed: number;
   avg_duration_seconds: number;
-  last: Deployment;
+  last: Delivery;
 }
 
 export interface Summary {
@@ -105,9 +105,9 @@ async function signOut() {
 }
 
 export const api = {
-  deployments: (f: Filters) => get<Deployment[]>("/api/deployments" + query({ ...f, limit: "200" })),
+  deliveries: (f: Filters) => get<Delivery[]>("/api/deliveries" + query({ ...f, limit: "200" })),
   summary: (f: Filters) => get<Summary>("/api/summary" + query({ ...f })),
-  current: () => get<Deployment[]>("/api/current"),
+  current: () => get<Delivery[]>("/api/current"),
   me,
   signOut,
 };

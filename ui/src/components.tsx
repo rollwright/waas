@@ -1,4 +1,4 @@
-import type { Deployment, ServiceSummary, Status, Summary } from "./api";
+import type { Delivery, ServiceSummary, Status, Summary } from "./api";
 import { ago, duration, firstLine, percent, when } from "./format";
 
 const statusLabel: Record<Status, string> = { success: "Succeeded", failure: "Failed", cancelled: "Cancelled" };
@@ -15,9 +15,9 @@ export function StatusBadge({ status }: { status: Status }) {
 
 export function Stats({ s }: { s: Summary }) {
   const tiles: [string, string, string?][] = [
-    ["Deploys", String(s.total)],
+    ["Deliveries", String(s.total)],
     ["Success rate", s.succeeded + s.failed ? percent(s.success_rate) : "–", `${s.failed} failed`],
-    ["Average deploy", duration(s.avg_duration_seconds), "successful deploys"],
+    ["Average delivery", duration(s.avg_duration_seconds), "successful deliveries"],
     ["Services", String(new Set(s.by_service.map((x) => x.service)).size)],
   ];
   return (
@@ -33,7 +33,7 @@ export function Stats({ s }: { s: Summary }) {
   );
 }
 
-function Commit({ d }: { d: Deployment }) {
+function Commit({ d }: { d: Delivery }) {
   return (
     <span className="commit" title={d.commit_message}>
       <code>{d.commit_hash || "–"}</code> {firstLine(d.commit_message)}
@@ -41,7 +41,7 @@ function Commit({ d }: { d: Deployment }) {
   );
 }
 
-function Run({ d }: { d: Deployment }) {
+function Run({ d }: { d: Delivery }) {
   return d.run_url ? (
     <a href={d.run_url} target="_blank" rel="noreferrer">
       run {d.run_id}
@@ -52,8 +52,8 @@ function Run({ d }: { d: Deployment }) {
 }
 
 // Current is what each environment runs: one column per environment.
-export function Current({ rows, onService }: { rows: Deployment[]; onService: (s: string) => void }) {
-  if (!rows.length) return <p className="empty">Nothing deployed yet.</p>;
+export function Current({ rows, onService }: { rows: Delivery[]; onService: (s: string) => void }) {
+  if (!rows.length) return <p className="empty">Nothing delivered yet.</p>;
   const envs = [...new Set(rows.map((r) => r.environment))].sort();
   const services = [...new Set(rows.map((r) => r.service))].sort();
   const at = new Map(rows.map((r) => [r.environment + "\u0000" + r.service, r]));
@@ -102,7 +102,7 @@ export function Current({ rows, onService }: { rows: Deployment[]; onService: (s
 }
 
 export function Services({ rows, onService }: { rows: ServiceSummary[]; onService: (s: string) => void }) {
-  if (!rows.length) return <p className="empty">No deploys in this range.</p>;
+  if (!rows.length) return <p className="empty">No deliveries in this range.</p>;
   return (
     <div className="table-wrap">
       <table>
@@ -110,7 +110,7 @@ export function Services({ rows, onService }: { rows: ServiceSummary[]; onServic
           <tr>
             <th>Service</th>
             <th>Environment</th>
-            <th className="num">Deploys</th>
+            <th className="num">Deliveries</th>
             <th className="num">Failed</th>
             <th className="num">Average</th>
             <th>Last</th>
@@ -142,8 +142,8 @@ export function Services({ rows, onService }: { rows: ServiceSummary[]; onServic
   );
 }
 
-export function Deployments({ rows, onService }: { rows: Deployment[]; onService: (s: string) => void }) {
-  if (!rows.length) return <p className="empty">No deploys in this range.</p>;
+export function Deliveries({ rows, onService }: { rows: Delivery[]; onService: (s: string) => void }) {
+  if (!rows.length) return <p className="empty">No deliveries in this range.</p>;
   return (
     <div className="table-wrap">
       <table>

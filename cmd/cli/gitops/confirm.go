@@ -13,7 +13,7 @@ import (
 // ConfirmCmd is waas gitops confirm.
 func ConfirmCmd(getCI func() ci.Context) *cobra.Command {
 	var w Where
-	var d deploy
+	var d deliver
 	cmd := &cobra.Command{
 		Use:   "confirm",
 		Short: "whether the values already hold this image (a re-run skips the build)",
@@ -38,7 +38,7 @@ only the digest never holds it.`,
 				return nil
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "✅ The values already hold this run's image")
-			return getCI().Summary(deploySummary(getCI(), w, d, file, d.image.Shown(p), "unchanged, the tag is already set"))
+			return getCI().Summary(deliverSummary(getCI(), w, d, file, d.image.Shown(p), "unchanged, the tag is already set"))
 		},
 	}
 	w.Flags(cmd.Flags())

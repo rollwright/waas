@@ -7,7 +7,7 @@ import (
 	"github.com/rollwright/waas/internal/ui/store"
 )
 
-// Summary is the numbers for a set of deployments.
+// Summary is the numbers for a set of deliveries.
 type Summary struct {
 	Total     int `json:"total"`
 	Succeeded int `json:"succeeded"`
@@ -16,15 +16,15 @@ type Summary struct {
 	// SuccessRate is Succeeded out of those that finished (not cancelled),
 	// 0 to 1; 0 when none did.
 	SuccessRate float64 `json:"success_rate"`
-	// AvgDuration is the mean duration of successful deploys, in seconds.
+	// AvgDuration is the mean duration of successful deliveries, in seconds.
 	AvgDuration float64 `json:"avg_duration_seconds"`
-	// ByDay is each UTC day with a deploy, oldest first.
+	// ByDay is each UTC day with a delivery, oldest first.
 	ByDay []Day `json:"by_day"`
-	// ByService is each service in each environment, most deployed first.
+	// ByService is each service in each environment, most delivered first.
 	ByService []Service `json:"by_service"`
 }
 
-// Day is one day's deploys.
+// Day is one day's delivers.
 type Day struct {
 	Day       string `json:"day"` // YYYY-MM-DD
 	Succeeded int    `json:"succeeded"`
@@ -32,14 +32,14 @@ type Day struct {
 	Cancelled int    `json:"cancelled"`
 }
 
-// Service is one service's deploys in one environment.
+// Service is one service's delivers in one environment.
 type Service struct {
 	Environment string  `json:"environment"`
 	Service     string  `json:"service"`
 	Total       int     `json:"total"`
 	Failed      int     `json:"failed"`
 	AvgDuration float64 `json:"avg_duration_seconds"`
-	// Last is the latest deploy, whatever its status.
+	// Last is the latest deliver, whatever its status.
 	Last store.Record `json:"last"`
 }
 

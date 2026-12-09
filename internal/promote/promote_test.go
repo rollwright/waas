@@ -26,7 +26,7 @@ func TestDecide(t *testing.T) {
 		promote bool
 		reason  string
 	}{
-		"same code": {"build-4-sha-abc1234", &compare{}, true, "is the code being deployed"},
+		"same code": {"build-4-sha-abc1234", &compare{}, true, "is the code being delivered"},
 		"changed":   {"build-4-sha-abc1234", &compare{files: 3}, false, "(3 files): building"},
 		"can't say": {"build-4-sha-abc1234", &compare{err: errors.New("403")}, false, "can't compare"},
 		"no sha":    {"latest", &compare{}, false, "no promotable tag"},

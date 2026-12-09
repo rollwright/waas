@@ -5,15 +5,15 @@
 | Path | Contents |
 |---|---|
 | `.github/workflows/` | The reusable workflows: `waas.yml` |
-| `workflow-templates/workload/` | The workload actions: `plan`, `deploy` and `collect-metrics`, each a few calls of the CLI |
+| `workflow-templates/workload/` | The workload actions: `plan`, `deliver` and `collect-metrics`, each a few calls of the CLI |
 | `workflow-templates/shared/` | `setup-waas`, `secrets`, gcloud authentication, `slack-notify` |
-| `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deploy.yml` (the child pipeline's jobs) |
+| `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and `waas-ui`, and their build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
 | `ui/` | The WaaS UI's frontend (React, Vite), built into `internal/ui/web/dist` and embedded in `waas-ui` |
 | `charts/waas-ui/` | The WaaS UI's Helm chart |
 | `install.sh`, `hack/release.sh` | Installing the CLI anywhere; making a release |
 | `docs/` | The docs: guides, then `reference/` |
-| `examples/` | A minimal setup, GitLab and plain-shell deploys, and a real platform's workflow and catalog |
+| `examples/` | A minimal setup, GitLab and plain-shell deliveries, and a real platform's workflow and catalog |
 | `assets/` | The logo, `waas.svg` |
 
 ## Building and releasing
@@ -29,7 +29,7 @@ The `Makefile` runs what CI runs:
 | `make build-ui` | `bin/waas-ui`, its frontend built in |
 | `make image-ui` | The `waas-ui` image (`UI_IMAGE`, default `waas-ui:dev`) |
 | `make chart-check` | Lints the `waas-ui` chart and renders it with every option on |
-| `make run-ui` | Builds the WaaS UI and runs it here, in memory; `SEED=1` adds sample deployments |
+| `make run-ui` | Builds the WaaS UI and runs it here, in memory; `SEED=1` adds sample deliveries |
 | `make release VERSION=v1.2.3` | The release commit and tag, every reference pinned (below) |
 
 To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the tag it prints (`git push origin v1.2.3`), and once the release is published, the major tag (`git push -f origin v1`).
@@ -41,4 +41,4 @@ To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the 
 
 To work on the UI's frontend, run `make run-ui SEED=1` and `npm run dev` in `ui/`: Vite serves the frontend and passes `/api` to it. The store's tests run against PostgreSQL when `WAAS_UI_TEST_DATABASE_URL` is set, as CI does.
 
-To add a project type, implement `build.Project` in `internal/build` (its build commands, artifacts and image build arguments) and return it from `build.New` for that `project_type`; the deploy action sets up its toolchain.
+To add a project type, implement `build.Project` in `internal/build` (its build commands, artifacts and image build arguments) and return it from `build.New` for that `project_type`; the delivery action sets up its toolchain.

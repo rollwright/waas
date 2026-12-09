@@ -1,4 +1,4 @@
-package deploy
+package deliver
 
 import (
 	"context"
@@ -91,7 +91,7 @@ func TestPlanOnline(t *testing.T) {
 		t.Errorf("work: %v", work)
 	}
 	if strings.Join(f.checked, ",") != reg+"/api-production" {
-		t.Errorf("checked %v: only what changes, by its deploy name", f.checked)
+		t.Errorf("checked %v: only what changes, by its delivery name", f.checked)
 	}
 	if len(f.log) != 0 {
 		t.Errorf("a plan did %v", f.log)
@@ -140,7 +140,7 @@ func TestTag(t *testing.T) {
 	}
 }
 
-// A deploy the plan checked skips the preflight.
+// A delivery the plan checked skips the preflight.
 func TestRun_Preflighted(t *testing.T) {
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	f.checkPush = errors.New("would fail")
@@ -158,7 +158,7 @@ func TestRun_Preflighted(t *testing.T) {
 	}
 }
 
-// TestRun_Planned: a deploy from a plan does what it planned; when the
+// TestRun_Planned: a delivery from a plan does what it planned; when the
 // values changed since, the plan is stale and nothing is done.
 func TestRun_Planned(t *testing.T) {
 	ctx := context.Background()

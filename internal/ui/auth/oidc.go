@@ -18,7 +18,7 @@ import (
 
 // Issuer is a CI whose OIDC tokens are trusted, and which of them.
 type Issuer struct {
-	// Name prefixes who wrote a deployment: github, gitlab.
+	// Name prefixes who wrote a delivery: github, gitlab.
 	Name string `json:"name"`
 	// URL is the issuer: https://token.actions.githubusercontent.com for
 	// GitHub Actions, the instance's URL for GitLab.
@@ -31,7 +31,7 @@ type Issuer struct {
 	// on GitLab. At least one is required: without it, any repository on
 	// the issuer could write.
 	Claims map[string][]string `json:"claims"`
-	// Identity is the claim naming who wrote a deployment; default
+	// Identity is the claim naming who wrote a delivery; default
 	// repository (GitHub), then project_path (GitLab), then sub.
 	Identity string `json:"identity,omitempty"`
 }

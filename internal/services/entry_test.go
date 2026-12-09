@@ -66,7 +66,7 @@ func TestPlanWorkAndTotals(t *testing.T) {
 	}
 }
 
-func TestDeployNameWithoutDomain(t *testing.T) {
+func TestDeliveryNameWithoutDomain(t *testing.T) {
 	f := &File{Services: []Entry{{"name": "api"}}}
 	env := Environment{Name: "dev"}
 	to, err := f.TargetFor(env, f.Services[0])

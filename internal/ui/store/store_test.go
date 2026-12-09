@@ -15,7 +15,7 @@ import (
 var t0 = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 
 func rec(env, svc, status string, ago time.Duration) Record {
-	return Record{At: t0.Add(-ago), WrittenBy: "key:ci", Deployment: metrics.Deployment{
+	return Record{At: t0.Add(-ago), WrittenBy: "key:ci", Delivery: metrics.Delivery{
 		Environment: env, Service: svc, Status: status, ServiceType: "dotnet", Outcome: "built",
 		Duration: 90, Commit: "abcdef0", Author: "dev", Message: "Fix", RunURL: "https://ci/run/1",
 		ImageTag: "build-1-sha-abcdef0", RunID: "1", TriggeredBy: "dev"}}
@@ -75,7 +75,7 @@ func contract(t *testing.T, s Store) {
 func TestMemory(t *testing.T) { contract(t, &Memory{}) }
 
 // TestPostgres runs against the database at $WAAS_UI_TEST_DATABASE_URL,
-// dropping its deployments table first; CI sets it.
+// dropping its deliveries table first; CI sets it.
 func TestPostgres(t *testing.T) {
 	url := os.Getenv("WAAS_UI_TEST_DATABASE_URL")
 	if url == "" {
@@ -84,7 +84,7 @@ func TestPostgres(t *testing.T) {
 	ctx := context.Background()
 	p, err := Open(ctx, url)
 	require.NoError(t, err)
-	_, err = p.pool.Exec(ctx, "DROP TABLE deployments")
+	_, err = p.pool.Exec(ctx, "DROP TABLE deliveries")
 	require.NoError(t, err)
 	p.Close()
 
@@ -106,5 +106,5 @@ func TestOpen_Unreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_, err := Open(ctx, "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
-	assert.ErrorContains(t, err, "creating the deployments table")
+	assert.ErrorContains(t, err, "creating the deliveries table")
 }

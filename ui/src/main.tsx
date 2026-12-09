@@ -5,7 +5,7 @@ import { App } from "./App";
 import { SignIn } from "./SignIn";
 import "./styles.css";
 
-// Root asks who reads first: the deployments, or the way to sign in.
+// Root asks who reads first: the deliveries, or the way to sign in.
 function Root() {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState("");

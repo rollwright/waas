@@ -1,7 +1,7 @@
 name: "Slack Notification"
 description: >-
   Posts how a job went to a Slack incoming webhook (waas notify). With results, a directory of the results waas
-  deploy wrote, it posts once for the whole run: a line for each service, sent only when something changed or
+  deliver wrote, it posts once for the whole run: a line for each service, sent only when something changed or
   failed.
 
 inputs:
@@ -9,7 +9,7 @@ inputs:
     description: "Service name. Empty: the repository's name"
     required: false
   environment:
-    description: "The environment. With results: the deploys' environment"
+    description: "The environment. With results: the deliveries' environment"
     required: false
     default: ''
   webhook_url:
@@ -30,7 +30,7 @@ inputs:
     required: false
     default: "@channel"
   results:
-    description: "A directory of waas deploy results: notify once for the whole run. Empty: notify for this job"
+    description: "A directory of waas deliver results: notify once for the whole run. Empty: notify for this job"
     required: false
     default: ''
 

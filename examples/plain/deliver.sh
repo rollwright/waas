@@ -1,5 +1,5 @@
 #!/bin/sh
-# Deploys a repository from any CI, or a laptop: what WaaS's GitHub workflow
+# Delivers a repository from any CI, or a laptop: what WaaS's GitHub workflow
 # and GitLab template do, in plain shell. Run it at the repository's root
 # after a push to an environment's branch.
 #
@@ -26,7 +26,7 @@ PATH="$HOME/.local/bin:$PATH"
 
 # The secrets, when they're kept in Vault or Google's Secret Manager:
 # eval "$(waas secrets load --from vault --vault-addr https://vault.example \
-#   --vault-path secret/data/deploy --vault-role deploy --name GIT_TOKEN,ARTIFACT_REGISTRY)"
+#   --vault-path secret/data/deliver --vault-role deliver --name GIT_TOKEN,ARTIFACT_REGISTRY)"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -37,16 +37,16 @@ waas gitops clone "$GITOPS_REPO" "$work/gitops" --gitops-host "$host" --git-user
 services="$work/gitops/services"
 # The plan says what each service will do, as terraform plan does, reading
 # the checkout and checking the pushes ($ARTIFACT_REGISTRY): only what
-# changes deploys.
+# changes delivers.
 waas plan -f "$services/$(basename "$(git rev-parse --show-toplevel)")" --catalog "$services/services" \
   --gitops-dir "$work/gitops" > "$work/plan.json"
 
-# One deploy per service that changes; each writes its result, and a failure
+# One delivery per service that changes; each writes its result, and a failure
 # doesn't stop the others.
 mkdir -p "$work/results"
 status=0
 for entry in $(jq -r '.services[] | select(.action != "unchanged") | .name' "$work/plan.json"); do
-  waas deploy --plan "$work/plan.json" --entry "$entry" --gitops-repo "$GITOPS_REPO" \
+  waas deliver --plan "$work/plan.json" --entry "$entry" --gitops-repo "$GITOPS_REPO" \
     --gitops-host "$host" --git-user "$user" --result "$work/results/$entry.json" || status=1
   waas metrics record --result "$work/results/$entry.json" || true
 done

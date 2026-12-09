@@ -49,7 +49,7 @@ type Settings struct {
 	Root string
 	// Directory is the service's directory (dotnet).
 	Directory string
-	// Environment is the environment deployed (nx's configuration, .NET's
+	// Environment is the environment delivered (nx's configuration, .NET's
 	// ASPNETCORE_ENVIRONMENT).
 	Environment string
 	// Configuration is the build configuration (.NET's Release).

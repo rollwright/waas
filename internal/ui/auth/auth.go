@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Identity is who wrote a deployment.
+// Identity is who wrote a delivery.
 type Identity struct {
 	// Name is key:<name> for an API key, <issuer>:<who> for a token.
 	Name string

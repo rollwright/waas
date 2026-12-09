@@ -59,7 +59,7 @@ func TestLoad_VaultInGitHub(t *testing.T) {
 		case "/v1/auth/jwt/login":
 			var in map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["jwt"] != "oidc-vault" || in["role"] != "deploy" {
+			if in["jwt"] != "oidc-vault" || in["role"] != "deliver" {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
@@ -78,7 +78,7 @@ func TestLoad_VaultInGitHub(t *testing.T) {
 	}}
 	t.Setenv("VAULT_TOKEN", "")
 	out, _, err := load(t, gh, "--from", "vault", "--vault-addr", srv.URL, "--vault-path", "secret/data/shop",
-		"--vault-role", "deploy", "--audience", "vault", "--name", "GIT_TOKEN")
+		"--vault-role", "deliver", "--audience", "vault", "--name", "GIT_TOKEN")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,18 +91,18 @@ func TestLoad_VaultInGitHub(t *testing.T) {
 	}
 }
 
-// Where a deploy's record goes is loaded when it's there, and never missing.
+// Where a delivery's record goes is loaded when it's there, and never missing.
 func TestLoad_ReportOptional(t *testing.T) {
 	t.Setenv("GIT_TOKEN", "g")
 	t.Setenv("WAAS_API_URL", "")
 	t.Setenv("WAAS_API_KEY", "")
 	t.Setenv("WAAS_METRICS_LINK", "")
-	t.Setenv("WAAS_METRICS_URL", "https://metrics.example/deploys")
+	t.Setenv("WAAS_METRICS_URL", "https://metrics.example/deliveries")
 	out, _, err := load(t, &ci.Plain{}, "--name", "GIT_TOKEN")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "export GIT_TOKEN='g'\nexport WAAS_METRICS_URL='https://metrics.example/deploys'\n" {
+	if out != "export GIT_TOKEN='g'\nexport WAAS_METRICS_URL='https://metrics.example/deliveries'\n" {
 		t.Errorf("exports:\n%s", out)
 	}
 }

@@ -1,17 +1,17 @@
-# A service repository's workflow, .github/workflows/deploy.yml: the same
+# A service repository's workflow, .github/workflows/deliver.yml: the same
 # file in all twelve Acme repositories. It calls the GitOps repository's
 # copy of the workflow (waas.yml, beside this file), and passes no inputs:
-# the catalog (services/services.json) says what each repository deploys,
-# how each service builds, and where its image goes. acme-backend deploys
+# the catalog (services/services.json) says what each repository delivers,
+# how each service builds, and where its image goes. acme-backend delivers
 # its three services, acme-orders its one, from this same file.
-name: Deploy
+name: Deliver
 
 on:
   push:
-    branches: [dev, main]   # dev deploys to staging, main to production
+    branches: [dev, main]   # dev delivers to staging, main to production
 
 jobs:
-  deploy:
+  deliver:
     # The GitOps repository's own tag: moved when its workflow changes, so
     # every repository picks the change up at once.
     uses: acme/gitops/.github/workflows/waas.yml@v1
@@ -20,6 +20,6 @@ jobs:
       contents: read
       actions: read
       packages: read    # the GitHub Packages feeds the .NET restore reads
-    # VAULT_ADDR, VAULT_ROLE and VAULT_SECRET_PATH (where the deploy's secrets
+    # VAULT_ADDR, VAULT_ROLE and VAULT_SECRET_PATH (where the delivery's secrets
     # are), and SLACK_WEBHOOK_URL for the run's notice.
     secrets: inherit
