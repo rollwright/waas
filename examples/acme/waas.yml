@@ -240,4 +240,4 @@ jobs:
           environment: ${{ needs.deploy.outputs.environment }}
           status: ${{ needs.deploy.result }}
           needs_result: ${{ needs.deploy.result }}
-          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL_DEPLOY }}
+          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}

@@ -31,7 +31,7 @@ a line for each service, failed when any deploy failed or --status (the
 deploy job's own result) is failure, and sent only when something changed or
 failed, unless --always. Outputs notification_sent. No webhook: nothing is
 sent.`,
-		Example: `  waas notify --kind terraform-apply --status failure
+		Example: `  waas notify --kind image-security-scan --status failure
   waas notify --kind workload --results results/ --status "$DEPLOY_RESULT" --mention @channel`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -77,7 +77,7 @@ sent.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&kind, "kind", "", "what ran, for the title: workload, image-security-scan, static-code-analysis, quality-gate, security-scan, checkov or terraform-apply (others: Workflow)")
+	f.StringVar(&kind, "kind", "", "what ran, for the title: workload, image-security-scan, static-code-analysis or quality-gate (others: Workflow)")
 	f.StringVar(&m.Title, "title", "", "the title, over --kind's")
 	f.StringVar(&status, "status", "", "how it ended: success, failure or cancelled; with --results, the deploy job's result")
 	f.StringVar(&m.Service, "service", "", "the service (default: the repository's name)")

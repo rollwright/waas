@@ -127,7 +127,7 @@ waas deploy --plan plan.json --entry api --gitops-dir ../gitops   # against a lo
 
 ## Docs
 
-[The docs](docs/index.md) walk through the services file, the GitOps repository, promotion, signing, notices and the WaaS UI, each CI, and the reference: every input, variable and command. [`examples`](examples/) has complete setups. WaaS also has a [Terraform workflow](docs/infrastructure.md).
+[The docs](docs/index.md) walk through the services file, the GitOps repository, promotion, signing, notices and the WaaS UI, each CI, and the reference: every input, variable and command. [`examples`](examples/) has complete setups. For Terraform, see [Terraform Flow](https://github.com/rollwright/terraform-flow).
 
 WaaS is before 1.0: inputs and fields may still change between minor versions, and the release notes list every breaking change. Pin `@v0`, or an exact version.
 

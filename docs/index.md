@@ -14,7 +14,6 @@ Read these in order; each is a few minutes.
 | [The WaaS UI](ui.md) | What each environment runs, and every deploy |
 | [GitLab](gitlab.md) | The same deploys from GitLab CI/CD |
 | [Anywhere else](anywhere.md) | Any CI, or a laptop, with the CLI |
-| [Infrastructure](infrastructure.md) | The Terraform workflow |
 
 ## Reference
 

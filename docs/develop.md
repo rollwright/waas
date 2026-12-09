@@ -4,9 +4,8 @@
 
 | Path | Contents |
 |---|---|
-| `.github/workflows/` | The reusable workflows: `waas.yml` (workloads), `iac-workflow-as-a-service.yml` (Terraform) |
+| `.github/workflows/` | The reusable workflows: `waas.yml` |
 | `workflow-templates/workload/` | The workload actions: `plan`, `deploy` and `collect-metrics`, each a few calls of the CLI |
-| `workflow-templates/infrastructure/` | Terraform actions: setup, plan, apply, security scans |
 | `workflow-templates/shared/` | `setup-waas`, `secrets`, gcloud authentication, `slack-notify` |
 | `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deploy.yml` (the child pipeline's jobs) |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and `waas-ui`, and their build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
