@@ -47,6 +47,15 @@ func Key(name, domain string) string {
 	return name + "-" + domain
 }
 
+// Unchanged says why an online plan changes nothing: what the environment
+// runs already, naming the service when there is one.
+func (p *Plan) Unchanged() string {
+	if len(p.Services) == 1 {
+		return p.Services[0].Name() + " in " + p.Name + " runs this image already"
+	}
+	return p.Name + " runs every image already"
+}
+
 // Work are the services that change: those whose action isn't Unchanged,
 // every service for an offline plan.
 func (p *Plan) Work() Entries {

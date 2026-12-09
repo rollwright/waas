@@ -71,7 +71,7 @@ func gitlabPipeline(p services.Plan, includes []string) (string, error) {
 		case p.Deploy && len(p.Services) == 0:
 			why = "no service deploys to " + p.Name
 		case p.Deploy:
-			why = "no changes: " + p.Name + " runs every image already"
+			why = "no changes: " + p.Unchanged()
 		}
 		fmt.Fprintf(&b, "nothing to deploy:\n  script:\n    - echo %s\n", q(why))
 		return b.String(), nil

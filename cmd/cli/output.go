@@ -135,7 +135,7 @@ func planChanges(p *services.Plan) string {
 		}
 	}
 	if len(p.Work()) == 0 {
-		fmt.Fprintf(&b, "\nNo changes: %s runs every image already.\n", p.Name)
+		fmt.Fprintf(&b, "\nNo changes: %s.\n", p.Unchanged())
 		return b.String()
 	}
 	fmt.Fprintf(&b, "\nPlan: %s.\n", totalsLine(p))
@@ -164,7 +164,7 @@ func changesSummary(p *services.Plan) string {
 		fmt.Fprintf(&b, "| %s | `%s` | %s | %s |\n", action, e.Name(), cell(now), cell(then))
 	}
 	if len(p.Work()) == 0 {
-		fmt.Fprintf(&b, "\n**No changes:** %s runs every image already.\n", p.Name)
+		fmt.Fprintf(&b, "\n**No changes:** %s.\n", p.Unchanged())
 	} else {
 		fmt.Fprintf(&b, "\n**Plan:** %s.\n", totalsLine(p))
 	}
