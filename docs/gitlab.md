@@ -4,7 +4,7 @@ WaaS deploys from GitLab CI/CD with the same services file and GitOps repository
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/main/gitlab/waas.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/waas.yml
 
 variables:
   WAAS_GITOPS_REPO: acme/gitops

@@ -5,11 +5,14 @@
 | Path | Contents |
 |---|---|
 | `.github/workflows/` | The reusable workflows: `waas.yml` (workloads), `iac-workflow-as-a-service.yml` (Terraform); `docs/architecture.md` |
-| `workflow-templates/workload/` | Workload actions: loading services, routing, deploying, project templates, GitOps updates, metrics |
+| `workflow-templates/workload/` | The workload actions: `plan`, `deploy` and `collect-metrics`, each a few calls of the CLI |
 | `workflow-templates/infrastructure/` | Terraform actions: setup, plan, apply, security scans |
-| `workflow-templates/shared/` | `setup-waas`, `sign-image` and `verify-image` (cosign), `secrets` (and the Vault wrapper), gcloud authentication, Slack |
-| `cmd/`, `internal/`, `Makefile` | The `waas` CLI and its build |
-| `examples/` | A minimal setup, and a real platform's workflow and catalog |
+| `workflow-templates/shared/` | `setup-waas`, `secrets`, gcloud authentication, `slack-notify` |
+| `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deploy.yml` (the child pipeline's jobs) |
+| `cmd/`, `internal/`, `Makefile` | The `waas` CLI and its build; every decision is here, with tests |
+| `install.sh`, `hack/release.sh` | Installing the CLI anywhere; making a release |
+| `docs/` | The docs: guides, then `reference/` |
+| `examples/` | A minimal setup, GitLab and plain-shell deploys, and a real platform's workflow and catalog |
 | `assets/` | The logo, `waas.svg` |
 
 ## Building and releasing
@@ -30,4 +33,4 @@ To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the 
 - `make release` also moves the major tag (`v1`) to the release, locally; push it once the release is published, so `@v1` never points at a release without its CLI. The workflow can't move it: a release commit changes workflow files, which its token may not push.
 - `setup-waas` installs the CLI that goes with the ref it runs at: a release's own binary at `@v1.2.3`, the latest release at `@v1`, and at `@main` (or any branch or commit) it builds the CLI from its own checkout, so templates and CLI always match.
 
-To add a project type, add its build steps as an action in `workflow-templates/workload/templates/<project_type>/action.yml` and call it from `deploy` for that `project_type`.
+To add a project type, implement `build.Project` in `internal/build` (its build commands, artifacts and image build arguments) and return it from `build.New` for that `project_type`; the deploy action sets up its toolchain.
