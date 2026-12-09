@@ -157,3 +157,47 @@ func TestRun_Preflighted(t *testing.T) {
 		t.Errorf("unchecked: %v", err)
 	}
 }
+
+// TestRun_Planned: a deploy from a plan does what it planned; when the
+// values changed since, the plan is stale and nothing is done.
+func TestRun_Planned(t *testing.T) {
+	ctx := context.Background()
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.Planned = &services.Change{Action: services.Build, Current: "build-1-sha-aaaaaaa", Next: tag}
+	res, err := Run(ctx, r, d)
+	if err != nil || res.Outcome != Built {
+		t.Fatalf("as planned: %+v %v", res, err)
+	}
+
+	r, d, f = setup(t, "build-5-sha-bbbbbbb")
+	r.Planned = &services.Change{Action: services.Build, Current: "build-0-sha-0000000", Next: tag}
+	_, err = Run(ctx, r, d)
+	if err == nil || !strings.Contains(err.Error(), "the plan is stale for api-production: it planned build: build-0-sha-0000000 → "+tag+
+		", and now it would build: build-1-sha-aaaaaaa → "+tag+": plan again") {
+		t.Errorf("stale: %v", err)
+	}
+	if len(f.log) != 0 || len(f.checked) != 0 {
+		t.Errorf("a stale plan did %v, checked %v", f.log, f.checked)
+	}
+
+	// The plan said promote; the environment before has a new image since.
+	r, d, _ = setup(t, "build-6-sha-cccccc0")
+	r.Promote = &Source{Service: "api-staging", Environment: "staging", Repository: reg + "/api-staging"}
+	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
+	r.Planned = &services.Change{Action: services.Promote, Current: "build-1-sha-aaaaaaa", Next: "build-5-sha-bbbbbbb"}
+	if _, err := Run(ctx, r, d); err == nil || !strings.Contains(err.Error(), "stale") {
+		t.Errorf("stale promotion: %v", err)
+	}
+}
+
+func TestChangeString(t *testing.T) {
+	for c, want := range map[services.Change]string{
+		{Action: services.Build, Next: "b"}:                   "build: nothing → b",
+		{Action: services.Promote, Current: "a", Next: "b"}:   "promote: a → b",
+		{Action: services.Unchanged, Current: "a", Next: "a"}: "unchanged: a",
+	} {
+		if got := c.String(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

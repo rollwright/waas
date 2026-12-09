@@ -180,6 +180,7 @@ jobs:
           project_type: ${{ env.PROJECT_TYPE }}
           service: ${{ matrix.service.deploy_name }}
           preflighted: ${{ matrix.service.preflight == true }}
+          planned: ${{ matrix.service.action && toJSON(matrix.service) || '' }}
           gitops: ${{ matrix.service.gitops && toJSON(matrix.service.gitops) || '' }}
           promote: ${{ inputs.promote && matrix.service.promote != false }}
           promote_from_service: ${{ matrix.service.deploy_name_from || '' }}
