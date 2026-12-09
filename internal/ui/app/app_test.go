@@ -56,6 +56,13 @@ func TestRun_BadConfig(t *testing.T) {
 	err = Run(ctx, Config{DatabaseURL: "postgres://nobody@127.0.0.1:1/x?connect_timeout=1", KeysDir: keys}, quiet, nil)
 	assert.ErrorContains(t, err, "deployments table")
 
+	login := filepath.Join(t.TempDir(), "login.yaml")
+	require.NoError(t, os.WriteFile(login, []byte("url: https://w\nproviders: []\n"), 0o600))
+	err = Run(ctx, Config{KeysDir: keys, LoginConfig: login}, quiet, nil)
+	assert.ErrorContains(t, err, "no providers")
+	err = Run(ctx, Config{KeysDir: keys, LoginConfig: login, SessionKey: "short"}, quiet, nil)
+	assert.ErrorContains(t, err, "shorter than 32 bytes")
+
 	err = Run(ctx, Config{KeysDir: keys, Port: "x"}, quiet, nil)
 	assert.ErrorContains(t, err, "a number from 1 to 65535")
 }
@@ -110,4 +117,24 @@ func TestOpenMemory(t *testing.T) {
 	defer closeStore()
 	assert.IsType(t, &store.Memory{}, st)
 	assert.Contains(t, logged.String(), "set --database-url to keep them")
+}
+
+// Without a session key, sessions are signed with a random one, and the log
+// says they won't last.
+func TestSignIn_RandomKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "login.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`url: https://waas.example.com
+providers:
+  - {name: github, type: github, clientID: id, clientSecretEnv: WAAS_TEST_GH, orgs: [acme]}
+`), 0o600))
+	t.Setenv("WAAS_TEST_GH", "s")
+	var logged strings.Builder
+	l, err := signIn(Config{LoginConfig: path}, slog.New(slog.NewTextHandler(&logged, nil)))
+	require.NoError(t, err)
+	require.NotNil(t, l)
+	assert.Contains(t, logged.String(), "set WAAS_UI_SESSION_KEY")
+
+	l, err = signIn(Config{}, quiet)
+	assert.NoError(t, err)
+	assert.Nil(t, l, "no configuration: reading stays open")
 }

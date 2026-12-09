@@ -9,3 +9,12 @@ Open it with: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "w
 Deployments are kept in memory and lost when the pod restarts. To keep them,
 set database.secret.name to a Secret holding a PostgreSQL URL.
 {{- end }}
+{{- if .Values.login.providers }}
+
+People sign in with {{ range $i, $p := .Values.login.providers }}{{ if $i }}, {{ end }}{{ $p.title | default $p.name }}{{ end }}. Each OAuth application's
+callback URL is {{ include "waas-ui.loginURL" . }}/auth/callback/<name>.
+{{- if not .Values.login.sessionKey.secret }}
+Sessions are signed with a random key: everyone signs in again when the pod
+restarts. Set login.sessionKey.secret to keep them.
+{{- end }}
+{{- end }}

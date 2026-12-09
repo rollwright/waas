@@ -14,11 +14,13 @@ import (
 func TestParse(t *testing.T) {
 	var out bytes.Buffer
 	getenv := func(k string) string {
-		return map[string]string{"WAAS_UI_DATABASE_URL": "postgres://db", "WAAS_UI_SERVE_PORT": "9"}[k]
+		return map[string]string{"WAAS_UI_DATABASE_URL": "postgres://db", "WAAS_UI_SERVE_PORT": "9",
+			"WAAS_UI_LOGIN_CONFIG": "/login.yaml", "WAAS_UI_SESSION_KEY": "sk"}[k]
 	}
 	c, err := parse([]string{"--keys-dir", "/k"}, getenv, &out)
 	require.NoError(t, err)
-	assert.Equal(t, app.Config{Port: "9", DatabaseURL: "postgres://db", KeysDir: "/k", Version: "dev"}, c)
+	assert.Equal(t, app.Config{Port: "9", DatabaseURL: "postgres://db", KeysDir: "/k",
+		LoginConfig: "/login.yaml", SessionKey: "sk", Version: "dev"}, c)
 
 	c, err = parse([]string{"-p", "7000"}, func(string) string { return "" }, &out)
 	require.NoError(t, err)

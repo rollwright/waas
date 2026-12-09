@@ -52,6 +52,10 @@ func parse(args []string, getenv func(string) string, out io.Writer) (app.Config
 		"a directory of API keys, one file per key named for it: a mounted Secret ($WAAS_UI_KEYS_DIR)")
 	fs.StringVar(&c.OIDCConfig, "oidc-config", getenv("WAAS_UI_OIDC_CONFIG"),
 		"a file of the OIDC issuers whose tokens are trusted ($WAAS_UI_OIDC_CONFIG)")
+	fs.StringVar(&c.LoginConfig, "login-config", getenv("WAAS_UI_LOGIN_CONFIG"),
+		"a file of the providers people sign in with to read, GitHub or OIDC; without one, reading is open ($WAAS_UI_LOGIN_CONFIG)")
+	// A secret: from the environment only, never a flag.
+	c.SessionKey = getenv("WAAS_UI_SESSION_KEY")
 	version := fs.Bool("version", false, "print the version")
 	if err := fs.Parse(args); err != nil {
 		return c, err

@@ -34,9 +34,41 @@ oidc:
   #       repository_owner: [acme]
   issuers: []
 
-# Reading is not guarded by the UI: put it behind what guards your other
-# internal tools, here through the ingress' annotations (oauth2-proxy's
-# auth-url and auth-signin, basic auth, an allowlist).
+# Who may read: with providers, people sign in to the UI with GitHub (members
+# of an org or a team) or any OIDC provider (GitLab, Google, Keycloak, Entra,
+# Okta) and the claims asked for. Without them, reading is open: put it
+# behind what guards your other internal tools, through the ingress'
+# annotations (oauth2-proxy, basic auth, an allowlist).
+login:
+  # The UI's address, where providers send people back to
+  # (<url>/auth/callback/<name>); default https://<ingress.host>.
+  url: ""
+  # How long a sign-in lasts.
+  sessionHours: 12
+  # A Secret holding the key sessions are signed with, 32 characters or more
+  # (openssl rand -base64 32). Without it, a random one: everyone signs in
+  # again when the pod restarts. More than one replica needs it.
+  sessionKey:
+    secret: ""
+    key: session-key
+  # For example:
+  #   - name: github
+  #     title: GitHub
+  #     type: github
+  #     clientID: Ov23li...
+  #     clientSecret: { secret: waas-ui-login, key: github }
+  #     orgs: [acme]           # or teams: [acme/platform]
+  #   - name: gitlab
+  #     title: GitLab
+  #     type: oidc
+  #     issuer: https://gitlab.com
+  #     clientID: 0a1b...
+  #     clientSecret: { secret: waas-ui-login, key: gitlab }
+  #     claims:
+  #       groups_direct: [acme/platform]
+  # The OAuth application's callback is <url>/auth/callback/<name>.
+  providers: []
+
 ingress:
   enabled: false
   className: nginx

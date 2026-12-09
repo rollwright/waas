@@ -1,7 +1,8 @@
 // Package server is the WaaS UI's HTTP server: pipelines record
 // deployments with POST to api.Record, a path of its own that nothing reads,
 // so it can be exposed without the guard in front of reading; the frontend
-// reads them back, and everything else is the frontend itself.
+// reads them back, signed in when Login is set, and everything else is the
+// frontend itself.
 package server
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/ui/api"
 	"github.com/rollwright/waas/internal/ui/auth"
+	"github.com/rollwright/waas/internal/ui/login"
 	"github.com/rollwright/waas/internal/ui/store"
 )
 
@@ -28,11 +30,36 @@ type Server struct {
 	Store store.Store
 	// Auth decides who may record deployments.
 	Auth auth.Authenticator
+	// Login, when set, signs people in to read: the deployments are served
+	// only with a session. Nil leaves reading open, or to a guard in front.
+	Login *login.Login
 	// Web is the frontend: index.html and its assets.
 	Web fs.FS
 	Log *slog.Logger
 	// Now is the time; nil is time.Now.
 	Now func() time.Time
+}
+
+// read guards h with Login, when set.
+func (s *Server) read(h http.HandlerFunc) http.HandlerFunc {
+	if s.Login == nil {
+		return h
+	}
+	return s.Login.Guard(h)
+}
+
+// me is who reads: without Login, anyone; else the signed-in user, or the
+// providers to sign in with.
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	if s.Login == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"login": false})
+		return
+	}
+	if se, ok := s.Login.Session(r); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"login": true, "user": se.User, "provider": se.Provider})
+		return
+	}
+	writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in to read", "login": true, "providers": s.Login.Providers()})
 }
 
 // Statuses are the statuses a deployment can be recorded with.
@@ -49,9 +76,13 @@ const (
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+api.Record, s.record)
-	mux.HandleFunc("GET "+api.Deployments, s.list)
-	mux.HandleFunc("GET "+api.Summary, s.summary)
-	mux.HandleFunc("GET "+api.Current, s.current)
+	mux.HandleFunc("GET "+api.Deployments, s.read(s.list))
+	mux.HandleFunc("GET "+api.Summary, s.read(s.summary))
+	mux.HandleFunc("GET "+api.Current, s.read(s.current))
+	mux.HandleFunc("GET "+api.Me, s.me)
+	if s.Login != nil {
+		s.Login.Register(mux, s.Log)
+	}
 	mux.HandleFunc(api.Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API")
 	})

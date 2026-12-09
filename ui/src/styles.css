@@ -302,3 +302,44 @@ code {
     fill: CanvasText;
   }
 }
+
+.user {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: 8px;
+}
+.signin {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.signin .card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 340px;
+  padding: 28px;
+}
+.signin .brand {
+  justify-content: center;
+}
+.signin p {
+  text-align: center;
+  margin: 0 0 4px;
+}
+a.button {
+  display: block;
+  text-align: center;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+a.button:hover {
+  text-decoration: none;
+  filter: brightness(1.08);
+}

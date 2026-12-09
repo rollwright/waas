@@ -62,17 +62,52 @@ function query(f: Record<string, string>): string {
   return s ? "?" + s : "";
 }
 
+// SignInNeeded is a read refused for want of a session.
+export class SignInNeeded extends Error {}
+
 async function get<T>(path: string): Promise<T> {
   const resp = await fetch(path, { headers: { Accept: "application/json" } });
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({}));
-    throw new Error(body.error ?? `${resp.status} ${resp.statusText}`);
+    const message = body.error ?? `${resp.status} ${resp.statusText}`;
+    throw resp.status === 401 && body.login ? new SignInNeeded(message) : new Error(message);
   }
   return resp.json();
+}
+
+export interface Provider {
+  name: string;
+  title: string;
+}
+
+// Me is who reads: login false when the UI signs nobody in, else the user,
+// or the providers to sign in with.
+export interface Me {
+  login: boolean;
+  user?: string;
+  provider?: string;
+  providers?: Provider[];
+}
+
+async function me(): Promise<Me> {
+  const resp = await fetch("/api/me", { headers: { Accept: "application/json" } });
+  const body = await resp.json().catch(() => ({}));
+  if (resp.ok || (resp.status === 401 && body.login)) return body;
+  throw new Error(body.error ?? `${resp.status} ${resp.statusText}`);
+}
+
+// signInURL starts signing in with a provider, coming back to this view.
+export const signInURL = (p: Provider) =>
+  "/auth/login/" + encodeURIComponent(p.name) + "?to=" + encodeURIComponent(location.pathname + location.search);
+
+async function signOut() {
+  await fetch("/auth/logout", { method: "POST" });
 }
 
 export const api = {
   deployments: (f: Filters) => get<Deployment[]>("/api/deployments" + query({ ...f, limit: "200" })),
   summary: (f: Filters) => get<Summary>("/api/summary" + query({ ...f })),
   current: () => get<Deployment[]>("/api/current"),
+  me,
+  signOut,
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Deployment, type Filters, type Summary } from "./api";
+import { api, SignInNeeded, type Deployment, type Filters, type Summary } from "./api";
 import { Current, Deployments, Services, Stats } from "./components";
 import { DailyChart } from "./DailyChart";
 
@@ -37,7 +37,9 @@ function rangeStart(since: string): Date | null {
   return new Date(Date.now() - ms + (m[2] === "d" ? 86400e3 : 0));
 }
 
-export function App() {
+// App is the deployments; user, when someone signed in, is shown with a way
+// out, and onSignedOut is told when the session is gone.
+export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => void }) {
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
@@ -54,11 +56,12 @@ export function App() {
       setCurrent(c);
       setError("");
     } catch (e) {
+      if (e instanceof SignInNeeded) return onSignedOut();
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onSignedOut]);
 
   useEffect(() => {
     writeFilters(filters);
@@ -112,6 +115,14 @@ export function App() {
             <button className="link" onClick={() => set({ environment: "", service: "", status: "" })}>
               Clear
             </button>
+          )}
+          {user && (
+            <span className="user">
+              <span className="muted">{user}</span>
+              <button className="link" onClick={() => api.signOut().then(onSignedOut)}>
+                Sign out
+              </button>
+            </span>
           )}
         </div>
       </header>

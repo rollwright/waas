@@ -4,8 +4,10 @@
 # Deployments are kept in memory, and a key is made for the run, so it needs
 # nothing else. PORT is where it serves (default 8080); SEED=1 records thirty
 # sample deployments over ten days, across staging and production, a few
-# failed, so the page has something to show. Ctrl-C stops it, and its data
-# goes with it.
+# failed, so the page has something to show. LOGIN is a login configuration
+# (docs/ui.md, Who may read), to sign in to read; its client secrets come from
+# the environment variables it names. Ctrl-C stops it, and its data goes with
+# it.
 set -eu
 
 port=${PORT:-8080}
@@ -13,7 +15,7 @@ keys=$(mktemp -d)
 key=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 printf %s "$key" > "$keys/local"
 
-bin/waas-ui --keys-dir "$keys" --port "$port" &
+bin/waas-ui --keys-dir "$keys" --port "$port" ${LOGIN:+--login-config "$LOGIN"} &
 ui=$!
 trap 'kill $ui 2>/dev/null; rm -rf "$keys"' EXIT INT TERM
 

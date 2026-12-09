@@ -9,3 +9,15 @@ data:
   oidc.yaml: |
     {{- dict "issuers" .Values.oidc.issuers | toYaml | nindent 4 }}
 {{- end }}
+{{- with .Values.login.providers }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "waas-ui.name" $ }}-login
+  labels:
+    {{- include "waas-ui.labels" $ | nindent 4 }}
+data:
+  login.yaml: |
+    {{- include "waas-ui.loginConfig" $ | nindent 4 }}
+{{- end }}
