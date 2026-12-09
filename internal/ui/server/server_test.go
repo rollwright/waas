@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rollwright/waas/internal/metrics"
+	"github.com/rollwright/waas/internal/ui/api"
 	"github.com/rollwright/waas/internal/ui/auth"
 	"github.com/rollwright/waas/internal/ui/store"
 )
@@ -73,7 +74,7 @@ func deployment(svc, env, status, stamp string) string {
 // What waas metrics record sends is stored with who sent it, and read back.
 func TestRecordAndRead(t *testing.T) {
 	srv := newServer(t, nil, nil)
-	code, body := do(t, "POST", srv.URL+"/api/deployments", "good", deployment("api", "staging", "success", "2026-12-09T11:00:00.000000"))
+	code, body := do(t, "POST", srv.URL+api.Record, "good", deployment("api", "staging", "success", "2026-12-09T11:00:00.000000"))
 	require.Equal(t, http.StatusCreated, code, body)
 	var rec store.Record
 	require.NoError(t, json.Unmarshal([]byte(body), &rec))
@@ -82,23 +83,23 @@ func TestRecordAndRead(t *testing.T) {
 	assert.Equal(t, "built", rec.Outcome)
 
 	// No timestamp: now.
-	code, _ = do(t, "POST", srv.URL+"/api/deployments", "good", deployment("api", "production", "failure", ""))
+	code, _ = do(t, "POST", srv.URL+api.Record, "good", deployment("api", "production", "failure", ""))
 	require.Equal(t, http.StatusCreated, code)
 
-	code, body = do(t, "GET", srv.URL+"/api/deployments?environment=production", "", "")
+	code, body = do(t, "GET", srv.URL+api.Deployments+"?environment=production", "", "")
 	require.Equal(t, http.StatusOK, code)
 	var list []store.Record
 	require.NoError(t, json.Unmarshal([]byte(body), &list))
 	require.Len(t, list, 1)
 	assert.Equal(t, now, list[0].At)
 
-	code, body = do(t, "GET", srv.URL+"/api/current", "", "")
+	code, body = do(t, "GET", srv.URL+api.Current, "", "")
 	require.Equal(t, http.StatusOK, code)
 	require.NoError(t, json.Unmarshal([]byte(body), &list))
 	require.Len(t, list, 1, "the failure isn't what production runs")
 	assert.Equal(t, "staging", list[0].Environment)
 
-	code, body = do(t, "GET", srv.URL+"/api/summary?since=all", "", "")
+	code, body = do(t, "GET", srv.URL+api.Summary+"?since=all", "", "")
 	require.Equal(t, http.StatusOK, code)
 	var sum Summary
 	require.NoError(t, json.Unmarshal([]byte(body), &sum))
@@ -124,13 +125,13 @@ func TestRecord_Refused(t *testing.T) {
 		"too big":          {"good", `{"commit_message":"` + strings.Repeat("x", maxBody) + `"}`, 400, "not a deployment"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			code, body := do(t, "POST", srv.URL+"/api/deployments", tc.token, tc.body)
+			code, body := do(t, "POST", srv.URL+api.Record, tc.token, tc.body)
 			assert.Equal(t, tc.code, code, body)
 			assert.Contains(t, body, tc.want)
 			assert.NotContains(t, body, "evil")
 		})
 	}
-	_, body := do(t, "GET", srv.URL+"/api/deployments?since=all", "", "")
+	_, body := do(t, "GET", srv.URL+api.Deployments+"?since=all", "", "")
 	assert.Equal(t, "[]\n", body, "nothing stored")
 }
 
@@ -142,7 +143,7 @@ func TestList_Query(t *testing.T) {
 	}
 	srv := newServer(t, st, nil)
 	count := func(q string) int {
-		code, body := do(t, "GET", srv.URL+"/api/deployments"+q, "", "")
+		code, body := do(t, "GET", srv.URL+api.Deployments+q, "", "")
 		require.Equal(t, http.StatusOK, code, body)
 		var l []store.Record
 		require.NoError(t, json.Unmarshal([]byte(body), &l))
@@ -156,12 +157,12 @@ func TestList_Query(t *testing.T) {
 	assert.Equal(t, 0, count("?since=all&service=web"))
 
 	for _, q := range []string{"?since=soon", "?since=-1h", "?since=0d", "?limit=0", "?limit=x"} {
-		code, _ := do(t, "GET", srv.URL+"/api/deployments"+q, "", "")
+		code, _ := do(t, "GET", srv.URL+api.Deployments+q, "", "")
 		assert.Equal(t, http.StatusBadRequest, code, q)
 	}
-	code, _ := do(t, "GET", srv.URL+"/api/summary?since=soon", "", "")
+	code, _ := do(t, "GET", srv.URL+api.Summary+"?since=soon", "", "")
 	assert.Equal(t, http.StatusBadRequest, code)
-	code, _ = do(t, "GET", srv.URL+"/api/nothing", "", "")
+	code, _ = do(t, "GET", srv.URL+api.Prefix+"nothing", "", "")
 	assert.Equal(t, http.StatusNotFound, code)
 }
 
@@ -181,10 +182,10 @@ func (*broken) Ping(context.Context) error                                 { ret
 
 func TestStoreDown(t *testing.T) {
 	srv := newServer(t, &broken{}, nil)
-	code, body := do(t, "POST", srv.URL+"/api/deployments", "good", deployment("a", "b", "success", ""))
+	code, body := do(t, "POST", srv.URL+api.Record, "good", deployment("a", "b", "success", ""))
 	assert.Equal(t, http.StatusInternalServerError, code)
 	assert.NotContains(t, body, "connection refused")
-	for _, p := range []string{"/api/deployments", "/api/summary", "/api/current"} {
+	for _, p := range []string{api.Deployments, api.Summary, api.Current} {
 		code, _ := do(t, "GET", srv.URL+p, "", "")
 		assert.Equal(t, http.StatusInternalServerError, code, p)
 	}
@@ -250,14 +251,24 @@ func TestSummarize(t *testing.T) {
 	assert.Equal(t, 60.0, s.AvgDuration, "successes only")
 	assert.Equal(t, []Day{{Day: "2026-12-08", Succeeded: 2, Failed: 1, Cancelled: 1}, {Day: "2026-12-09", Succeeded: 1}}, s.ByDay)
 	require.Len(t, s.ByService, 2)
-	api := s.ByService[0]
-	assert.Equal(t, "api", api.Service)
-	assert.Equal(t, 3, api.Total)
-	assert.Equal(t, 1, api.Failed)
-	assert.Equal(t, 60.0, api.AvgDuration)
-	assert.Equal(t, 30, api.Last.Duration, "the newest")
+	first := s.ByService[0]
+	assert.Equal(t, "api", first.Service)
+	assert.Equal(t, 3, first.Total)
+	assert.Equal(t, 1, first.Failed)
+	assert.Equal(t, 60.0, first.AvgDuration)
+	assert.Equal(t, 30, first.Last.Duration, "the newest")
 
 	empty := Summarize(nil)
 	assert.Equal(t, 0.0, empty.SuccessRate)
 	assert.NotNil(t, empty.ByDay)
+}
+
+// The record path only takes writes: nothing is read back from it, so it can
+// be exposed without the guard in front of reading.
+func TestRecordPathWriteOnly(t *testing.T) {
+	srv := newServer(t, &store.Memory{}, nil)
+	code, _ := do(t, "GET", srv.URL+api.Record, "", "")
+	assert.Equal(t, http.StatusNotFound, code)
+	code, _ = do(t, "POST", srv.URL+api.Deployments, "good", deployment("a", "b", "success", ""))
+	assert.Equal(t, http.StatusNotFound, code, "deployments are read here, recorded at /api/record")
 }

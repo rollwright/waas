@@ -1,6 +1,6 @@
 name: 'Collect Deployment Metrics'
 description: >-
-  Records one service's deploy (waas metrics record): a POST to the WaaS UI at <waas_api_url>/api/deployments, or to
+  Records one service's deploy (waas metrics record): a POST to the WaaS UI at <waas_api_url>/api/record, or to
   waas_metrics_url as it is, an endpoint of your own; one or the other. Signed in with waas_api_key or, without one,
   the job's OIDC token (id-token: write). The commit, who started the run, the commit's message and the run's link
   come from the run. Neither URL: nothing is recorded.

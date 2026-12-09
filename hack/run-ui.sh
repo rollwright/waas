@@ -32,7 +32,7 @@ if [ "${SEED:-}" = 1 ]; then
     svc=$(echo "$services" | cut -d' ' -f$((i % 5 + 1)))
     status=success; [ $((i % 7)) -eq 3 ] && status=failure
     at=$(date -u -d "-$((i / 3)) day" +%Y-%m-%dT%H:%M:%S.000000 2>/dev/null || date -u -v-$((i / 3))d +%Y-%m-%dT%H:%M:%S.000000)
-    curl -fs -o /dev/null -X POST "http://localhost:$port/api/deployments" \
+    curl -fs -o /dev/null -X POST "http://localhost:$port/api/record" \
       -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
       -d "{\"environment\":\"$env\",\"service\":\"$svc-acme-$env\",\"service_type\":\"backend\",\"status\":\"$status\",\"outcome\":\"built\",\"duration_seconds\":$((60 + i * 7)),\"timestamp\":\"$at\",\"commit_hash\":\"abc$((1000 + i))\",\"commit_author\":\"dev\",\"commit_message\":\"Change $i\",\"run_url\":\"https://ci.example/runs/$i\",\"image_tag\":\"build-$i-sha-abc$((1000 + i))\",\"run_id\":\"$i\",\"triggered_by\":\"dev\"}"
     i=$((i + 1))

@@ -31,7 +31,7 @@ func recordCmd(getCI func() ci.Context) *cobra.Command {
 		Use:   "record",
 		Short: "record one service's deploy",
 		Long: `Records one service's deploy: a POST of JSON to the WaaS UI at --url (its
-/api/deployments), or to --metrics-url as it is, an endpoint of your own;
+/api/record), or to --metrics-url as it is, an endpoint of your own;
 one or the other, not both. It signs in as Authorization: Bearer with --key
 when one is set; without one, with the CI's OIDC token for --audience
 (default waas-ui):

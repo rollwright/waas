@@ -55,7 +55,7 @@ ingress:
   tls: { secretName: waas-ui-tls }
 ```
 
-The chart's [`values.yaml`](../charts/waas-ui/values.yaml) lists every option. Without `database`, it runs in memory, and one replica only: each pod would keep its own. The pod runs as non-root on a read-only filesystem; `/readyz` (the database answers) is its readiness and `/healthz` its liveness, so a database outage takes it out of service without restarting it.
+The chart's [`values.yaml`](../charts/waas-ui/values.yaml) lists every option. Without `database`, it runs in memory, and one replica only: each pod would keep its own. The ingress' annotations guard reading; pipelines record at `/api/record`, which gets an Ingress of its own without them (`ingress.record`), so the guard doesn't stop them and the UI checks their key or token. The pod runs as non-root on a read-only filesystem; `/readyz` (the database answers) is its readiness and `/healthz` its liveness, so a database outage takes it out of service without restarting it.
 
 ## Run it
 
@@ -132,7 +132,7 @@ A key, when set, is sent instead of a token.
 
 | | |
 | --- | --- |
-| `POST /api/deployments` | Records a deployment, as `waas metrics record` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required |
+| `POST /api/record` | Records a deployment, as `waas metrics record` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required. Write-only: the one path pipelines need, so it can skip the guard in front of reading (see the chart's `ingress.record`) |
 | `GET /api/deployments` | Deployments, newest first. `environment`, `service`, `status`, `since` (`24h`, `7d`, `30d` by default, or `all`) and `limit` (500 by default) |
 | `GET /api/summary` | Counts, success rate, average duration, deploys per day and per service, for the same filters |
 | `GET /api/current` | Each environment's latest successful deploy of each service |

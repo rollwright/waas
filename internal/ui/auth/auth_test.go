@@ -16,13 +16,15 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rollwright/waas/internal/ui/api"
 )
 
 // key is a request sending k as its bearer.
 func key(k string) *http.Request { return request("Authorization", "Bearer "+k) }
 
 func request(header, value string) *http.Request {
-	r := httptest.NewRequest(http.MethodPost, "/api/deployments", nil)
+	r := httptest.NewRequest(http.MethodPost, api.Record, nil)
 	if header != "" {
 		r.Header.Set(header, value)
 	}

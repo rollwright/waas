@@ -62,7 +62,7 @@ func TestEndpoint(t *testing.T) {
 		name, ui, url, want, err string
 	}{
 		{name: "neither", want: ""},
-		{name: "the WaaS UI", ui: "https://waas.example/", want: "https://waas.example/api/deployments"},
+		{name: "the WaaS UI", ui: "https://waas.example/", want: "https://waas.example/api/record"},
 		{name: "your own, as it is", url: "https://metrics.example/hooks/deploys", want: "https://metrics.example/hooks/deploys"},
 		{name: "both", ui: "https://waas.example", url: "https://metrics.example/x", err: "both set"},
 	} {
