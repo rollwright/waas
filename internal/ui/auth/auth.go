@@ -1,6 +1,7 @@
 // Package auth decides who is writing to the WaaS UI: a pipeline sending
 // an API key or its CI's OIDC token, either as Authorization: Bearer.
-// Reading is guarded in front of the UI, not here.
+// Reading is guarded by package login, when people sign in, or in front of
+// the UI.
 package auth
 
 import (

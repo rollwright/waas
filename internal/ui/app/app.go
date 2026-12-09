@@ -4,6 +4,8 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rollwright/waas/internal/ui/auth"
+	"github.com/rollwright/waas/internal/ui/login"
 	"github.com/rollwright/waas/internal/ui/server"
 	"github.com/rollwright/waas/internal/ui/store"
 	"github.com/rollwright/waas/internal/ui/web"
@@ -34,6 +37,12 @@ type Config struct {
 	KeysDir string
 	// OIDCConfig is a file of trusted OIDC issuers (see auth.OIDCConfig).
 	OIDCConfig string
+	// LoginConfig is a file of the providers people sign in with to read
+	// (see login.Config); empty leaves reading open.
+	LoginConfig string
+	// SessionKey signs sessions, at least 32 characters; empty is a random
+	// one, so sessions end when the UI restarts and hold on one replica only.
+	SessionKey string
 	Version    string
 }
 
@@ -75,6 +84,10 @@ func Run(ctx context.Context, c Config, log *slog.Logger, ready func(addr string
 	if err != nil {
 		return err
 	}
+	l, err := signIn(c, log)
+	if err != nil {
+		return err
+	}
 	st, closeStore, err := open(ctx, c.DatabaseURL, log)
 	if err != nil {
 		return err
@@ -82,7 +95,7 @@ func Run(ctx context.Context, c Config, log *slog.Logger, ready func(addr string
 	defer closeStore()
 
 	srv := &http.Server{
-		Handler:           (&server.Server{Store: st, Auth: a, Web: web.FS(), Log: log}).Handler(),
+		Handler:           (&server.Server{Store: st, Auth: a, Login: l, Web: web.FS(), Log: log}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -124,6 +137,30 @@ func authenticator(c Config, log *slog.Logger) (auth.Either, error) {
 		}
 	}
 	return a, nil
+}
+
+// signIn is how people sign in to read, when c configures it.
+func signIn(c Config, log *slog.Logger) (*login.Login, error) {
+	if c.LoginConfig == "" {
+		return nil, nil
+	}
+	key := []byte(c.SessionKey)
+	if len(key) == 0 {
+		log.Warn("sessions are signed with a random key: they end when the UI restarts and hold on this replica only; set WAAS_UI_SESSION_KEY to keep them")
+		b := make([]byte, 32)
+		_, _ = rand.Read(b)
+		key = []byte(base64.RawStdEncoding.EncodeToString(b))
+	}
+	l, err := login.Load(c.LoginConfig, key)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(l.Providers()))
+	for _, p := range l.Providers() {
+		names = append(names, p.Name)
+	}
+	log.Info("sign-in", "providers", names)
+	return l, nil
 }
 
 // open is the store at url, and how to close it.

@@ -20,6 +20,9 @@ spec:
       annotations:
         {{- /* A changed issuer list rolls the pods: the file is read at start. */}}
         checksum/oidc: {{ .Values.oidc.issuers | toJson | sha256sum }}
+        {{- if .Values.login.providers }}
+        checksum/login: {{ include "waas-ui.loginConfig" . | sha256sum }}
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -47,13 +50,34 @@ spec:
             {{- if .Values.oidc.issuers }}
             - --oidc-config=/etc/waas-ui/oidc/oidc.yaml
             {{- end }}
-          {{- with .Values.database.secret.name }}
+            {{- if .Values.login.providers }}
+            - --login-config=/etc/waas-ui/login/login.yaml
+            {{- end }}
+          {{- if or .Values.database.secret.name .Values.login.providers }}
           env:
+            {{- with .Values.database.secret.name }}
             - name: WAAS_UI_DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: {{ . }}
                   key: {{ $.Values.database.secret.key }}
+            {{- end }}
+            {{- if .Values.login.providers }}
+            {{- with .Values.login.sessionKey.secret }}
+            - name: WAAS_UI_SESSION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.login.sessionKey.key }}
+            {{- end }}
+            {{- range .Values.login.providers }}
+            - name: {{ include "waas-ui.clientSecretEnv" .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .clientSecret.secret }}
+                  key: {{ .clientSecret.key }}
+            {{- end }}
+            {{- end }}
           {{- end }}
           ports:
             - name: http
@@ -87,6 +111,11 @@ spec:
               mountPath: /etc/waas-ui/oidc
               readOnly: true
             {{- end }}
+            {{- if .Values.login.providers }}
+            - name: login
+              mountPath: /etc/waas-ui/login
+              readOnly: true
+            {{- end }}
       volumes:
         {{- if .Values.keys.secret }}
         - name: keys
@@ -97,6 +126,11 @@ spec:
         - name: oidc
           configMap:
             name: {{ include "waas-ui.name" . }}-oidc
+        {{- end }}
+        {{- if .Values.login.providers }}
+        - name: login
+          configMap:
+            name: {{ include "waas-ui.name" . }}-login
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

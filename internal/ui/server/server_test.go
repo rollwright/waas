@@ -19,6 +19,7 @@ import (
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/ui/api"
 	"github.com/rollwright/waas/internal/ui/auth"
+	"github.com/rollwright/waas/internal/ui/login"
 	"github.com/rollwright/waas/internal/ui/store"
 )
 
@@ -41,11 +42,16 @@ func (tokenAuth) Authenticate(r *http.Request) (auth.Identity, error) {
 
 func newServer(t *testing.T, st store.Store, web fstest.MapFS) *httptest.Server {
 	t.Helper()
-	if st == nil {
-		st = &store.Memory{}
+	return serve(t, &Server{Store: st, Web: web})
+}
+
+// serve serves s, with tokenAuth, a quiet log and a fixed time.
+func serve(t *testing.T, s *Server) *httptest.Server {
+	t.Helper()
+	if s.Store == nil {
+		s.Store = &store.Memory{}
 	}
-	s := &Server{Store: st, Auth: tokenAuth{}, Web: web, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now: func() time.Time { return now }}
+	s.Auth, s.Log, s.Now = tokenAuth{}, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return now }
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	return srv
@@ -271,4 +277,50 @@ func TestRecordPathWriteOnly(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 	code, _ = do(t, "POST", srv.URL+api.Deployments, "good", deployment("a", "b", "success", ""))
 	assert.Equal(t, http.StatusNotFound, code, "deployments are read here, recorded at /api/record")
+}
+
+// Without Login, reading is open, and the frontend is told there's no
+// signing in.
+func TestMe_NoLogin(t *testing.T) {
+	srv := newServer(t, nil, nil)
+	code, body := do(t, "GET", srv.URL+api.Me, "", "")
+	assert.Equal(t, http.StatusOK, code)
+	assert.JSONEq(t, `{"login":false}`, body)
+	code, _ = do(t, "GET", srv.URL+api.Deployments, "", "")
+	assert.Equal(t, http.StatusOK, code)
+	code, _ = do(t, "GET", srv.URL+api.SignIn+"github", "", "")
+	assert.Equal(t, http.StatusNotFound, code, "no sign-in routes")
+}
+
+// With Login, reading takes a session; recording, health and the frontend
+// don't.
+func TestLogin_GuardsReading(t *testing.T) {
+	l, err := login.New(login.Config{URL: "https://waas.example.com", Providers: []login.ProviderConfig{{
+		Name: "github", Title: "GitHub", Type: "github", ClientID: "id", ClientSecretEnv: "GH", Orgs: []string{"acme"},
+	}}}, []byte(strings.Repeat("k", 32)), func(string) string { return "s" })
+	require.NoError(t, err)
+	srv := serve(t, &Server{Login: l, Web: fstest.MapFS{"index.html": {Data: []byte("<html>")}}})
+
+	for _, path := range []string{api.Deployments, api.Summary, api.Current} {
+		code, body := do(t, "GET", srv.URL+path, "", "")
+		assert.Equal(t, http.StatusUnauthorized, code, path)
+		assert.JSONEq(t, `{"error":"sign in to read","login":true}`, body, path)
+	}
+	code, body := do(t, "GET", srv.URL+api.Me, "", "")
+	assert.Equal(t, http.StatusUnauthorized, code)
+	assert.JSONEq(t, `{"error":"sign in to read","login":true,"providers":[{"name":"github","title":"GitHub"}]}`, body)
+
+	code, _ = do(t, "POST", srv.URL+api.Record, "good", deployment("api", "staging", "success", ""))
+	assert.Equal(t, http.StatusCreated, code, "pipelines record with keys and tokens, not sessions")
+	for _, path := range []string{"/healthz", "/readyz", "/"} {
+		code, _ = do(t, "GET", srv.URL+path, "", "")
+		assert.Equal(t, http.StatusOK, code, path)
+	}
+
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get(srv.URL + api.SignIn + "github")
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusFound, resp.StatusCode)
+	assert.True(t, strings.HasPrefix(resp.Header.Get("Location"), "https://github.com/login/oauth/authorize?"))
 }

@@ -12,3 +12,19 @@ ingress:
   host: waas.example.com
   annotations: { cert-manager.io/cluster-issuer: letsencrypt }
   tls: { secretName: waas-ui-tls }
+login:
+  sessionKey: { secret: waas-ui-login }
+  providers:
+    - name: github
+      title: GitHub
+      type: github
+      clientID: Ov23li
+      clientSecret: { secret: waas-ui-login, key: github }
+      orgs: [acme]
+    - name: gitlab
+      title: GitLab
+      type: oidc
+      issuer: https://gitlab.com
+      clientID: 0a1b
+      clientSecret: { secret: waas-ui-login, key: gitlab }
+      claims: { groups_direct: [acme/platform] }
