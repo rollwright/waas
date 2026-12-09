@@ -6,8 +6,10 @@
 #   variables:
 #     WAAS_GITOPS_REPO: acme/gitops
 #
-# waas-plan reads the services file and runs waas plan, which says what each
-# service will do (unchanged, promoted or built) and checks the pushes;
+# waas-plan reads the services file and runs waas trigger, which says whether
+# the push delivers (its environment's deliver_on: by default only a merged
+# merge request's commit), then waas plan, which says what each service will
+# do (unchanged, promoted or built) and checks the pushes;
 # waas-deliver runs the child pipeline it writes: a job per service that
 # changes (waas deliver --plan), then one notice for the run. Every setting is a variable below; set yours in
 # .gitlab-ci.yml or the project's CI/CD variables. Secrets (GIT_TOKEN,
@@ -43,6 +45,9 @@ variables:
   # registry, as terraform plan does: only what changes delivers. It signs in
   # as the deliveries do: the secrets, then WAAS_BEFORE_DELIVER (docker login).
   WAAS_PLAN_OFFLINE: 'false'
+  # deliver_on: merged asks GitLab's API which merge request a push merged,
+  # with WAAS_GITLAB_TOKEN (a token that reads the project, as a CI/CD
+  # variable); without it, the commit's message is read ("See merge request").
   # waas secrets load's arguments, and the names it loads:
   # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
   # (signed in with WAAS_ID_TOKEN), or "--from gcp --gcp-project …".
@@ -78,21 +83,21 @@ waas-plan:
       aud: $WAAS_ID_TOKEN_AUDIENCE
   script:
     - |
-      if [ "$WAAS_PLAN_OFFLINE" = true ]; then
-        eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
-      else
-        eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
-        eval "${WAAS_BEFORE_DELIVER:-}"
-      fi
-    - |
       dir="$WAAS_SERVICES_DIR"
       if [ "$WAAS_SERVICES_FROM" = gitops ]; then
+        eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
         waas gitops clone "$WAAS_GITOPS_REPO" .waas-gitops --gitops-host "$WAAS_GITOPS_HOST" \
           --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
         dir=".waas-gitops/$WAAS_SERVICES_DIR"
       fi
+      # Whether this push delivers at all, before anything costly: the
+      # branch's environment and its deliver_on. Not delivering, the plan is
+      # offline: it delivers nowhere, and the child pipeline does nothing.
       set -- --offline
-      if [ "$WAAS_PLAN_OFFLINE" != true ]; then
+      if waas trigger -f "$dir/$CI_PROJECT_NAME" --catalog "$dir/$WAAS_SERVICES_CATALOG" \
+          --monorepo="$WAAS_MONOREPO" | grep -q '"deliver": true' && [ "$WAAS_PLAN_OFFLINE" != true ]; then
+        eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
+        eval "${WAAS_BEFORE_DELIVER:-}"
         set -- --gitops-repo "$WAAS_GITOPS_REPO" --gitops-host "$WAAS_GITOPS_HOST" \
           --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
       fi

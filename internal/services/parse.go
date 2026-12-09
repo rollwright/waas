@@ -97,7 +97,7 @@ func Parse(path string, raw []byte) (*File, error) {
 		return nil, &Invalid{Path: path, Problems: []string{err.Error()}}
 	}
 
-	f := &File{Path: path, DefaultEnvironments: DefaultEnvironments, Repositories: map[string]Entry{}}
+	f := &File{Path: path, DefaultEnvironments: DefaultEnvironments, Repositories: map[string]Entry{}, DeliverOn: defaultDeliverOn()}
 	inv := &Invalid{Path: path}
 	root := object{m: doc, add: inv.add}
 
@@ -199,12 +199,15 @@ func parseRepositories(root object) map[string]Entry {
 	return out
 }
 
-// parseMetadata reads "metadata" into f: environments, signing and the
-// default environments.
+// parseMetadata reads "metadata" into f: environments, signing, the
+// default environments and which pushes deliver.
 func parseMetadata(f *File, md object) {
 	f.Environments = parseEnvironments(md)
 	f.Signing = parseSigning(md)
 	f.DefaultEnvironments = defaultEnvironments(md, f.Environments)
+	if on := parseDeliverOn(md, "deliver_on"); on != nil {
+		f.DeliverOn = on
+	}
 }
 
 // defaultEnvironments is metadata.default_environments when it is set,

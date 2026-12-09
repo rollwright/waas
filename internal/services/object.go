@@ -3,7 +3,6 @@ package services
 import (
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // object is an object of the services file whose keys WaaS reads itself.
@@ -88,6 +87,22 @@ func (o object) Text(key string) string {
 	return s
 }
 
+// TextOrObject is the text at key, or the object there (obj non-nil): a
+// setting with a shorthand. Neither, both are zero, the problem reported
+// ("<At.key> must be <want>").
+func (o object) TextOrObject(key, want string) (text string, obj *object) {
+	switch v := o.m[key].(type) {
+	case nil:
+		return "", nil
+	case string:
+		return v, nil
+	case map[string]any:
+		return "", &object{At: o.path(key), m: v, add: o.add}
+	}
+	o.add("%s must be %s", o.path(key), want)
+	return "", nil
+}
+
 // BoolOr is the true or false at key, def when it is unset.
 func (o object) BoolOr(key string, def bool) bool {
 	if !o.Has(key) {
@@ -107,17 +122,6 @@ func (o object) Bool(key string) bool {
 		o.add("%s must be true or false", o.path(key))
 	}
 	return b
-}
-
-// OneOf is the text at key when it is one of allowed (or unset: ""), else
-// "" with the problem reported.
-func (o object) OneOf(key string, allowed ...string) string {
-	s := o.Text(key)
-	if s == "" || slices.Contains(allowed, s) {
-		return s
-	}
-	o.add("%s is %q: it must be %s", o.path(key), s, strings.Join(allowed, " or "))
-	return ""
 }
 
 // Object is the object at key; ok false when unset or not one (reported:

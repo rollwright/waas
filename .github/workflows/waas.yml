@@ -91,8 +91,6 @@ jobs:
   # Step 1: Plan
   # -----------------------------
   plan:
-    if: >
-      contains(github.event.head_commit.message, 'Merge pull request #')
     runs-on: ubuntu-latest
     # Without Vault, GIT_TOKEN comes from the caller's secrets (secrets: inherit)
     env:

@@ -56,12 +56,38 @@ A services file lists what a repository delivers. It lives in the GitOps reposit
 }
 ```
 
-- A push to an environment's branch delivers there; a push to any other branch delivers nothing.
+- A push to an environment's branch delivers there, as its `deliver_on` allows (below); a push to any other branch delivers nothing.
 - `domain` completes each service's values key, `<name>-<domain>` (the name alone when it is empty); `build_configuration` is passed to the build.
 - The order is the promotion path: an environment can promote the image the one before it built.
 - A repository whose branches differ maps its own in `repositories.<repository>.branches`, an object of branch to environment: `{ "develop": "staging", "main": "production" }`. It replaces the file's branches for that repository; an environment it doesn't map gets nothing from it.
 
 Without `metadata.environments`, or without a services file, there are two: staging on `dev` and production on `main`, each named as its domain and built as `Release`. [`examples`](../examples/) has complete files.
+
+### Which pushes deliver
+
+`deliver_on` says which pushes to an environment's branch deliver: those that meet every condition it sets.
+
+- `merged`: only the commit a merged pull request (or GitLab merge request) made. A direct push to the branch delivers nothing.
+- `message`: only a commit whose message `contains` some text, `starts_with` it, or `matches` a regular expression; every one set must hold.
+
+Two shorthands cover the usual cases: `merged` is `{ "merged": true }`, the default, and `push` is `{}`, every push. An environment's own `deliver_on` wins, then `metadata.deliver_on`, then `merged`:
+
+```yaml
+metadata:
+  deliver_on: merged          # every environment that doesn't say; merged when unset
+  environments:
+    - name: staging
+      branch: dev
+      deliver_on: push        # staging takes every push to dev
+    - name: production
+      branch: main
+      deliver_on:             # production: merged pull requests that ask for it
+        merged: true
+        message:
+          contains: "[deliver]"
+```
+
+The message is checked first, so a push it rules out never asks the forge. `waas trigger` decides it, first thing in a run, so a push that doesn't deliver stops before any secret is loaded; `waas plan` applies the same rule. Whether a commit is a merged request's is asked of the forge: GitHub's API with the job's token (the caller grants `pull-requests: read`), GitLab's with `WAAS_GITLAB_TOKEN`. Without that, the commit's message is read: GitHub's `Merge pull request #N` and squashed `title (#N)`, GitLab's `See merge request`. `WAAS_MERGED` (`true` or `false`) says so instead, for any other CI.
 
 ## Repositories
 

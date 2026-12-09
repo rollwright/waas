@@ -40,6 +40,10 @@ type Context interface {
 	// IDToken is the run's OIDC token for audience ("" is the CI's default
 	// audience), for signing in to Vault or a cloud without a stored secret.
 	IDToken(ctx context.Context, audience string) (string, error)
+	// Merged says whether the run's commit is the one a merged pull or
+	// merge request made: asked of the forge where it can be, else read
+	// from the commit's message.
+	Merged(ctx context.Context) (bool, error)
 	// SetEnv makes values environment variables for the steps after this
 	// one, each masked in the log but those named in visible: addresses,
 	// not secrets, shown where they're printed. set is false when this CI

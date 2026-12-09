@@ -5,6 +5,7 @@ The work on data (reading the services file, deciding what a repository delivers
 ```bash
 waas validate -f services
 waas matrix -f services/shop --catalog services/services --repository shop
+waas trigger -f services/shop --catalog services/services --repository shop --branch main
 waas plan -f services/shop --catalog services/services --repository shop --branch dev
 waas test --phase pre_build -f services/shop --service web
 waas build --type nx --nx-project web --environment staging
@@ -15,7 +16,8 @@ waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.co
 ```
 
 - `validate` checks a services file and reports every problem.
-- `plan` is what a push delivers: the environment its branch takes (name, domain, build configuration), the services there, and the environment it can promote from, from the services file. Online (the default), it then works like `terraform plan`. It reads the GitOps repository (`--gitops-repo` or `--gitops-dir`) and the commits, and gives each service its `action` (`unchanged`, `promote` or `build`) with its `current` and `next` image. It checks the pushes of those that change (`--registry`, `$ARTIFACT_REGISTRY`) and marks them `preflight`. The matrix holds only what changes, and `deliver` is false when nothing does. `--offline` uses the services file alone.
+- `trigger` says whether a push delivers, before anything costly: the environment its branch takes and that environment's `deliver_on` (`merged`, the default, `push`, or conditions on merging and the commit's message; see [Which pushes deliver](../services-file.md#which-pushes-deliver)). Whether the commit is a merged request's is asked of GitHub (`$WAAS_GITHUB_TOKEN`) or GitLab (`$WAAS_GITLAB_TOKEN`), else read from its message; `--merged` (`$WAAS_MERGED`) says so instead. It outputs `deliver`, `environment` and `trigger`, why.
+- `plan` is what a push delivers: the environment its branch takes (name, domain, build configuration), the services there, and the environment it can promote from, from the services file. Online (the default), it then works like `terraform plan`. It reads the GitOps repository (`--gitops-repo` or `--gitops-dir`) and the commits, and gives each service its `action` (`unchanged`, `promote` or `build`) with its `current` and `next` image. It checks the pushes of those that change (`--registry`, `$ARTIFACT_REGISTRY`) and marks them `preflight`. The matrix holds only what changes, and `deliver` is false when nothing does, or when the environment's `deliver_on` doesn't take the push (as `trigger`). `--offline` uses the services file alone.
 - `matrix` prints what a repository delivers in every environment.
 - `gitops` clones the GitOps repository (`clone`, signed in with `$GIT_TOKEN` in a header, never the URL), and finds, reads and writes a service's image in the GitOps repository (see [How it is written](../gitops.md#how-it-is-written)).
 - `promote decide` says whether an environment takes the image the one before it runs (see [Promotion](../promotion.md)).

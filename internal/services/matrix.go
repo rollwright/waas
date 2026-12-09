@@ -108,6 +108,7 @@ func Resolve(r Request) (*Matrix, error) {
 	if len(m.Routes) == 0 {
 		m.Routes = defaultRoutes()
 	}
+	m.Routes = deliverOn(m.Routes, f.DeliverOn)
 	m.Signing = f.Signing
 	envs := r.Environments
 	if len(envs) == 0 {
@@ -132,7 +133,7 @@ func Resolve(r Request) (*Matrix, error) {
 
 func byName(r Request) *Matrix {
 	one := Entries{{"name": r.Service}}
-	m := &Matrix{Monorepo: r.Monorepo, All: one, Environments: map[string]Entries{}, Routes: defaultRoutes()}
+	m := &Matrix{Monorepo: r.Monorepo, All: one, Environments: map[string]Entries{}, Routes: deliverOn(defaultRoutes(), defaultDeliverOn())}
 	if !r.Monorepo {
 		m.Service = r.Service
 	}

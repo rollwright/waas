@@ -26,6 +26,9 @@ type Environment struct {
 	Domain string `json:"domain,omitempty"`
 	// BuildConfiguration is the build configuration (e.g. .NET's Release).
 	BuildConfiguration string `json:"build_configuration,omitempty"`
+	// DeliverOn is which pushes to Branch deliver. Unset in the file,
+	// metadata.deliver_on, else DefaultDeliverOn.
+	DeliverOn *DeliverOn `json:"deliver_on,omitempty"`
 	// Values is where the environment's services are written in the GitOps
 	// repository, over DefaultValues; nil, the default.
 	Values *Values `json:"-"`
@@ -33,12 +36,14 @@ type Environment struct {
 type Environments []Environment
 
 // parseEnvironments reads metadata.environments: each needs a name, names
-// and branches are unique, and every field is text.
+// and branches are unique, every field is text, and deliver_on is a rule
+// (parseDeliverOn).
 func parseEnvironments(md object) Environments {
 	var out Environments
 	names, branches := map[string]bool{}, map[string]string{}
 	for _, o := range md.Objects("environments", "a list", "an object") {
-		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"), BuildConfiguration: o.Text("build_configuration")}
+		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"),
+			BuildConfiguration: o.Text("build_configuration"), DeliverOn: parseDeliverOn(o, "deliver_on")}
 		e.Values = parseValues(o, "values")
 		switch {
 		case e.Name == "":
@@ -53,6 +58,16 @@ func parseEnvironments(md object) Environments {
 		out = append(out, e)
 	}
 	return out
+}
+
+// deliverOn are envs with each one's DeliverOn set: its own, else def.
+func deliverOn(envs Environments, def *DeliverOn) Environments {
+	for i := range envs {
+		if envs[i].DeliverOn == nil {
+			envs[i].DeliverOn = def
+		}
+	}
+	return envs
 }
 
 // checkBranches reads each repository's "branches", an object of branch →
@@ -140,8 +155,11 @@ func defaultRoutes() Environments {
 
 // Route is where a push to a branch delivers.
 type Route struct {
-	// Deliver is false when no environment takes the branch.
+	// Deliver is false when no environment takes the branch, or when it
+	// takes only merged pull requests and this push isn't one (Admit).
 	Deliver bool `json:"deliver"`
+	// Trigger says why the push delivers or doesn't, once admitted.
+	Trigger string `json:"trigger,omitempty"`
 	Environment
 	// PromoteFrom is the environment before this one, whose image this one
 	// can promote; nil for the first.

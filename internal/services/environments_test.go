@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -180,14 +181,120 @@ func TestResolve_DefaultRoutesAreACopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(m.Routes, DefaultRoutes) {
+	resolved := deliverOn(defaultRoutes(), defaultDeliverOn())
+	if !reflect.DeepEqual(m.Routes, resolved) {
 		t.Errorf("routes = %+v, want the defaults", m.Routes)
 	}
 	m.Routes[0].Branch = "changed"
 	if DefaultRoutes[0].Branch != "dev" {
 		t.Fatalf("changing a matrix's routes changed DefaultRoutes: %+v", DefaultRoutes)
 	}
-	if by := byName(Request{Service: "x"}); !reflect.DeepEqual(by.Routes, DefaultRoutes) {
+	if by := byName(Request{Service: "x"}); !reflect.DeepEqual(by.Routes, resolved) {
 		t.Errorf("by name: routes = %+v", by.Routes)
+	}
+}
+
+func TestDeliverOn(t *testing.T) {
+	merged, push := DeliverOn{Merged: true}, DeliverOn{}
+	tagged := DeliverOn{Merged: true, Message: &MessageRule{Contains: "[deliver]"}}
+	dir := write(t, map[string]string{
+		"merged.json": `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "deliver_on": "push"}, {"name": "production", "branch": "main"}]},
+		  "services": [{"name": "a"}]}`,
+		"push.json": `{"metadata": {"deliver_on": "push", "environments": [{"name": "staging", "branch": "dev"}, {"name": "production", "branch": "main", "deliver_on": "merged"}]},
+		  "services": [{"name": "a"}]}`,
+		"object.json": `{"metadata": {"deliver_on": {"merged": true, "message": {"contains": "[deliver]"}}, "environments": [{"name": "staging", "branch": "dev", "deliver_on": {}}, {"name": "production", "branch": "main"}]},
+		  "services": [{"name": "a"}]}`,
+		"none.json": `{"services": [{"name": "a"}]}`,
+		"meta.json": `{"metadata": {"deliver_on": "push"}, "services": [{"name": "a"}]}`,
+	})
+	for file, want := range map[string][2]DeliverOn{
+		// The environment's own wins, else metadata.deliver_on, else merged.
+		"merged.json": {push, merged},
+		"push.json":   {push, merged},
+		// The object form; {} is push.
+		"object.json": {push, tagged},
+		// No environments declared: the default routes take merged...
+		"none.json": {merged, merged},
+		// ...or metadata.deliver_on.
+		"meta.json": {push, push},
+	} {
+		m, err := Resolve(Request{File: filepath.Join(dir, file), Repository: "r", Service: "a"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := [2]DeliverOn{*m.Routes[0].DeliverOn, *m.Routes[1].DeliverOn}
+		if got[0].String() != want[0].String() || got[1].String() != want[1].String() {
+			t.Errorf("%s: deliver_on = %v, want %v", file, got, want)
+		}
+	}
+	for doc, want := range map[string]string{
+		`{"metadata": {"deliver_on": "always"}, "services": []}`:                              `metadata.deliver_on is "always": it must be merged, push or an object`,
+		`{"metadata": {"deliver_on": 1}, "services": []}`:                                     `metadata.deliver_on must be merged, push or an object`,
+		`{"metadata": {"environments": [{"name": "a", "deliver_on": true}]}, "services": []}`: "metadata.environments[0].deliver_on must be",
+		`{"metadata": {"deliver_on": {"tag": "x"}}, "services": []}`:                          "metadata.deliver_on.tag is not a condition",
+		`{"metadata": {"deliver_on": {"message": {}}}, "services": []}`:                       "metadata.deliver_on.message needs contains, starts_with or matches",
+		`{"metadata": {"deliver_on": {"message": {"matches": "("}}}, "services": []}`:         "metadata.deliver_on.message.matches: error parsing regexp",
+		`{"metadata": {"deliver_on": {"message": {"has": "x"}}}, "services": []}`:             "metadata.deliver_on.message.has is not a message condition",
+	} {
+		if _, err := Parse("s.json", []byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want it to mention %q", doc, err, want)
+		}
+	}
+}
+
+func TestDeliverOn_String(t *testing.T) {
+	for want, d := range map[string]DeliverOn{
+		"push":                                 {},
+		"merged":                               {Merged: true},
+		`merged, message contains "[deliver]"`: {Merged: true, Message: &MessageRule{Contains: "[deliver]"}},
+		`message starts with "release:", message matches "v\d+"`: {Message: &MessageRule{StartsWith: "release:", Matches: `v\d+`}},
+	} {
+		if got := d.String(); got != want {
+			t.Errorf("String() = %s, want %s", got, want)
+		}
+	}
+}
+
+func TestAdmit(t *testing.T) {
+	plan := func(on *DeliverOn) *Plan {
+		return &Plan{Route: Route{Deliver: true, Environment: Environment{Name: "production", DeliverOn: on}}, Services: Entries{{"name": "a"}}}
+	}
+	asked := 0
+	commit := func(message string, merged bool) Commit {
+		return Commit{Message: message, Merged: func() (bool, error) { asked++; return merged, nil }}
+	}
+	tagged := &DeliverOn{Merged: true, Message: &MessageRule{Contains: "[deliver]", StartsWith: "feat", Matches: `#\d+`}}
+	for name, tc := range map[string]struct {
+		on      *DeliverOn
+		commit  Commit
+		deliver bool
+		asked   int
+		trigger string
+	}{
+		"push":                     {&DeliverOn{}, commit("x", false), true, 0, "production delivers on every push"},
+		"unset is merged":          {nil, commit("x", true), true, 1, "production delivers on merged: this push is one"},
+		"merged":                   {&DeliverOn{Merged: true}, commit("x", true), true, 1, "production delivers on merged: this push is one"},
+		"a direct push":            {&DeliverOn{Merged: true}, commit("x", false), false, 1, "not a merged pull request: production delivers on merged"},
+		"every condition":          {tagged, commit("feat: x [deliver] #4", true), true, 1, `production delivers on merged, message contains "[deliver]", message starts with "feat", message matches "#\d+": this push is one`},
+		"message first, no asking": {tagged, commit("feat: x #4", true), false, 0, `its message doesn't contain "[deliver]": production delivers on merged, message contains "[deliver]", message starts with "feat", message matches "#\d+"`},
+		"starts with":              {tagged, commit("fix: [deliver] #4", true), false, 0, `its message doesn't start with "feat"`},
+		"matches":                  {tagged, commit("feat: [deliver]", true), false, 0, `its message doesn't match "#\d+"`},
+	} {
+		asked = 0
+		p := plan(tc.on)
+		if err := p.Admit(tc.commit); err != nil {
+			t.Fatal(err)
+		}
+		if p.Deliver != tc.deliver || asked != tc.asked || !strings.HasPrefix(p.Trigger, tc.trigger) || (!tc.deliver && len(p.Services) != 0) {
+			t.Errorf("%s: deliver %t, asked %d, trigger %q", name, p.Deliver, asked, p.Trigger)
+		}
+	}
+	p := plan(nil)
+	if err := p.Admit(Commit{Merged: func() (bool, error) { return false, errors.New("403") }}); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Errorf("the forge failing: %v", err)
+	}
+	asked, p = 0, &Plan{}
+	if err := p.Admit(commit("x", true)); err != nil || p.Deliver || asked != 0 {
+		t.Errorf("a branch delivering nowhere is left as it is: %+v, asked %d", p.Route, asked)
 	}
 }

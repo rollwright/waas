@@ -4,6 +4,8 @@ description: >-
   (from the file's metadata.environments, else dev to staging and main to production) and the services that deliver
   there. Online (the default), it reads the GitOps repository: each service is unchanged, promoted or built, only
   those that change are in the matrix, and their pushes (the registry, the GitOps repository) are checked first.
+  waas trigger runs before any of it: a push the environment's deliver_on doesn't take (by default, one that
+  isn't a merged pull request's) stops there, without loading secrets or planning.
 
 inputs:
   project_type:
@@ -96,11 +98,16 @@ outputs:
     description: 'Services filtered for production delivery'
     value: ${{ steps.plan.outputs.production-services }}
   deliver:
-    description: 'Whether anything delivers: the branch delivers somewhere, and a service there changes'
-    value: ${{ steps.plan.outputs.deliver }}
+    description: >-
+      Whether anything delivers: the branch delivers somewhere, its deliver_on takes this push, and a service there
+      changes
+    value: ${{ steps.plan.outputs.deliver || steps.trigger.outputs.deliver }}
+  trigger:
+    description: "Why the push delivers or doesn't: its environment's deliver_on (merged or push)"
+    value: ${{ steps.plan.outputs.trigger || steps.trigger.outputs.trigger }}
   environment:
     description: 'The environment the branch delivers to'
-    value: ${{ steps.plan.outputs.environment }}
+    value: ${{ steps.plan.outputs.environment || steps.trigger.outputs.environment }}
   domain:
     description: "The environment's domain"
     value: ${{ steps.plan.outputs.domain }}
@@ -166,15 +173,12 @@ runs:
           fi
         fi
 
-    # Offline, the GitOps services file needs GIT_TOKEN alone; online, the
-    # plan reads the GitOps repository and checks the registry, so it loads
-    # what a delivery does. It fails here, saying so, when a name is missing.
-    - name: Load secrets
-      id: secretdata
-      if: inputs.offline != 'true' || (inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true')
+    # The services file first: reading the GitOps one needs GIT_TOKEN alone.
+    - name: Load the services file's token
+      if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
       uses: rollwright/waas/workflow-templates/shared/secrets@main
       with:
-        names: ${{ inputs.offline == 'true' && 'GIT_TOKEN' || inputs.secret_names }}
+        names: GIT_TOKEN
         vault_addr: ${{ inputs.vault_addr }}
         vault_role: ${{ inputs.vault_role }}
         vault_secret_path: ${{ inputs.vault_secret_path }}
@@ -206,18 +210,52 @@ runs:
         echo "[INFO] - 📁 Directory: $SERVICES_DIR"
         echo "[INFO] - 📝 File: $SERVICES_FILE"
 
+    - name: Set up the WaaS CLI
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    # Whether this push delivers at all, before anything costly: the branch's
+    # environment and its deliver_on. See "waas trigger -h".
+    - name: Trigger
+      id: trigger
+      shell: bash
+      env:
+        SERVICES_FILE: "${{ inputs.services_dir }}/${{ inputs.services_file }}"
+        CATALOG_FILE: ${{ inputs.catalog_file && format('{0}/{1}', inputs.services_dir, inputs.catalog_file) || '' }}
+        REPOSITORY: ${{ inputs.repository }}
+        BRANCH: ${{ inputs.branch }}
+        MONOREPO: ${{ inputs.monorepo }}
+        LOAD: ${{ steps.process-repo-type.outputs.load }}
+        SERVICE: ${{ inputs.service }}
+        WAAS_GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        args=(trigger -f "$SERVICES_FILE" --repository "$REPOSITORY" --branch "$BRANCH" --service "$SERVICE" --monorepo="$MONOREPO")
+        [[ -n "$CATALOG_FILE" ]] && args+=(--catalog "$CATALOG_FILE")
+        [[ "$LOAD" == "true" ]] || args+=(--by-name)
+        waas "${args[@]}" > /dev/null
+
+    # Online, the plan reads the GitOps repository and checks the registry,
+    # so it loads what a delivery does. It fails here, saying so, when a name
+    # is missing.
+    - name: Load secrets
+      if: steps.trigger.outputs.deliver == 'true' && inputs.offline != 'true'
+      uses: rollwright/waas/workflow-templates/shared/secrets@main
+      with:
+        names: ${{ inputs.secret_names }}
+        vault_addr: ${{ inputs.vault_addr }}
+        vault_role: ${{ inputs.vault_role }}
+        vault_secret_path: ${{ inputs.vault_secret_path }}
+        gcp_project: ${{ inputs.gcp_project }}
+
     # After the checkouts, which clean the workspace the credentials are in.
     - name: Authenticate with Google Cloud
-      if: inputs.offline != 'true'
+      if: steps.trigger.outputs.deliver == 'true' && inputs.offline != 'true'
       uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
       with:
         registry: ${{ env.ARTIFACT_REGISTRY }}
 
-    - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
-
     - name: Plan
       id: plan
+      if: steps.trigger.outputs.deliver == 'true'
       shell: bash
       env:
         SERVICES_FILE: "${{ inputs.services_dir }}/${{ inputs.services_file }}"

@@ -28,7 +28,7 @@ type onlineFlags struct {
 
 func planCmd(a *app) *cobra.Command {
 	var r services.Request
-	var branch string
+	var branch, merged string
 	var o onlineFlags
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -46,7 +46,11 @@ and its delivery skips the check. Every check runs, and each failure is
 listed.
 
 --offline plans from the services file alone, without credentials: every
-service is in the matrix, as it delivers.`,
+service is in the matrix, as it delivers.
+
+Either way the environment's deliver_on applies first: under "merged" (the
+default) a push that isn't a merged pull or merge request's delivers
+nowhere. See waas trigger.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := cmdutil.CheckRequest("plan", r); err != nil {
@@ -58,6 +62,9 @@ service is in the matrix, as it delivers.`,
 			}
 			p, err := services.PlanPush(r, branch)
 			if err != nil {
+				return err
+			}
+			if err := p.Admit(commitOf(cmd, a, merged)); err != nil {
 				return err
 			}
 			if !o.offline && p.Deliver {
@@ -75,6 +82,7 @@ service is in the matrix, as it delivers.`,
 				[2]string{"deliver", strconv.FormatBool(p.Deliver && len(work) > 0)},
 				[2]string{"changes", strconv.Itoa(len(work))},
 				[2]string{"environment", p.Name},
+				[2]string{"trigger", p.Trigger},
 				[2]string{"domain", p.Domain},
 				[2]string{"config", p.BuildConfiguration},
 				[2]string{"matrix", string(list)},
@@ -97,6 +105,7 @@ service is in the matrix, as it delivers.`,
 	cmdutil.RequestFlags(cmd.Flags(), &r)
 	fs := cmd.Flags()
 	fs.StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
+	mergedFlag(fs, &merged)
 	fs.BoolVar(&o.offline, "offline", false, "plan from the services file alone: no GitOps repository, registry or credentials; every service delivers")
 	fs.StringVar(&o.registry, "registry", env.Get(env.ArtifactRegistry, ""), "where images go, registry/path: a service's image is <registry>/<name>-<domain> (default: $ARTIFACT_REGISTRY)")
 	fs.StringVar(&o.gitops.Repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")

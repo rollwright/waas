@@ -1,5 +1,7 @@
 package services
 
+import "fmt"
+
 // Plan is what a push delivers: the environment its branch takes, and the
 // repository's services there.
 type Plan struct {
@@ -112,6 +114,53 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 		p.Services = append(p.Services, withTargets)
 	}
 	return p, nil
+}
+
+// Commit is what Admit knows of the commit pushed.
+type Commit struct {
+	// Message is its message.
+	Message string
+	// Merged says whether it is the one a merged pull or merge request
+	// made; asked only when the rule needs it, after the message.
+	Merged func() (bool, error)
+}
+
+// Admit applies the environment's deliver_on to the commit pushed: it
+// delivers when it meets every condition. One that doesn't delivers nowhere: Deliver false
+// and no services. Trigger says why, either way. A plan that delivers
+// nowhere already is left as it is.
+func (p *Plan) Admit(c Commit) error {
+	if !p.Deliver {
+		return nil
+	}
+	on := DefaultDeliverOn
+	if p.DeliverOn != nil {
+		on = *p.DeliverOn
+	}
+	if !on.Merged && on.Message == nil {
+		p.Trigger = p.Name + " delivers on every push"
+		return nil
+	}
+	refuse := func(why string) {
+		p.Deliver, p.Services = false, Entries{}
+		p.Trigger = why + ": " + p.Name + " delivers on " + on.String()
+	}
+	if why := on.Message.Mismatch(c.Message); why != "" {
+		refuse(why)
+		return nil
+	}
+	if on.Merged {
+		merged, err := c.Merged()
+		if err != nil {
+			return fmt.Errorf("asking whether this push merged a pull request: %w", err)
+		}
+		if !merged {
+			refuse("not a merged pull request")
+			return nil
+		}
+	}
+	p.Trigger = p.Name + " delivers on " + on.String() + ": this push is one"
+	return nil
 }
 
 // targets is a copy of e with "gitops", where it is written in route's

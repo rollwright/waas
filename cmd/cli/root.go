@@ -45,7 +45,7 @@ func Command() *cobra.Command {
 	getCI := func() ci.Context { return a.ci }
 	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github, gitlab or plain (default: detected from GITHUB_ACTIONS and GITLAB_CI, else plain)")
 	cmd.AddCommand(
-		validateCmd(), planCmd(a),
+		validateCmd(), triggerCmd(a), planCmd(a),
 		matrixCmd(a), test.Command(getCI),
 		gitops.Command(getCI), promote.Command(getCI),
 		build.Command(getCI), image.Command(getCI), deliver.Command(getCI), secrets.Command(getCI),

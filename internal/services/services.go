@@ -46,6 +46,9 @@ type File struct {
 	Environments Environments
 	// Signing is metadata.signing: how images are signed; nil, not at all.
 	Signing *Signing
+	// DeliverOn is metadata.deliver_on, which pushes deliver to an
+	// environment that doesn't say: DefaultDeliverOn when unset.
+	DeliverOn *DeliverOn
 }
 
 // Invalid is a services file that can't be used, with every reason.

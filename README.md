@@ -60,6 +60,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      pull-requests: read
     secrets: inherit
 ```
 
@@ -76,6 +77,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      pull-requests: read
     secrets: inherit
 ```
 

@@ -18,9 +18,13 @@ func TestObject(t *testing.T) {
 	if o.BoolOr("flag", true) || !o.BoolOr("unset", true) {
 		t.Error("BoolOr")
 	}
-	if o.OneOf("on", "merged", "push") != "" || o.OneOf("unset", "merged") != "" {
-		t.Error("OneOf")
+	if text, obj := o.TextOrObject("text", "x"); text != "a" || obj != nil {
+		t.Error("TextOrObject: text")
 	}
+	if _, obj := o.TextOrObject("map", "x"); obj == nil || obj.At != "metadata.map" {
+		t.Error("TextOrObject: object")
+	}
+	o.TextOrObject("number", "text or an object")
 	if got := o.Texts("list", "a list"); !reflect.DeepEqual(got, []string{"x"}) {
 		t.Errorf("Texts = %v", got)
 	}
@@ -30,7 +34,7 @@ func TestObject(t *testing.T) {
 	o.Known("a setting", "text", "number", "flag", "on", "list", "map")
 	want := []string{
 		"metadata.number must be text",
-		`metadata.on is "sometimes": it must be merged or push`,
+		"metadata.number must be text or an object",
 		"metadata.list[1] must be text",
 		"metadata.map.main must be text",
 		"metadata.null is not a setting",

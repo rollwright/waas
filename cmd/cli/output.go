@@ -46,7 +46,11 @@ func matrixOutputs(m *services.Matrix) [][2]string {
 // and how the images are signed.
 func planSummary(branch string, p *services.Plan) string {
 	if !p.Deliver {
-		return fmt.Sprintf("## Plan\n\n`%s` delivers nowhere: no environment takes this branch.\n", branch)
+		why := "no environment takes this branch"
+		if p.Trigger != "" {
+			why = p.Trigger
+		}
+		return fmt.Sprintf("## Plan\n\n`%s` delivers nowhere: %s.\n", branch, why)
 	}
 	names := make([]string, 0, len(p.Services))
 	for _, e := range p.Services {
@@ -67,6 +71,7 @@ func planSummary(branch string, p *services.Plan) string {
 	rows := [][2]string{
 		{"Branch", "`" + branch + "`"},
 		{"Environment", p.Name},
+		{"Delivers on", p.Trigger},
 		{"Domain", "`" + p.Domain + "`"},
 		{"Build configuration", p.BuildConfiguration},
 		{count(len(p.Services), "service"), strings.Join(names, ", ")},
