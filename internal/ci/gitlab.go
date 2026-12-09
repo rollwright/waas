@@ -107,4 +107,4 @@ func (g GitLab) IDToken(context.Context, string) (string, error) {
 }
 
 // SetEnv can't: the caller hands the values over.
-func (g GitLab) SetEnv([][2]string) (bool, error) { return false, nil }
+func (g GitLab) SetEnv([][2]string, []string) (bool, error) { return false, nil }

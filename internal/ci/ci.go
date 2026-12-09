@@ -41,9 +41,10 @@ type Context interface {
 	// audience), for signing in to Vault or a cloud without a stored secret.
 	IDToken(ctx context.Context, audience string) (string, error)
 	// SetEnv makes values environment variables for the steps after this
-	// one, each masked in the log. set is false when this CI can't: the
-	// caller hands them over itself.
-	SetEnv(values [][2]string) (set bool, err error)
+	// one, each masked in the log but those named in visible: addresses,
+	// not secrets, shown where they're printed. set is false when this CI
+	// can't: the caller hands them over itself.
+	SetEnv(values [][2]string, visible []string) (set bool, err error)
 }
 
 // Event is who started a run and where to see it; a field "" is unknown.
