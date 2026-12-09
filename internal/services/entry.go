@@ -18,11 +18,14 @@ func (e Entry) Name() string { return e.Text("name") }
 func (e Entry) Repository() string { return e.Text("repository") }
 
 // Text is the text field key, "" when it isn't set or isn't text.
-func (e Entry) Text(key string) string { s, _ := e[key].(string); return s }
+func (e Entry) Text(key string) string { return e.fields().Text(key) }
 
 // Promotes says the service may promote from the environment before: true
 // unless it sets "promote": false.
-func (e Entry) Promotes() bool { return e["promote"] != false }
+func (e Entry) Promotes() bool { return e.fields().BoolOr("promote", true) }
+
+// fields reads the entry's fields, checked when the file was read.
+func (e Entry) fields() object { return fields("service", e) }
 
 // What a plan adds to each entry.
 const (
@@ -91,17 +94,14 @@ func (e Entry) SetChange(c Change) {
 }
 
 // Preflighted says the plan checked the service's pushes.
-func (e Entry) Preflighted() bool { return e[fieldPreflight] == true }
+func (e Entry) Preflighted() bool { return e.fields().Bool(fieldPreflight) }
 
 // SetPreflighted records that the plan checked them.
 func (e Entry) SetPreflighted() { e[fieldPreflight] = true }
 
 // targetOf is a target as PlanPush sets it, or read back from JSON (a plan
-// file).
+// file): either way, through its JSON.
 func targetOf(v any) (Target, error) {
-	if t, ok := v.(Target); ok {
-		return t, nil
-	}
 	var t Target
 	raw, err := json.Marshal(v)
 	if err != nil {

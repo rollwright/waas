@@ -46,10 +46,10 @@ func TestParse_Problems(t *testing.T) {
 	for name, tc := range map[string]struct{ doc, want string }{
 		"invalid JSON":            {`{"services": [`, "invalid JSON"},
 		"no services key":         {`{}`, `missing the "services" key`},
-		"services not a list":     {`{"services": {}}`, `"services" must be a list`},
-		"entry without name":      {`{"services": [{"name": "a"}, {"name": ""}]}`, "index 1 is missing its name"},
-		"environments not list":   {`{"services": [{"name": "a", "environments": "staging"}]}`, "a: environments must be a list"},
-		"repositories not object": {`{"repositories": [], "services": []}`, `"repositories" must be an object`},
+		"services not a list":     {`{"services": {}}`, `services must be a list`},
+		"entry without name":      {`{"services": [{"name": "a"}, {"name": ""}]}`, "services[1] is missing its name"},
+		"environments not list":   {`{"services": [{"name": "a", "environments": "staging"}]}`, "services[0].environments must be a list"},
+		"repositories not object": {`{"repositories": [], "services": []}`, `repositories must be an object`},
 		"repository defaults":     {`{"repositories": {"shop": 1}, "services": []}`, "repositories.shop must be an object"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -76,7 +77,7 @@ func TestParse_DecodeProblems(t *testing.T) {
 		"JSON two values":      {"s.json", `{"services": []} {}`, "invalid JSON: more than one value"},
 		"JSON not an object":   {"s.json", `[]`, "invalid JSON"},
 		"YAML read as JSON":    {"s.json", catalogYAML, "invalid JSON"},
-		"YAML checks the same": {"s.yaml", "services: {}\n", `"services" must be a list`},
+		"YAML checks the same": {"s.yaml", "services: {}\n", `services must be a list`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse(tc.path, []byte(tc.doc))
@@ -153,15 +154,21 @@ func TestDefaultEnvironments(t *testing.T) {
 		declared Environments
 		want     []string
 	}{
-		"listed wins":         {[]any{"qa"}, declared, []string{"qa"}},
-		"declared":            {nil, declared, []string{"dev", "prod"}},
-		"neither":             {nil, nil, DefaultEnvironments},
-		"not a list: ignored": {"qa", nil, DefaultEnvironments},
+		"listed wins": {[]any{"qa"}, declared, []string{"qa"}},
+		"declared":    {nil, declared, []string{"dev", "prod"}},
+		"neither":     {nil, nil, DefaultEnvironments},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := defaultEnvironments(tc.v, tc.declared); !reflect.DeepEqual(got, tc.want) {
+			md := object{m: map[string]any{"default_environments": tc.v}, add: nop}
+			if got := defaultEnvironments(md, tc.declared); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+	var problems []string
+	md := object{At: "metadata", m: map[string]any{"default_environments": "qa"}, add: func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }}
+	defaultEnvironments(md, nil)
+	if len(problems) != 1 || problems[0] != "metadata.default_environments must be a list" {
+		t.Errorf("not a list: %q", problems)
 	}
 }

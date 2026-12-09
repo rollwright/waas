@@ -1,6 +1,9 @@
 package services
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // Environment is where services deliver, and from which branch.
 //
@@ -29,47 +32,22 @@ type Environment struct {
 }
 type Environments []Environment
 
-// parseEnvironments reads metadata.environments, reporting problems through
-// add: each needs a name, names and branches are unique, and every field is
-// text.
-func parseEnvironments(v any, add func(string, ...any)) Environments {
-	if v == nil {
-		return nil
-	}
-	list, ok := v.([]any)
-	if !ok {
-		add("metadata.environments must be a list")
-		return nil
-	}
+// parseEnvironments reads metadata.environments: each needs a name, names
+// and branches are unique, and every field is text.
+func parseEnvironments(md object) Environments {
 	var out Environments
 	names, branches := map[string]bool{}, map[string]string{}
-	for i, it := range list {
-		obj, ok := it.(map[string]any)
-		if !ok {
-			add("metadata.environments[%d] is not an object", i)
-			continue
-		}
-		text := func(key string) string {
-			v, set := obj[key]
-			if !set || v == nil {
-				return ""
-			}
-			s, ok := v.(string)
-			if !ok {
-				add("metadata.environments[%d].%s must be text", i, key)
-			}
-			return s
-		}
-		e := Environment{Name: text("name"), Branch: text("branch"), Domain: text("domain"), BuildConfiguration: text("build_configuration")}
-		e.Values = parseValues(fmt.Sprintf("metadata.environments[%d].values", i), obj["values"], add)
+	for _, o := range md.Objects("environments", "a list", "an object") {
+		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"), BuildConfiguration: o.Text("build_configuration")}
+		e.Values = parseValues(o, "values")
 		switch {
 		case e.Name == "":
-			add("metadata.environments[%d] is missing its name", i)
+			o.add("%s is missing its name", o.At)
 		case names[e.Name]:
-			add("metadata.environments: %s is listed twice", e.Name)
+			o.add("%s: %s is listed twice", md.path("environments"), e.Name)
 		}
 		if prior, dup := branches[e.Branch]; dup && e.Branch != "" {
-			add("metadata.environments: branch %s delivers to both %s and %s", e.Branch, prior, e.Name)
+			o.add("%s: branch %s delivers to both %s and %s", md.path("environments"), e.Branch, prior, e.Name)
 		}
 		names[e.Name], branches[e.Branch] = true, e.Name
 		out = append(out, e)
@@ -80,34 +58,42 @@ func parseEnvironments(v any, add func(string, ...any)) Environments {
 // checkBranches reads each repository's "branches", an object of branch →
 // environment name: every value must be an environment the file declares.
 func checkBranches(f *File, add func(string, ...any)) {
-	for repo, d := range f.Repositories {
-		obj, _ := d.(map[string]any)
-		v, set := obj["branches"]
-		if !set {
+	for _, repo := range sortedKeys(f.Repositories) {
+		d := object{At: "repositories." + repo, m: f.Repositories[repo], add: add}
+		if !d.Has("branches") {
 			continue
 		}
-		m, ok := v.(map[string]any)
-		if !ok {
-			add("repositories.%s.branches must be an object of branch → environment", repo)
+		m := d.TextMap("branches", "an object of branch → environment")
+		if m == nil {
 			continue
 		}
 		if len(f.Environments) == 0 {
-			add("repositories.%s.branches needs metadata.environments to name the environments", repo)
+			add("%s needs metadata.environments to name the environments", d.path("branches"))
 			continue
 		}
 		used := map[string]string{}
-		for branch, env := range m {
-			name, ok := env.(string)
-			if !ok || f.environment(name) == nil {
-				add("repositories.%s.branches.%s: %v is not an environment in metadata.environments", repo, branch, env)
+		for _, branch := range sortedKeys(m) {
+			name := m[branch]
+			if f.environment(name) == nil {
+				add("%s.%s: %s is not an environment in metadata.environments", d.path("branches"), branch, name)
 				continue
 			}
 			if prior, dup := used[name]; dup {
-				add("repositories.%s.branches: %s and %s both deliver to %s", repo, prior, branch, name)
+				add("%s: %s and %s both deliver to %s", d.path("branches"), prior, branch, name)
 			}
 			used[name] = branch
 		}
 	}
+}
+
+// sortedKeys are m's keys, sorted: problems in a steady order.
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func (f *File) environment(name string) *Environment {
@@ -124,9 +110,8 @@ func (f *File) environment(name string) *Environment {
 // environment it doesn't map gets no branch), else the file's.
 func (f *File) EnvironmentsFor(repo string) Environments {
 	out := append(Environments(nil), f.Environments...)
-	obj, _ := f.Repositories[repo].(map[string]any)
-	m, ok := obj["branches"].(map[string]any)
-	if !ok {
+	m := f.Repositories[repo].fields().TextMap("branches", "")
+	if m == nil {
 		return out
 	}
 	for i := range out {

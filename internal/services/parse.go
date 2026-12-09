@@ -97,14 +97,17 @@ func Parse(path string, raw []byte) (*File, error) {
 		return nil, &Invalid{Path: path, Problems: []string{err.Error()}}
 	}
 
-	f := &File{Path: path, DefaultEnvironments: DefaultEnvironments, Repositories: map[string]any{}}
+	f := &File{Path: path, DefaultEnvironments: DefaultEnvironments, Repositories: map[string]Entry{}}
 	inv := &Invalid{Path: path}
+	root := object{m: doc, add: inv.add}
 
-	f.Services = parseServices(doc, inv.add)
-	if repos := parseRepositories(doc["repositories"], inv.add); repos != nil {
+	f.Services = parseServices(root)
+	if repos := parseRepositories(root); repos != nil {
 		f.Repositories = repos
 	}
-	parseMetadata(f, doc["metadata"], inv.add)
+	if md, ok := root.Object("metadata", "an object"); ok {
+		parseMetadata(f, md)
+	}
 	checkBranches(f, inv.add)
 
 	if len(inv.Problems) > 0 {
@@ -152,85 +155,63 @@ func decodeJSON(raw []byte) (map[string]any, error) {
 
 // parseServices reads the "services" list, keeping every object entry in
 // file order.
-func parseServices(doc map[string]any, add func(string, ...any)) Entries {
-	list, ok := doc["services"]
-	if !ok {
-		add(`missing the "services" key: {"services": [{"name": "service-name", "environments": ["staging", "production"]}]}`)
-		return nil
-	}
-	items, isList := list.([]any)
-	if !isList {
-		add(`"services" must be a list`)
+func parseServices(root object) Entries {
+	if _, set := root.m["services"]; !set {
+		root.add(`missing the "services" key: {"services": [{"name": "service-name", "environments": ["staging", "production"]}]}`)
 		return nil
 	}
 	var out Entries
-	for i, it := range items {
-		obj, isObj := it.(map[string]any)
-		if !isObj {
-			add("service at index %d is not an object", i)
-			continue
-		}
-		e := Entry(obj)
-		checkEntry(i, e, add)
-		out = append(out, e)
+	for _, o := range root.Objects("services", "a list", "an object") {
+		checkEntry(o)
+		out = append(out, Entry(o.m))
 	}
 	return out
 }
 
-// checkEntry checks the fields WaaS reads on the entry at index i.
-func checkEntry(i int, e Entry, add func(string, ...any)) {
-	if v, set := e["name"]; !set || v == nil || v == "" {
-		add("service at index %d is missing its name", i)
+// checkEntry checks the fields WaaS reads on an entry.
+func checkEntry(o object) {
+	if o.Text("name") == "" {
+		o.add("%s is missing its name", o.At)
 	}
-	if v, set := e["environments"]; set && v != nil {
-		if _, isList := v.([]any); !isList {
-			add("service %s: environments must be a list", e.Name())
-		}
-	}
-	parseValues(fmt.Sprintf("service at index %d: values", i), e["values"], add)
-	parseTests(fmt.Sprintf("service at index %d: tests", i), e["tests"], add)
+	o.Texts("environments", "a list")
+	o.Bool("promote")
+	parseValues(o, "values")
+	parseTests(o, "tests")
 }
 
 // parseRepositories reads "repositories", each repository's defaults; nil
 // when unset or not an object.
-func parseRepositories(v any, add func(string, ...any)) map[string]any {
-	if v == nil {
+func parseRepositories(root object) map[string]Entry {
+	repos, ok := root.Object("repositories", "an object of each repository's defaults")
+	if !ok {
 		return nil
 	}
-	repos, isObj := v.(map[string]any)
-	if !isObj {
-		add(`"repositories" must be an object of each repository's defaults`)
-		return nil
-	}
-	for name, d := range repos {
-		obj, isObj := d.(map[string]any)
-		if !isObj {
-			add("repositories.%s must be an object", name)
+	out := map[string]Entry{}
+	for _, name := range repos.Keys() {
+		d, ok := repos.Object(name, "an object")
+		if !ok {
 			continue
 		}
-		parseValues("repositories."+name+".values", obj["values"], add)
-		parseTests("repositories."+name+".tests", obj["tests"], add)
+		parseValues(d, "values")
+		parseTests(d, "tests")
+		out[name] = Entry(d.m)
 	}
-	return repos
+	return out
 }
 
 // parseMetadata reads "metadata" into f: environments, signing and the
 // default environments.
-func parseMetadata(f *File, v any, add func(string, ...any)) {
-	md, isObj := v.(map[string]any)
-	if !isObj {
-		return
-	}
-	f.Environments = parseEnvironments(md["environments"], add)
-	f.Signing = parseSigning(md["signing"], add)
-	f.DefaultEnvironments = defaultEnvironments(md["default_environments"], f.Environments)
+func parseMetadata(f *File, md object) {
+	f.Environments = parseEnvironments(md)
+	f.Signing = parseSigning(md)
+	f.DefaultEnvironments = defaultEnvironments(md, f.Environments)
 }
 
-// defaultEnvironments is metadata.default_environments when it is a list,
+// defaultEnvironments is metadata.default_environments when it is set,
 // else every declared environment, else DefaultEnvironments.
-func defaultEnvironments(v any, declared Environments) []string {
-	if envs, isList := v.([]any); isList {
-		return stringsOf(envs)
+func defaultEnvironments(md object, declared Environments) []string {
+	if md.Has("default_environments") {
+		return md.Texts("default_environments", "a list")
 	}
 	if len(declared) == 0 {
 		return DefaultEnvironments

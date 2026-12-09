@@ -44,60 +44,36 @@ const AnyGitHubWorkflow = "^https://github.com/"
 // GitHubIssuer is the OIDC issuer of GitHub Actions.
 const GitHubIssuer = "https://token.actions.githubusercontent.com"
 
-// parseSigning reads metadata.signing, reporting problems through add:
-// exactly one of key and an enabled keyless, and a keyless identity that is
-// a valid regular expression. Keyless with enabled false signs nothing.
-func parseSigning(v any, add func(string, ...any)) *Signing {
-	if v == nil {
-		return nil
-	}
-	obj, ok := v.(map[string]any)
+// parseSigning reads metadata.signing: exactly one of key and an enabled
+// keyless, and a keyless identity that is a valid regular expression.
+// Keyless with enabled false signs nothing.
+func parseSigning(md object) *Signing {
+	sg, ok := md.Object("signing", `an object: {"key": ...} or {"keyless": {"enabled": true}}`)
 	if !ok {
-		add("metadata.signing must be an object: {\"key\": ...} or {\"keyless\": {\"enabled\": true}}")
 		return nil
 	}
-	for k := range obj {
-		if k != "key" && k != "keyless" {
-			add("metadata.signing.%s is not a setting: key or keyless", k)
-		}
-	}
+	sg.Known("a setting: key or keyless", "key", "keyless")
 	s := &Signing{}
-	if k, set := obj["key"]; set {
-		key, ok := k.(string)
-		if !ok || key == "" {
-			add("metadata.signing.key must be a cosign key reference, such as gcpkms://...")
+	if _, set := sg.m["key"]; set {
+		if s.Key = sg.Text("key"); s.Key == "" {
+			sg.add("%s must be a cosign key reference, such as gcpkms://...", sg.path("key"))
 		}
-		s.Key = key
 	}
-	if kl, set := obj["keyless"]; set {
-		m, ok := kl.(map[string]any)
+	if _, set := sg.m["keyless"]; set {
+		kl, ok := sg.Object("keyless", `an object: {"enabled": true}`)
 		if !ok {
-			add("metadata.signing.keyless must be an object: {\"enabled\": true}")
 			return nil
 		}
-		k := &Keyless{Issuer: GitHubIssuer}
-		for name, v := range m {
-			switch name {
-			case "enabled":
-				b, ok := v.(bool)
-				if !ok {
-					add("metadata.signing.keyless.enabled must be true or false")
-				}
-				k.Enabled = b
-			case "identity":
-				id, ok := v.(string)
-				if _, err := regexp.Compile(id); !ok || id == "" || err != nil {
-					add("metadata.signing.keyless.identity must be a regular expression of the workflows trusted to sign")
-				}
-				k.Identity = id
-			case "issuer":
-				iss, ok := v.(string)
-				if !ok || iss == "" {
-					add("metadata.signing.keyless.issuer must be an OIDC issuer URL")
-				}
-				k.Issuer = iss
-			default:
-				add("metadata.signing.keyless.%s is not a setting: enabled, identity or issuer", name)
+		kl.Known("a setting: enabled, identity or issuer", "enabled", "identity", "issuer")
+		k := &Keyless{Enabled: kl.Bool("enabled"), Identity: kl.Text("identity"), Issuer: GitHubIssuer}
+		if kl.Has("identity") {
+			if _, err := regexp.Compile(k.Identity); k.Identity == "" || err != nil {
+				kl.add("%s must be a regular expression of the workflows trusted to sign", kl.path("identity"))
+			}
+		}
+		if kl.Has("issuer") {
+			if k.Issuer = kl.Text("issuer"); k.Issuer == "" {
+				kl.add("%s must be an OIDC issuer URL", kl.path("issuer"))
 			}
 		}
 		if k.Enabled {
@@ -108,7 +84,7 @@ func parseSigning(v any, add func(string, ...any)) *Signing {
 		}
 	}
 	if s.Key != "" && s.Keyless != nil {
-		add("metadata.signing: key and keyless are exclusive")
+		sg.add("%s: key and keyless are exclusive", sg.At)
 	}
 	if s.Key == "" && s.Keyless == nil {
 		return nil // nothing to sign with: keyless not enabled

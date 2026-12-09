@@ -48,32 +48,30 @@ var Phases = []Phase{PreBuild, PostBuild}
 
 var testKeys = []string{"name", "run", "jig", "phase", "directory", "continue_on_error"}
 
-// parseTests reads a "tests" list at where (for messages). nil when v is
-// unset.
-func parseTests(where string, v any, add func(string, ...any)) []Test {
-	if v == nil {
-		return nil
-	}
-	list, isList := v.([]any)
-	if !isList {
-		add("%s must be a list", where)
+// parseTests reads the "tests" list at key of o; nil when it is unset.
+func parseTests(o object, key string) []Test {
+	return parseTestList(o.path(key), o.Raw(key), o.add)
+}
+
+// parseTestList reads a tests list at at (for messages).
+func parseTestList(at string, v any, add func(string, ...any)) []Test {
+	list, ok := listAt(at, v, "a list", add)
+	if !ok {
 		return nil
 	}
 	out := make([]Test, 0, len(list))
 	seen := map[string]bool{}
 	for i, it := range list {
-		at := fmt.Sprintf("%s[%d]", where, i)
-		obj, isObj := it.(map[string]any)
-		if !isObj {
-			add("%s must be an object", at)
+		obj, ok := objectAt(fmt.Sprintf("%s[%d]", at, i), it, "an object", add)
+		if !ok {
 			continue
 		}
-		t, ok := parseTest(at, obj, add)
+		t, ok := parseTest(obj)
 		if !ok {
 			continue
 		}
 		if seen[t.Name] {
-			add("%s: another test is named %q", at, t.Name)
+			add("%s: another test is named %q", obj.At, t.Name)
 			continue
 		}
 		seen[t.Name] = true
@@ -84,41 +82,26 @@ func parseTests(where string, v any, add func(string, ...any)) []Test {
 
 // parseTest reads one test, its phase defaulted; ok is false when it is
 // unusable.
-func parseTest(at string, obj map[string]any, add func(string, ...any)) (Test, bool) {
+func parseTest(o object) (Test, bool) {
 	problems := 0
-	bad := func(format string, args ...any) {
+	add := o.add
+	o.add = func(format string, args ...any) {
 		problems++
-		add(at+": "+format, args...)
+		add(format, args...)
 	}
-	for k := range obj {
+	bad := func(format string, args ...any) { o.add(o.At+": "+format, args...) }
+	for _, k := range o.Keys() {
 		if !slices.Contains(testKeys, k) {
 			bad("unknown field %q (%s)", k, strings.Join(testKeys, ", "))
 		}
 	}
-	text := func(key string) string {
-		v, set := obj[key]
-		if !set || v == nil {
-			return ""
-		}
-		s, isText := v.(string)
-		if !isText {
-			bad("%s must be text", key)
-		}
-		return s
-	}
 	t := Test{
-		Name:      text("name"),
-		Run:       text("run"),
-		Jig:       text("jig"),
-		Phase:     Phase(text("phase")),
-		Directory: text("directory"),
-	}
-	if v, set := obj["continue_on_error"]; set && v != nil {
-		b, isBool := v.(bool)
-		if !isBool {
-			bad("continue_on_error must be true or false")
-		}
-		t.ContinueOnError = b
+		Name:            o.Text("name"),
+		Run:             o.Text("run"),
+		Jig:             o.Text("jig"),
+		Phase:           Phase(o.Text("phase")),
+		Directory:       o.Text("directory"),
+		ContinueOnError: o.Bool("continue_on_error"),
 	}
 	switch {
 	case t.Name == "":
@@ -181,7 +164,7 @@ func mergeTests(base, over []Test) []Test {
 // TestsOf are e's tests as the file declares them. The file was checked
 // when it was read, so a problem here is ignored.
 func TestsOf(e Entry) []Test {
-	return parseTests("tests", e["tests"], func(string, ...any) {})
+	return parseTests(e.fields(), "tests")
 }
 
 // ParseTests reads tests given as JSON, such as a plan entry's "tests".
@@ -195,7 +178,7 @@ func ParseTests(raw string) ([]Test, error) {
 		return nil, fmt.Errorf("tests are not JSON: %w", err)
 	}
 	inv := &Invalid{Path: "tests"}
-	out := parseTests("tests", v, inv.add)
+	out := parseTestList("tests", v, inv.add)
 	if len(inv.Problems) > 0 {
 		return nil, inv
 	}
