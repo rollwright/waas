@@ -24,4 +24,4 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deploy.
 | `WAAS_VERSION` | `latest` | The waas release |
 | `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | Where `install.sh` and `gitlab/deploy.yml` are read: a fork, or a pinned ref |
 
-The secrets, as CI/CD variables or in `WAAS_SECRETS`' source: `GIT_TOKEN`, `ARTIFACT_REGISTRY`, and for the notice and the record `SLACK_WEBHOOK_URL`, `WAAS_API_URL`, and `WAAS_API_KEY` unless the [WaaS UI](../ui.md) trusts the jobs' OIDC tokens.
+The secrets, as CI/CD variables or in `WAAS_SECRETS`' source: `GIT_TOKEN`, `ARTIFACT_REGISTRY`, and for the notice and the record `SLACK_WEBHOOK_URL`, `WAAS_API_URL` or `WAAS_METRICS_URL`, and `WAAS_API_KEY` unless the endpoint trusts the jobs' OIDC tokens ([Recording deploys](../notify-metrics.md#recording-deploys)). The record's names are loaded when the source holds them, and never missing.

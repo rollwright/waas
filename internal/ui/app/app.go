@@ -19,10 +19,6 @@ import (
 	"github.com/rollwright/waas/internal/ui/web"
 )
 
-// Memory is the DatabaseURL that keeps deployments in memory, to try the UI
-// out.
-const Memory = "memory"
-
 // DefaultPort is where the UI serves when no port is given.
 const DefaultPort = "8080"
 
@@ -31,7 +27,8 @@ type Config struct {
 	// Port is where the UI serves: 8080, :8080 or host:8080; default
 	// DefaultPort.
 	Port string
-	// DatabaseURL is the PostgreSQL database, postgres://..., or Memory.
+	// DatabaseURL is the PostgreSQL database, postgres://...; empty keeps
+	// deployments in memory, lost when the UI stops.
 	DatabaseURL string
 	// KeysDir is a directory of API keys (see auth.Keys).
 	KeysDir string
@@ -43,9 +40,6 @@ type Config struct {
 // Check reports everything missing from c.
 func (c Config) Check() error {
 	var errs []error
-	if c.DatabaseURL == "" {
-		errs = append(errs, errors.New("--database-url is required"))
-	}
 	if c.KeysDir == "" && c.OIDCConfig == "" {
 		errs = append(errs, errors.New("--keys-dir or --oidc-config is required, or no pipeline could record"))
 	}
@@ -134,8 +128,8 @@ func authenticator(c Config, log *slog.Logger) (auth.Either, error) {
 
 // open is the store at url, and how to close it.
 func open(ctx context.Context, url string, log *slog.Logger) (store.Store, func(), error) {
-	if url == Memory {
-		log.Warn("deployments are kept in memory: they go when the UI stops")
+	if url == "" {
+		log.Warn("deployments are kept in memory and lost when the UI stops: set --database-url to keep them")
 		return &store.Memory{}, func() {}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

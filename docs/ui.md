@@ -2,9 +2,36 @@
 
 The WaaS UI shows every deploy WaaS records: what each environment runs now, deploys per day, each service's history, and the recent deploys with their commit, image and run. Pipelines write to it with `waas metrics record`; people read it in a browser.
 
-It is one binary, `waas-ui`, and one image, `ghcr.io/rollwright/waas-ui`, with the frontend built in, and a Helm chart, `oci://ghcr.io/rollwright/charts/waas-ui`; all three are released together, the same version. Its only dependency is a PostgreSQL database; it creates its table on start.
+> [!TIP]
+> **You don't need the UI to have the data.** Already keep deploys somewhere (a metrics store, a data warehouse, an internal portal)? Point `WAAS_METRICS_URL` at an endpoint of yours and every record is POSTed there instead; [Recording deploys](notify-metrics.md#recording-deploys) has the format.
+
+Run the WaaS UI when you want a page to look at with nothing to build.
+
+It is one binary, `waas-ui`, and one image, `ghcr.io/rollwright/waas-ui`, with the frontend built in, a Helm chart, `oci://ghcr.io/rollwright/charts/waas-ui`, and the chart as one file for `kubectl apply`; all are released together, the same version.
+
+> [!WARNING]
+> **Without a database, deployments are lost when the UI restarts.** It keeps them in memory: enough to try it. Give it a PostgreSQL database to keep a history; it creates its table on start.
+
+## Try it on your machine
+
+```sh
+make run-ui          # builds it, runs it on :8080 in memory, prints a key to record with
+make run-ui SEED=1   # the same, with thirty sample deployments to look at
+```
+
+`PORT=9090` serves elsewhere. Ctrl-C stops it, and its deployments go with it.
 
 ## Install it on Kubernetes
+
+Without Helm, apply the release's file. It runs in memory, its API keys from a Secret `waas-ui-keys`, in the current namespace:
+
+```sh
+kubectl create secret generic waas-ui-keys --from-literal=ci="$(openssl rand -hex 32)"
+kubectl apply -f https://github.com/rollwright/waas/releases/download/v1.2.3/waas-ui.yaml
+kubectl port-forward svc/waas-ui 8080:80
+```
+
+With Helm, for a database, OIDC and an ingress:
 
 ```sh
 helm install waas-ui oci://ghcr.io/rollwright/charts/waas-ui --version 1.2.3 -f values.yaml
@@ -28,7 +55,7 @@ ingress:
   tls: { secretName: waas-ui-tls }
 ```
 
-The chart's [`values.yaml`](../charts/waas-ui/values.yaml) lists every option. The pod runs as non-root on a read-only filesystem; `/readyz` (the database answers) is its readiness and `/healthz` its liveness, so a database outage takes it out of service without restarting it.
+The chart's [`values.yaml`](../charts/waas-ui/values.yaml) lists every option. Without `database`, it runs in memory, and one replica only: each pod would keep its own. The pod runs as non-root on a read-only filesystem; `/readyz` (the database answers) is its readiness and `/healthz` its liveness, so a database outage takes it out of service without restarting it.
 
 ## Run it
 
@@ -39,13 +66,11 @@ waas-ui --database-url postgres://waas:…@db:5432/waas --keys-dir /etc/waas-ui/
 | Flag | Variable | |
 | --- | --- | --- |
 | `--port`, `-p` | `WAAS_UI_SERVE_PORT` | The port served: `8080` (the default), `:8080` or `host:8080` |
-| `--database-url` | `WAAS_UI_DATABASE_URL` | The PostgreSQL database. `memory` keeps deployments in memory, to try the UI out |
+| `--database-url` | `WAAS_UI_DATABASE_URL` | The PostgreSQL database, `postgres://...`. Without one, deployments are kept in memory and lost when it stops |
 | `--keys-dir` | `WAAS_UI_KEYS_DIR` | A directory of API keys (below) |
 | `--oidc-config` | `WAAS_UI_OIDC_CONFIG` | The OIDC issuers whose tokens are trusted (below) |
 
 At least one of `--keys-dir` and `--oidc-config` is required. `/healthz` answers while the process runs; `/readyz` once the database answers.
-
-To try it out: `make build-ui && bin/waas-ui --database-url memory --keys-dir <a directory with one key file>`, then open `http://localhost:8080`.
 
 ## Who may record
 

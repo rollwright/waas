@@ -4,7 +4,7 @@
 
 | Path | Contents |
 |---|---|
-| `.github/workflows/` | The reusable workflows: `waas.yml` (workloads), `iac-workflow-as-a-service.yml` (Terraform); `docs/architecture.md` |
+| `.github/workflows/` | The reusable workflows: `waas.yml` (workloads), `iac-workflow-as-a-service.yml` (Terraform) |
 | `workflow-templates/workload/` | The workload actions: `plan`, `deploy` and `collect-metrics`, each a few calls of the CLI |
 | `workflow-templates/infrastructure/` | Terraform actions: setup, plan, apply, security scans |
 | `workflow-templates/shared/` | `setup-waas`, `secrets`, gcloud authentication, `slack-notify` |
@@ -30,15 +30,16 @@ The `Makefile` runs what CI runs:
 | `make build-ui` | `bin/waas-ui`, its frontend built in |
 | `make image-ui` | The `waas-ui` image (`UI_IMAGE`, default `waas-ui:dev`) |
 | `make chart-check` | Lints the `waas-ui` chart and renders it with every option on |
+| `make run-ui` | Builds the WaaS UI and runs it here, in memory; `SEED=1` adds sample deployments |
 | `make release VERSION=v1.2.3` | The release commit and tag, every reference pinned (below) |
 
 To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the tag it prints (`git push origin v1.2.3`), and once the release is published, the major tag (`git push -f origin v1`).
 
 - On `main`, WaaS refers to its own workflows, actions and files at `@main`. `make release` writes a commit off `main` in which every one of those references, and every raw URL of `main` (the GitLab template, `install.sh`), names `v1.2.3`, and tags it. Everything a release runs is that release: pinning `@v1.2.3` pins all of it. The tag is never moved.
-- Pushing the tag runs the `Release` workflow, one job per thing it makes: `binaries` (the CLI, its checksums signed with cosign, keyless, the workflow's GitHub identity), `image` (`ghcr.io/rollwright/waas-ui`, signed by digest), `chart` (`oci://ghcr.io/rollwright/charts/waas-ui`, the same version), and last `release`, the GitHub Release, so none is published without its image and chart. A job that fails is re-run alone (Re-run failed jobs); each can run again safely.
+- Pushing the tag runs the `Release` workflow, one job per thing it makes: `binaries` (the CLI, its checksums signed with cosign, keyless, the workflow's GitHub identity), `image` (`ghcr.io/rollwright/waas-ui`, signed by digest), `chart` (`oci://ghcr.io/rollwright/charts/waas-ui`, the same version, and `waas-ui.yaml`, the chart rendered for `kubectl apply`), and last `release`, the GitHub Release, so none is published without its image and chart. A job that fails is re-run alone (Re-run failed jobs); each can run again safely.
 - `make release` also moves the major tag (`v1`) to the release, locally; push it once the release is published, so `@v1` never points at a release without its CLI. The workflow can't move it: a release commit changes workflow files, which its token may not push.
 - `setup-waas` installs the CLI that goes with the ref it runs at: a release's own binary at `@v1.2.3`, the latest release at `@v1`, and at `@main` (or any branch or commit) it builds the CLI from its own checkout, so templates and CLI always match.
 
-To work on the UI's frontend, run `waas-ui --database-url memory --keys-dir <dir>` on `:8080` and `npm run dev` in `ui/`: Vite serves the frontend and passes `/api` to it. The store's tests run against PostgreSQL when `WAAS_UI_TEST_DATABASE_URL` is set, as CI does.
+To work on the UI's frontend, run `make run-ui SEED=1` and `npm run dev` in `ui/`: Vite serves the frontend and passes `/api` to it. The store's tests run against PostgreSQL when `WAAS_UI_TEST_DATABASE_URL` is set, as CI does.
 
 To add a project type, implement `build.Project` in `internal/build` (its build commands, artifacts and image build arguments) and return it from `build.New` for that `project_type`; the deploy action sets up its toolchain.

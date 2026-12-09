@@ -27,15 +27,16 @@ func Command(getCI func() ci.Context) *cobra.Command {
 
 func loadCmd(getCI func() ci.Context) *cobra.Command {
 	var from string
-	var names []string
+	var names, optional []string
 	var v secrets.Vault
 	var audience string
 	var g secrets.GCP
 	cmd := &cobra.Command{
 		Use:   "load",
 		Short: "load the deploy's secrets and hand them to the steps after",
-		Long: `Loads each --name (by default what a deploy reads: ` + strings.Join(secrets.Deploy, ", ") + `)
---from one place:
+		Long: `Loads each --name (by default what a deploy needs: ` + strings.Join(secrets.Deploy, ", ") + `),
+and each --optional name that's there (by default where a deploy's record goes:
+` + strings.Join(secrets.Report, ", ") + `), --from one place:
 
   env    the environment: checks every name is set
   vault  keys of the secret at --vault-path (KV 1 or 2), signed in with
@@ -44,7 +45,7 @@ func loadCmd(getCI func() ci.Context) *cobra.Command {
   gcp    secrets of Google's Secret Manager in --gcp-project, each named as
          the variable, with Google's application default credentials
 
-Every name must be there: the error lists all that aren't. In GitHub Actions
+Every --name must be there: the error lists all that aren't. In GitHub Actions
 the values become the next steps' environment, masked in the log; anywhere
 else they are printed as export lines, for eval "$(waas secrets load …)".
 Values are never logged.`,
@@ -67,7 +68,7 @@ Values are never logged.`,
 			default:
 				return fmt.Errorf("--from %q: use env, vault or gcp", from)
 			}
-			values, err := secrets.Load(cmd.Context(), src, where, names)
+			values, err := secrets.Load(cmd.Context(), src, where, names, optional)
 			if err != nil {
 				return err
 			}
@@ -89,6 +90,7 @@ Values are never logged.`,
 	f := cmd.Flags()
 	f.StringVar(&from, "from", "env", "where the secrets are: env, vault or gcp")
 	f.StringSliceVar(&names, "name", secrets.Deploy, "a name to load; repeat or comma-separate")
+	f.StringSliceVar(&optional, "optional", secrets.Report, "a name to load when it's there; repeat or comma-separate")
 	f.StringVar(&v.Addr, "vault-addr", env.Get(env.VaultAddr, ""), "Vault's address (default: $VAULT_ADDR)")
 	f.StringVar(&v.Path, "vault-path", "", "the secret holding the names as keys, as the API reads it: secret/data/<name> for KV 2")
 	f.StringVar(&v.Role, "vault-role", "", "the JWT role to log in as, with the CI's OIDC token")

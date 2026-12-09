@@ -1,0 +1,50 @@
+# Architecture
+
+WaaS is one program, the `waas` CLI. Everything a deployment decides happens in it; the GitHub workflow, the GitLab template and a shell script all run the same commands with the same environment variables, so the CI you use only decides when they run.
+
+```mermaid
+flowchart LR
+  file[/"services file<br/>(GitOps repository)"/]
+  branch[/"the branch pushed"/]
+
+  subgraph waas["waas"]
+    direction LR
+    plan["Plan<br/>waas plan"]
+    deploy["Deploy<br/>waas deploy, per service"]
+    report["Report, optional<br/>waas notify<br/>waas metrics record"]
+    plan --> deploy --> report
+  end
+
+  file --> plan
+  branch --> plan
+  deploy -- "image, signed" --> registry[("container registry")]
+  deploy -- "image tag" --> gitops[("GitOps repository")]
+  gitops -.-> controller["Argo CD or Flux"] -.-> cluster["Kubernetes"]
+  report -- "one notice per run" --> slack["Slack"]
+  report -- "a record per deploy" --> endpoint["WaaS UI, or an<br/>endpoint of your own"]
+  style report stroke-dasharray: 5 5
+```
+
+## Plan
+
+`waas plan` reads the services file and the branch that was pushed. The file says which services the repository has, which branch deploys to which environment (by default `dev` to staging and `main` to production), and how each service is built and tested. Out comes a plan: the environment, its domain and build configuration, and one entry per service to deploy. A branch no environment takes plans nothing. See [The services file](services-file.md).
+
+## Deploy
+
+`waas deploy` takes one entry of the plan; the CI runs one per service, in parallel. It either promotes the image the environment before already runs, when it was built from the same code ([Promotion](promotion.md)), or builds it: tests, build, push, sign ([Image signing](signing.md)). Then it writes the image's tag into the service's values file in the GitOps repository, and stops there: the GitOps controller rolls it out ([The GitOps repository](gitops.md)). A deploy whose tag is already written changes nothing.
+
+Before it starts, `waas secrets load` gets what the deploy needs from the environment, Vault or Google's Secret Manager.
+
+## Report
+
+Optional, and nothing waits on it. `waas notify` posts one Slack notice for the run, only when something deployed or failed. `waas metrics record` POSTs a record of each deploy to the [WaaS UI](ui.md) or to an endpoint of your own ([Recording deploys](notify-metrics.md#recording-deploys)). A report that fails never fails a deploy.
+
+## Where the CI fits
+
+| | Runs Plan | Runs Deploy | Runs Report |
+|---|---|---|---|
+| GitHub Actions ([Start](start.md)) | a job | a matrix job per service | a step per service, and a job for the notice |
+| GitLab CI/CD ([GitLab](gitlab.md)) | a job | a child pipeline, a job per service | the same |
+| Anywhere else ([Anywhere else](anywhere.md)) | a command | a command per service | a command |
+
+The CI gives WaaS the run's facts (repository, branch, commit, who started it, the run's link) and, where it can, an OIDC token for Vault, keyless signing and the record. Nothing else about a deployment lives in the CI's files.

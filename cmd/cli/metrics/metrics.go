@@ -1,4 +1,5 @@
-// Package metrics is waas metrics: recording deployments with the WaaS API.
+// Package metrics is waas metrics: recording deployments with the WaaS UI or
+// an endpoint of your own.
 package metrics
 
 import (
@@ -17,7 +18,7 @@ import (
 func Command(getCI func() ci.Context) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "metrics",
-		Short: "record deployments with the WaaS API",
+		Short: "record deployments with the WaaS UI or an endpoint of your own",
 	}
 	cmd.AddCommand(recordCmd(getCI))
 	return cmd
@@ -25,18 +26,19 @@ func Command(getCI func() ci.Context) *cobra.Command {
 
 func recordCmd(getCI func() ci.Context) *cobra.Command {
 	var d metrics.Deployment
-	var url, key, audience, result string
+	var url, metricsURL, key, audience, result string
 	cmd := &cobra.Command{
 		Use:   "record",
 		Short: "record one service's deploy",
-		Long: `Records one service's deploy with the WaaS API at --url: a POST of JSON to
-<url>/api/deployments, signed in as Authorization: Bearer with --key when
-one is set; without one, with the CI's OIDC token for --audience
+		Long: `Records one service's deploy: a POST of JSON to the WaaS UI at --url (its
+/api/deployments), or to --metrics-url as it is, an endpoint of your own;
+one or the other, not both. It signs in as Authorization: Bearer with --key
+when one is set; without one, with the CI's OIDC token for --audience
 (default waas-ui):
 $WAAS_API_ID_TOKEN when set (GitLab: an id_tokens entry), else the token
 the CI gives (GitHub Actions: id-token: write). The commit, who
 started the run, the commit's message and the run's id and page come from
-the CI. No --url (nor $WAAS_API_URL): nothing is recorded. --result reads
+the CI. Neither URL set: nothing is recorded. --result reads
 the deploy from the file waas deploy --result wrote.`,
 		Example: `  waas metrics record --service api-staging --environment staging --status success --duration 95 --image-tag build-7-sha-abcdef0`,
 		Args:    cobra.NoArgs,
@@ -51,8 +53,12 @@ the deploy from the file waas deploy --result wrote.`,
 			if d.Service == "" || d.Environment == "" || d.Status == "" {
 				return fmt.Errorf("metrics record: --service, --environment and --status are needed, or --result")
 			}
-			if url == "" {
-				fmt.Fprintln(cmd.OutOrStdout(), "ℹ️ No WaaS API set: nothing recorded")
+			endpoint, err := metrics.Endpoint(url, metricsURL)
+			if err != nil {
+				return err
+			}
+			if endpoint == "" {
+				fmt.Fprintln(cmd.OutOrStdout(), "ℹ️ No WaaS UI nor metrics URL set: nothing recorded")
 				return nil
 			}
 			c := getCI()
@@ -60,7 +66,7 @@ the deploy from the file waas deploy --result wrote.`,
 			if err != nil {
 				return err
 			}
-			r := metrics.API{URL: url, Token: token}
+			r := metrics.API{URL: endpoint, Token: token}
 			e := c.Event()
 			d.Timestamp = metrics.Stamp(time.Now())
 			d.Commit = metrics.Short(c.Commit())
@@ -81,8 +87,9 @@ the deploy from the file waas deploy --result wrote.`,
 	f.IntVar(&d.Duration, "duration", 0, "how long it took, in seconds")
 	f.StringVar(&d.ImageTag, "image-tag", "", "the image tag deployed")
 	f.StringVar(&result, "result", "", "a deploy's result file (waas deploy --result): the service, environment, status, duration and tag, unless given")
-	f.StringVar(&url, "url", env.Get(env.APIURL, ""), "the WaaS API (default: $WAAS_API_URL)")
-	f.StringVar(&key, "key", "", "the WaaS API's key (default: $WAAS_API_KEY); without one, the CI's OIDC token is sent")
+	f.StringVar(&url, "url", env.Get(env.APIURL, ""), "the WaaS UI (default: $WAAS_API_URL)")
+	f.StringVar(&metricsURL, "metrics-url", env.Get(env.MetricsURL, ""), "an endpoint of your own, POSTed to as it is, instead of the WaaS UI (default: $WAAS_METRICS_URL)")
+	f.StringVar(&key, "key", "", "the endpoint's key (default: $WAAS_API_KEY); without one, the CI's OIDC token is sent")
 	f.StringVar(&audience, "audience", "", "the audience of the OIDC token sent (default: $WAAS_API_AUDIENCE, else waas-ui)")
 	cmd.PreRun = func(*cobra.Command, []string) {
 		if key == "" {

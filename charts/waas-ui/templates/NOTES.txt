@@ -1,0 +1,11 @@
+The WaaS UI is {{ include "waas-ui.name" . }}, in {{ .Release.Namespace }}.
+{{- if .Values.ingress.enabled }}
+Open it at http{{ if .Values.ingress.tls.secretName }}s{{ end }}://{{ .Values.ingress.host }}.
+{{- else }}
+Open it with: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "waas-ui.name" . }} 8080:{{ .Values.service.port }}
+{{- end }}
+{{- if not .Values.database.secret.name }}
+
+Deployments are kept in memory and lost when the pod restarts. To keep them,
+set database.secret.name to a Secret holding a PostgreSQL URL.
+{{- end }}

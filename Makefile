@@ -14,7 +14,7 @@ PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
 UI_LDFLAGS := -X main.Version=$(GIT_VERSION)
 
-.PHONY: check fmt vet test build dist clean release ui ui-check build-ui image-ui chart-check chart-ui
+.PHONY: check fmt vet test build dist clean release ui ui-check build-ui run-ui image-ui chart-check chart-ui manifest-ui
 
 # check is what a pull request must pass: formatted, vetted, tested.
 check: vet test
@@ -59,6 +59,11 @@ ui-check:
 build-ui: ui
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $(UI_LDFLAGS)" -o bin/waas-ui ./cmd/waas-ui
 
+# run-ui builds the UI and runs it here, in memory, with a key made for the
+# run: PORT (default 8080); SEED=1 records sample deployments. Ctrl-C stops it.
+run-ui: build-ui
+	@PORT="$(PORT)" SEED="$(SEED)" hack/run-ui.sh
+
 # image-ui builds the waas-ui image, tagged UI_IMAGE (default waas-ui:dev).
 UI_IMAGE ?= waas-ui:dev
 image-ui:
@@ -75,6 +80,11 @@ chart-ui:
 	@test -n "$(VERSION)" || { echo "VERSION is required, such as v1.2.3"; exit 1; }
 	@mkdir -p dist
 	helm package charts/waas-ui --version "$(VERSION:v%=%)" --app-version "$(VERSION)" -d dist
+
+# manifest-ui renders the packaged chart (chart-ui) as one file for kubectl
+# apply, dist/waas-ui.yaml: in memory, its keys the Secret waas-ui-keys.
+manifest-ui: chart-ui
+	helm template waas-ui "dist/waas-ui-$(VERSION:v%=%).tgz" --set keys.secret=waas-ui-keys > dist/waas-ui.yaml
 
 # release tags VERSION (vX.Y.Z) on a commit off main whose references to
 # WaaS's own workflows, actions and files pin VERSION; pushing the tag

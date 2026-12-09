@@ -20,7 +20,7 @@ It does it in two steps, and a third if you want it:
 
 - **Plan.** `waas plan` reads the services file and the branch you pushed: `dev` goes to staging, `main` to production, unless the file says otherwise. Out comes a plan, one entry per service.
 - **Deploy.** `waas deploy` takes one entry: builds the image, runs its tests, pushes and signs it, then writes its tag into the service's values file in the GitOps repository. Argo CD or Flux rolls it out from there.
-- **Report.** `waas notify` posts one message for the whole run, and `waas metrics record` keeps a record of each deploy in the [WaaS UI](docs/ui.md).
+- **Report.** `waas notify` posts one message for the whole run, and `waas metrics record` sends a record of each deploy to the [WaaS UI](docs/ui.md), or to a system of your own.
 
 Nothing in a service repository decides any of that. To add a service, add an entry to the file; to change how every service deploys, change WaaS once.
 

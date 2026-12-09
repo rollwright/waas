@@ -134,3 +134,26 @@ func TestRecordWithOIDC(t *testing.T) {
 		t.Fatalf("a key is sent instead of a token: Authorization %q", authz)
 	}
 }
+
+// --metrics-url is an endpoint of your own, POSTed to as it is; with the WaaS
+// UI's URL too, nothing is sent.
+func TestRecordToOwnEndpoint(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+	}))
+	defer srv.Close()
+	t.Setenv("WAAS_API_URL", "")
+	t.Setenv("WAAS_API_KEY", "k")
+	t.Setenv("WAAS_METRICS_URL", srv.URL+"/hooks/deploys")
+	if out, err := record(t, "--service", "a", "--environment", "e", "--status", "success"); err != nil || path != "/hooks/deploys" {
+		t.Fatalf("path %q: %v %s", path, err, out)
+	}
+
+	path = ""
+	t.Setenv("WAAS_API_URL", srv.URL)
+	out, err := record(t, "--service", "a", "--environment", "e", "--status", "success")
+	if err == nil || !strings.Contains(err.Error(), "both set") || path != "" {
+		t.Fatalf("both set: path %q, %v %s", path, err, out)
+	}
+}

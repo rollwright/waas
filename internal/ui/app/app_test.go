@@ -14,15 +14,17 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rollwright/waas/internal/ui/store"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func TestCheck(t *testing.T) {
 	err := Config{}.Check()
-	assert.ErrorContains(t, err, "--database-url is required")
 	assert.ErrorContains(t, err, "--keys-dir or --oidc-config is required")
-	assert.NoError(t, Config{DatabaseURL: Memory, OIDCConfig: "/o"}.Check())
+	assert.NotContains(t, err.Error(), "database", "the database is optional")
+	assert.NoError(t, Config{OIDCConfig: "/o"}.Check())
 }
 
 func TestAddress(t *testing.T) {
@@ -41,19 +43,19 @@ func TestRun_BadConfig(t *testing.T) {
 	ctx := context.Background()
 	assert.ErrorContains(t, Run(ctx, Config{}, quiet, nil), "required")
 
-	err := Run(ctx, Config{DatabaseURL: Memory, KeysDir: filepath.Join(t.TempDir(), "none")}, quiet, nil)
+	err := Run(ctx, Config{KeysDir: filepath.Join(t.TempDir(), "none")}, quiet, nil)
 	assert.ErrorContains(t, err, "reading the API keys")
 
 	oidc := filepath.Join(t.TempDir(), "oidc.yaml")
 	require.NoError(t, os.WriteFile(oidc, []byte("issuers: []\n"), 0o600))
-	err = Run(ctx, Config{DatabaseURL: Memory, OIDCConfig: oidc}, quiet, nil)
+	err = Run(ctx, Config{OIDCConfig: oidc}, quiet, nil)
 	assert.ErrorContains(t, err, "no issuers")
 
 	keys := t.TempDir()
 	err = Run(ctx, Config{DatabaseURL: "postgres://nobody@127.0.0.1:1/x?connect_timeout=1", KeysDir: keys}, quiet, nil)
 	assert.ErrorContains(t, err, "deployments table")
 
-	err = Run(ctx, Config{DatabaseURL: Memory, KeysDir: keys, Port: "x"}, quiet, nil)
+	err = Run(ctx, Config{KeysDir: keys, Port: "x"}, quiet, nil)
 	assert.ErrorContains(t, err, "a number from 1 to 65535")
 }
 
@@ -66,7 +68,7 @@ func TestRun_Serves(t *testing.T) {
 	done := make(chan error, 1)
 	var logs bytes.Buffer
 	go func() {
-		done <- Run(ctx, Config{DatabaseURL: Memory, KeysDir: keys, Port: "127.0.0.1:0"},
+		done <- Run(ctx, Config{KeysDir: keys, Port: "127.0.0.1:0"},
 			slog.New(slog.NewJSONHandler(&logs, nil)), func(a string) { addr <- a })
 	}()
 	var base string
@@ -96,4 +98,15 @@ func TestRun_Serves(t *testing.T) {
 	cancel()
 	require.NoError(t, <-done)
 	assert.NotContains(t, logs.String(), "s3cret")
+}
+
+// Without a database, deployments are kept in memory, and the log says they
+// won't last.
+func TestOpenMemory(t *testing.T) {
+	var logged strings.Builder
+	st, closeStore, err := open(context.Background(), "", slog.New(slog.NewTextHandler(&logged, nil)))
+	require.NoError(t, err)
+	defer closeStore()
+	assert.IsType(t, &store.Memory{}, st)
+	assert.Contains(t, logged.String(), "set --database-url to keep them")
 }

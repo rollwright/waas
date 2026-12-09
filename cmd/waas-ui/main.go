@@ -47,7 +47,7 @@ func parse(args []string, getenv func(string) string, out io.Writer) (app.Config
 	fs.StringVar(&c.Port, "port", port, usage)
 	fs.StringVar(&c.Port, "p", port, usage+" (shorthand)")
 	fs.StringVar(&c.DatabaseURL, "database-url", getenv("WAAS_UI_DATABASE_URL"),
-		"the PostgreSQL database, postgres://...; memory keeps deployments in memory, to try the UI out ($WAAS_UI_DATABASE_URL)")
+		"the PostgreSQL database, postgres://...; without one, deployments are kept in memory and lost when the UI stops ($WAAS_UI_DATABASE_URL)")
 	fs.StringVar(&c.KeysDir, "keys-dir", getenv("WAAS_UI_KEYS_DIR"),
 		"a directory of API keys, one file per key named for it: a mounted Secret ($WAAS_UI_KEYS_DIR)")
 	fs.StringVar(&c.OIDCConfig, "oidc-config", getenv("WAAS_UI_OIDC_CONFIG"),

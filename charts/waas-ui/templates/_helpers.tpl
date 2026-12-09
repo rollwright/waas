@@ -15,10 +15,10 @@ app.kubernetes.io/name: waas-ui
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{- /* The values checked: a database, and someone who may record. */}}
+{{- /* The values checked: someone who may record, and a database for more than one pod. */}}
 {{- define "waas-ui.check" -}}
-{{- if not .Values.database.secret.name }}
-{{- fail "database.secret.name is required: a Secret holding the PostgreSQL URL" }}
+{{- if and (gt (int .Values.replicas) 1) (not .Values.database.secret.name) }}
+{{- fail "replicas above 1 need database.secret.name: in memory, each pod would keep its own deployments" }}
 {{- end }}
 {{- if not (or .Values.keys.secret .Values.oidc.issuers) }}
 {{- fail "keys.secret or oidc.issuers is required, or no pipeline could record" }}
