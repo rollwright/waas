@@ -14,11 +14,16 @@ import (
 func TestLoad(t *testing.T) {
 	ctx := context.Background()
 	env := Env{Getenv: func(k string) string { return map[string]string{"A": "1", "B": "2", "E": ""}[k] }}
-	got, err := Load(ctx, env, "the environment", []string{"B", "A"})
+	got, err := Load(ctx, env, "the environment", []string{"B", "A"}, nil)
 	if err != nil || len(got) != 2 || got[0] != [2]string{"B", "2"} || got[1] != [2]string{"A", "1"} {
 		t.Errorf("load: %v, %v", got, err)
 	}
-	_, err = Load(ctx, env, "the environment", []string{"A", "Z", "E"})
+	// Optional names come after, when held; one held as well as named isn't repeated.
+	got, err = Load(ctx, env, "the environment", []string{"B"}, []string{"Z", "A", "E", "B"})
+	if err != nil || len(got) != 2 || got[0] != [2]string{"B", "2"} || got[1] != [2]string{"A", "1"} {
+		t.Errorf("optional: %v, %v", got, err)
+	}
+	_, err = Load(ctx, env, "the environment", []string{"A", "Z", "E"}, []string{"Y"})
 	var m *Missing
 	if !errors.As(err, &m) || err.Error() != "the environment has no E, Z" {
 		t.Errorf("missing: %v", err)
@@ -60,15 +65,15 @@ func TestVault(t *testing.T) {
 	oidc := func(context.Context) (string, error) { return "oidc", nil }
 
 	v := Vault{Addr: srv.URL, Path: "secret/data/app", Role: "deploy", JWT: oidc}
-	got, err := Load(ctx, v, "vault", []string{"GIT_TOKEN"})
+	got, err := Load(ctx, v, "vault", []string{"GIT_TOKEN"}, nil)
 	if err != nil || got[0][1] != "g" {
 		t.Errorf("kv2 with jwt: %v, %v", got, err)
 	}
 	// A key that isn't a string is not held.
-	if _, err := Load(ctx, v, "vault", []string{"N"}); err == nil {
+	if _, err := Load(ctx, v, "vault", []string{"N"}, nil); err == nil {
 		t.Error("a number: held")
 	}
-	got, err = Load(ctx, Vault{Addr: srv.URL + "/", Path: "/kv1/app", Token: "s.tok"}, "vault", []string{"GIT_TOKEN"})
+	got, err = Load(ctx, Vault{Addr: srv.URL + "/", Path: "/kv1/app", Token: "s.tok"}, "vault", []string{"GIT_TOKEN"}, nil)
 	if err != nil || got[0][1] != "g1" {
 		t.Errorf("kv1 with a token: %v, %v", got, err)
 	}
@@ -104,11 +109,11 @@ func TestGCP(t *testing.T) {
 	defer srv.Close()
 	g := GCP{Project: "p", API: srv.URL, Client: srv.Client()}
 	ctx := context.Background()
-	got, err := Load(ctx, g, "gcp", []string{"GIT_TOKEN"})
+	got, err := Load(ctx, g, "gcp", []string{"GIT_TOKEN"}, nil)
 	if err != nil || got[0][1] != "g" {
 		t.Errorf("read: %v, %v", got, err)
 	}
-	if _, err := Load(ctx, g, "gcp", []string{"GIT_TOKEN", "NOPE"}); err == nil || !strings.Contains(err.Error(), "NOPE") {
+	if _, err := Load(ctx, g, "gcp", []string{"GIT_TOKEN", "NOPE"}, nil); err == nil || !strings.Contains(err.Error(), "NOPE") {
 		t.Errorf("not held: %v", err)
 	}
 	if _, err := g.Get(ctx, []string{"DENIED"}); err == nil || !strings.Contains(err.Error(), "403") {

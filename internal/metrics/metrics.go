@@ -1,5 +1,5 @@
-// Package metrics records each deployment with the WaaS API: a Deployment
-// is POSTed as JSON to <url>/api/deployments, signed in with an API key or
+// Package metrics records each deployment: a Deployment is POSTed as JSON to
+// an endpoint, the WaaS UI's or one of your own, signed in with an API key or
 // the CI's OIDC token as Authorization: Bearer.
 package metrics
 
@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Deployment is one deploy of one service, as the WaaS API takes it.
+// Deployment is one deploy of one service, as the endpoint receives it.
 type Deployment struct {
 	Environment string `json:"environment"`
 	Service     string `json:"service"`
@@ -57,8 +57,21 @@ type Recorder interface {
 
 var _ Recorder = API{}
 
-// API is the WaaS API at URL, signed in with Token: an API key or an OIDC
-// token.
+// Endpoint is where deployments are recorded: the WaaS UI at uiURL (its
+// /api/deployments), or url as it is, for a system of your own. One or the
+// other: both is an error. Neither is "": nothing is recorded.
+func Endpoint(uiURL, url string) (string, error) {
+	switch {
+	case uiURL != "" && url != "":
+		return "", fmt.Errorf("the WaaS UI's URL and a metrics URL are both set: record to one, unset the other")
+	case uiURL != "":
+		return strings.TrimSuffix(uiURL, "/") + "/api/deployments", nil
+	}
+	return url, nil
+}
+
+// API is the endpoint at URL (see Endpoint), signed in with Token: an API
+// key or an OIDC token.
 type API struct {
 	URL, Token string
 	// Client sends the request; nil is a client with a 30-second timeout.
@@ -71,8 +84,7 @@ func (a API) Record(ctx context.Context, d Deployment) error {
 	if err != nil {
 		return err
 	}
-	url := strings.TrimSuffix(a.URL, "/") + "/api/deployments"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.URL, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

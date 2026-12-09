@@ -1,8 +1,9 @@
 name: 'Collect Deployment Metrics'
 description: >-
-  Records one service's deploy with the WaaS API (waas metrics record): a POST to <waas_api_url>/api/deployments,
-  signed in with waas_api_key or, without one, the job's OIDC token (id-token: write). The commit, who started the
-  run, the commit's message and the run's link come from the run. No waas_api_url: nothing is recorded.
+  Records one service's deploy (waas metrics record): a POST to the WaaS UI at <waas_api_url>/api/deployments, or to
+  waas_metrics_url as it is, an endpoint of your own; one or the other. Signed in with waas_api_key or, without one,
+  the job's OIDC token (id-token: write). The commit, who started the run, the commit's message and the run's link
+  come from the run. Neither URL: nothing is recorded.
 inputs:
   service_type:
     description: 'Service type'
@@ -22,10 +23,13 @@ inputs:
     required: false
     default: '0'
   waas_api_url:
-    description: 'WaaS API URL'
+    description: "The WaaS UI's URL"
+    required: false
+  waas_metrics_url:
+    description: 'An endpoint of your own, POSTed to as it is, instead of the WaaS UI'
     required: false
   waas_api_key:
-    description: "WaaS API key; without one, the job's OIDC token is sent"
+    description: "The endpoint's key; without one, the job's OIDC token is sent"
     required: false
   result:
     description: "The deploy's result file (waas deploy --result), for what the deploy did: built, promoted or unchanged"
@@ -38,13 +42,13 @@ runs:
   using: 'composite'
   steps:
     - name: Set up the WaaS CLI
-      if: always() && inputs.waas_api_url != ''
+      if: always() && (inputs.waas_api_url != '' || inputs.waas_metrics_url != '')
       uses: rollwright/waas/workflow-templates/shared/setup-waas@main
 
-    # A record that fails (the WaaS API down or moved) never fails the
-    # deploy it records.
+    # A record that fails (the endpoint down or moved, both URLs set) never
+    # fails the deploy it records.
     - name: Record the deployment
-      if: always() && inputs.waas_api_url != ''
+      if: always() && (inputs.waas_api_url != '' || inputs.waas_metrics_url != '')
       continue-on-error: true
       shell: bash
       env:
@@ -55,6 +59,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE_TAG: ${{ inputs.image_tag }}
         WAAS_API_URL: ${{ inputs.waas_api_url }}
+        WAAS_METRICS_URL: ${{ inputs.waas_metrics_url }}
         WAAS_API_KEY: ${{ inputs.waas_api_key }}
         RESULT: ${{ inputs.result }}
       run: |

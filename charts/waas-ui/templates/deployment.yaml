@@ -47,12 +47,14 @@ spec:
             {{- if .Values.oidc.issuers }}
             - --oidc-config=/etc/waas-ui/oidc/oidc.yaml
             {{- end }}
+          {{- with .Values.database.secret.name }}
           env:
             - name: WAAS_UI_DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.database.secret.name }}
-                  key: {{ .Values.database.secret.key }}
+                  name: {{ . }}
+                  key: {{ $.Values.database.secret.key }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8080

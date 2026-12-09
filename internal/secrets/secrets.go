@@ -8,21 +8,28 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 )
 
-// Deploy are the names a deploy reads, unless the caller names others:
-// where images go, the GitOps token, Google's Workload Identity, and the
-// WaaS dashboard API.
+// Deploy are the names a deploy needs, unless the caller names others: where
+// images go, the GitOps token, and Google's Workload Identity.
 var Deploy = []string{
 	"ARTIFACT_REGISTRY",
 	"GIT_TOKEN",
 	"GKE_PROJECT",
 	"WORKLOAD_SA_EMAIL",
 	"WORKLOAD_IDENTITY_PROVIDER",
-	"WAAS_API_KEY",
+}
+
+// Report are the names a deploy reads when they're there: where its record
+// goes (the WaaS UI or an endpoint of your own) and the key it signs in with.
+// Recording is optional, so none of them is ever missing.
+var Report = []string{
 	"WAAS_API_URL",
+	"WAAS_METRICS_URL",
+	"WAAS_API_KEY",
 }
 
 // Source gives a value for each name it holds; a name it doesn't hold is
@@ -41,14 +48,15 @@ func (e *Missing) Error() string {
 	return fmt.Sprintf("%s has no %s", e.From, strings.Join(e.Names, ", "))
 }
 
-// Load is each of names from src, in names' order. A name src doesn't
-// hold, or holds empty, is a *Missing listing them all; from names src.
-func Load(ctx context.Context, src Source, from string, names []string) ([][2]string, error) {
-	got, err := src.Get(ctx, names)
+// Load is each of names from src, in names' order, then each of optional
+// that src holds. A name src doesn't hold, or holds empty, is a *Missing
+// listing them all; from names src. An optional name is never missing.
+func Load(ctx context.Context, src Source, from string, names, optional []string) ([][2]string, error) {
+	got, err := src.Get(ctx, append(append([]string{}, names...), optional...))
 	if err != nil {
 		return nil, err
 	}
-	out := make([][2]string, 0, len(names))
+	out := make([][2]string, 0, len(names)+len(optional))
 	var missing []string
 	for _, n := range names {
 		if v := got[n]; v != "" {
@@ -60,6 +68,11 @@ func Load(ctx context.Context, src Source, from string, names []string) ([][2]st
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		return nil, &Missing{From: from, Names: missing}
+	}
+	for _, n := range optional {
+		if v := got[n]; v != "" && !slices.Contains(names, n) {
+			out = append(out, [2]string{n, v})
+		}
 	}
 	return out, nil
 }

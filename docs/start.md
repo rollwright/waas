@@ -22,13 +22,13 @@ jobs:
     secrets: inherit
 ```
 
-A deploy reads `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMAIL`, `WORKLOAD_IDENTITY_PROVIDER`, `WAAS_API_URL` and, unless the [WaaS UI](ui.md) trusts the workflow's OIDC token, `WAAS_API_KEY`. Keep them where suits you:
+A deploy needs `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMAIL` and `WORKLOAD_IDENTITY_PROVIDER`. To [record its deploys](notify-metrics.md#recording-deploys), add `WAAS_API_URL` (the [WaaS UI](ui.md)) or `WAAS_METRICS_URL` (an endpoint of your own), and `WAAS_API_KEY` unless the endpoint trusts the workflow's OIDC token; these are read when they're there. Keep them where suits you:
 
 - **Repository or organization secrets** of those names, passed with `secrets: inherit`. No secret store needed.
 - **Vault:** the secrets `VAULT_ADDR`, `VAULT_ROLE` and `VAULT_SECRET_PATH` instead. WaaS logs in with the workflow's OIDC token (`id-token: write`) and reads the names as keys of that secret, KV 1 or 2.
 - **Google's Secret Manager:** a secret of each name, read with the job's Google credentials (`gcp_project` on `deploy`).
 
-A name that isn't there fails the deploy at its first step, listing every one missing. Values are masked in the log. Outside GitHub Actions, `eval "$(waas secrets load --from vault …)"` exports them in the shell.
+A needed name that isn't there fails the deploy at its first step, listing every one missing. Values are masked in the log. Outside GitHub Actions, `eval "$(waas secrets load --from vault …)"` exports them in the shell.
 
 An organization can also keep its own copy of `waas.yml` in its GitOps repository, with its own defaults, and have its service repositories call that. The copy uses WaaS's actions as they are.
 
@@ -38,7 +38,7 @@ Every input is in [the reference](reference/inputs.md). Deploying from GitLab or
 
 ## How a deployment runs
 
-[The architecture](../.github/workflows/docs/architecture.md) shows how a deployment flows, in diagrams.
+[The architecture](architecture.md) shows how a deployment flows, whichever CI runs it.
 
 The workload workflow, [`.github/workflows/waas.yml`](../.github/workflows/waas.yml), runs in three stages; a push from a merged pull request deploys, and its branch decides the environment. Pull request rules are the repository's own (GitHub's rulesets and branch protection): WaaS deploys.
 

@@ -90,3 +90,18 @@ func TestLoad_VaultInGitHub(t *testing.T) {
 		t.Error("an unknown source: no error")
 	}
 }
+
+// Where a deploy's record goes is loaded when it's there, and never missing.
+func TestLoad_ReportOptional(t *testing.T) {
+	t.Setenv("GIT_TOKEN", "g")
+	t.Setenv("WAAS_API_URL", "")
+	t.Setenv("WAAS_API_KEY", "")
+	t.Setenv("WAAS_METRICS_URL", "https://metrics.example/deploys")
+	out, _, err := load(t, &ci.Plain{}, "--name", "GIT_TOKEN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "export GIT_TOKEN='g'\nexport WAAS_METRICS_URL='https://metrics.example/deploys'\n" {
+		t.Errorf("exports:\n%s", out)
+	}
+}

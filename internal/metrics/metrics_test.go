@@ -26,10 +26,10 @@ func TestRecord(t *testing.T) {
 		Duration: 42, Timestamp: Stamp(time.Date(2026, 12, 8, 9, 30, 0, 1000, time.UTC)), Commit: Short("abcdef0123"),
 		Author: "dev", Message: "Fix: \"quotes\"\nand lines", RunURL: "https://ci/run/9", ImageTag: "build-3-sha-abcdef0",
 		RunID: "9", TriggeredBy: "dev"}
-	if err := (API{URL: srv.URL + "/", Token: "k3y"}).Record(context.Background(), d); err != nil {
+	if err := (API{URL: srv.URL + "/hooks/deploys", Token: "k3y"}).Record(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
-	if key != "Bearer k3y" || path != "/api/deployments" {
+	if key != "Bearer k3y" || path != "/hooks/deploys" {
 		t.Fatalf("key %q path %q", key, path)
 	}
 	want := map[string]any{"environment": "staging", "service": "api-staging", "service_type": "dotnet",
@@ -54,5 +54,29 @@ func TestRecordRefused(t *testing.T) {
 	err := API{URL: srv.URL}.Record(context.Background(), Deployment{})
 	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "bad key") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestEndpoint(t *testing.T) {
+	for _, c := range []struct {
+		name, ui, url, want, err string
+	}{
+		{name: "neither", want: ""},
+		{name: "the WaaS UI", ui: "https://waas.example/", want: "https://waas.example/api/deployments"},
+		{name: "your own, as it is", url: "https://metrics.example/hooks/deploys", want: "https://metrics.example/hooks/deploys"},
+		{name: "both", ui: "https://waas.example", url: "https://metrics.example/x", err: "both set"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Endpoint(c.ui, c.url)
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("err = %v, want %q", err, c.err)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Fatalf("Endpoint = %q, %v; want %q", got, err, c.want)
+			}
+		})
 	}
 }

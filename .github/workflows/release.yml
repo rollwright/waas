@@ -94,9 +94,15 @@ jobs:
         run: |
           set -euo pipefail
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          make chart-ui VERSION="$VERSION"
+          make manifest-ui VERSION="$VERSION"
           helm push "dist/waas-ui-${VERSION#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
           echo "Chart \`oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/waas-ui\` ${VERSION#v}" >> "$GITHUB_STEP_SUMMARY"
+      # The chart as one file for kubectl apply, attached to the release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: dist/waas-ui.yaml
+          retention-days: 1
 
   release:
     needs: [binaries, image, chart]
@@ -105,6 +111,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: binaries
+          path: dist/
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifest
           path: dist/
       - name: Publish
         env:

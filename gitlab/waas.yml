@@ -10,8 +10,8 @@
 # child pipeline it writes: a job per service (waas deploy --plan), then one
 # notice for the run. Every setting is a variable below; set yours in
 # .gitlab-ci.yml or the project's CI/CD variables. Secrets (GIT_TOKEN,
-# ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL, WAAS_API_URL, and WAAS_API_KEY unless
-# the WaaS UI trusts the jobs' OIDC tokens) are the
+# ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL, WAAS_API_URL or WAAS_METRICS_URL, and
+# WAAS_API_KEY unless the endpoint trusts the jobs' OIDC tokens) are the
 # project's CI/CD variables, or Vault or Google's Secret Manager through
 # WAAS_SECRETS.
 
@@ -41,11 +41,14 @@ variables:
   # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
   # (signed in with WAAS_ID_TOKEN), or "--from gcp --gcp-project …".
   WAAS_SECRETS: --from env
+  # WAAS_API_URL, WAAS_METRICS_URL and WAAS_API_KEY are loaded too when the
+  # source holds them, and never missing.
   WAAS_SECRET_NAMES: ARTIFACT_REGISTRY,GIT_TOKEN
   # The audience of WAAS_ID_TOKEN, for a Vault JWT login.
   WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
   # The audience of WAAS_API_ID_TOKEN, the token a deploy records with when
-  # there is no WAAS_API_KEY: the audience the WaaS UI expects.
+  # there is no WAAS_API_KEY: the audience the endpoint expects (the WaaS UI's
+  # is waas-ui).
   WAAS_API_AUDIENCE: waas-ui
 
 stages: [plan, deploy]

@@ -7,10 +7,12 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
+# More than one needs the database: in memory, each pod would keep its own.
 replicas: 1
 
-# The PostgreSQL database: a Secret holding its URL, postgres://...
-# Required.
+# The PostgreSQL database: a Secret holding its URL, postgres://... Without
+# one, deployments are kept in memory and lost when the pod restarts: fine to
+# try it, not to keep a history.
 database:
   secret:
     name: ""

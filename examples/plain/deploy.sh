@@ -9,7 +9,7 @@
 #   GIT_USER        the user GIT_TOKEN goes with (default x-access-token;
 #                   oauth2 for GitLab)
 #   GIT_TOKEN, ARTIFACT_REGISTRY, and optionally SLACK_WEBHOOK_URL,
-#   WAAS_API_URL and WAAS_API_KEY: or load them, as below
+#   WAAS_API_URL or WAAS_METRICS_URL, and WAAS_API_KEY: or load them, as below
 #
 # The run comes from the CI when waas knows it (GitHub Actions, GitLab), else
 # from WAAS_REPOSITORY, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN, else from git.
