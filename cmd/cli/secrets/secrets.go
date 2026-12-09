@@ -27,7 +27,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 
 func loadCmd(getCI func() ci.Context) *cobra.Command {
 	var from string
-	var names, optional []string
+	var names, optional, visible []string
 	var v secrets.Vault
 	var audience string
 	var g secrets.GCP
@@ -46,7 +46,8 @@ and each --optional name that's there (by default where a deploy's record goes:
          the variable, with Google's application default credentials
 
 Every --name must be there: the error lists all that aren't. In GitHub Actions
-the values become the next steps' environment, masked in the log; anywhere
+the values become the next steps' environment, masked in the log but the
+--visible ones (by default the addresses: ` + strings.Join(secrets.Visible, ", ") + `); anywhere
 else they are printed as export lines, for eval "$(waas secrets load …)".
 Values are never logged.`,
 		Example: `  waas secrets load --from vault --vault-addr https://vault.example --vault-path secret/data/shop --vault-role deploy
@@ -72,7 +73,7 @@ Values are never logged.`,
 			if err != nil {
 				return err
 			}
-			set, err := c.SetEnv(values)
+			set, err := c.SetEnv(values, visible)
 			if err != nil {
 				return err
 			}
@@ -91,6 +92,7 @@ Values are never logged.`,
 	f.StringVar(&from, "from", "env", "where the secrets are: env, vault or gcp")
 	f.StringSliceVar(&names, "name", secrets.Deploy, "a name to load; repeat or comma-separate")
 	f.StringSliceVar(&optional, "optional", secrets.Report, "a name to load when it's there; repeat or comma-separate")
+	f.StringSliceVar(&visible, "visible", secrets.Visible, "a name whose value isn't masked: an address, not a secret; repeat or comma-separate")
 	f.StringVar(&v.Addr, "vault-addr", env.Get(env.VaultAddr, ""), "Vault's address (default: $VAULT_ADDR)")
 	f.StringVar(&v.Path, "vault-path", "", "the secret holding the names as keys, as the API reads it: secret/data/<name> for KV 2")
 	f.StringVar(&v.Role, "vault-role", "", "the JWT role to log in as, with the CI's OIDC token")

@@ -34,6 +34,16 @@ var Report = []string{
 	"WAAS_API_KEY",
 }
 
+// Visible are the names whose values are addresses, not secrets: where a
+// record goes and where it can be seen. They're loaded with the secrets but
+// left unmasked, so the link a deploy prints and adds to the run's summary
+// reads in full.
+var Visible = []string{
+	"WAAS_API_URL",
+	"WAAS_METRICS_URL",
+	"WAAS_METRICS_LINK",
+}
+
 // Source gives a value for each name it holds; a name it doesn't hold is
 // left out, for Load to report.
 type Source interface {

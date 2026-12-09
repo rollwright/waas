@@ -125,4 +125,4 @@ func (p *Plain) IDToken(context.Context, string) (string, error) {
 }
 
 // SetEnv can't: the caller hands the values over.
-func (p *Plain) SetEnv([][2]string) (bool, error) { return false, nil }
+func (p *Plain) SetEnv([][2]string, []string) (bool, error) { return false, nil }

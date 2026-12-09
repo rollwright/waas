@@ -208,7 +208,8 @@ func TestSetEnv(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "env")
 	var masks bytes.Buffer
 	g := GitHub{Stdout: &masks, Getenv: vars(map[string]string{"GITHUB_ENV": file})}
-	set, err := g.SetEnv([][2]string{{"GIT_TOKEN", "tok"}, {"KEY", "line1\nline2"}})
+	set, err := g.SetEnv([][2]string{{"GIT_TOKEN", "tok"}, {"KEY", "line1\nline2"}, {"WAAS_API_URL", "https://waas.example.com"}},
+		[]string{"WAAS_API_URL"})
 	if err != nil || !set {
 		t.Fatal(set, err)
 	}
@@ -216,11 +217,12 @@ func TestSetEnv(t *testing.T) {
 		t.Errorf("masks:\n%s", masks.String())
 	}
 	raw, _ := os.ReadFile(file)
-	if !strings.HasPrefix(string(raw), "GIT_TOKEN<<WAAS_") || !strings.Contains(string(raw), "\nline1\nline2\n") {
+	if !strings.HasPrefix(string(raw), "GIT_TOKEN<<WAAS_") || !strings.Contains(string(raw), "\nline1\nline2\n") ||
+		!strings.Contains(string(raw), "\nhttps://waas.example.com\n") {
 		t.Errorf("GITHUB_ENV:\n%s", raw)
 	}
 	for _, c := range []Context{GitLab{}, &Plain{}} {
-		if set, err := c.SetEnv([][2]string{{"A", "b"}}); set || err != nil {
+		if set, err := c.SetEnv([][2]string{{"A", "b"}}, nil); set || err != nil {
 			t.Errorf("%s: %v, %v", c.Name(), set, err)
 		}
 	}

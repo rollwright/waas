@@ -11,6 +11,7 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -155,8 +156,9 @@ func (g GitHub) IDToken(ctx context.Context, audience string) (string, error) {
 	return body.Value, nil
 }
 
-// SetEnv masks every line of each value, then appends them to GITHUB_ENV.
-func (g GitHub) SetEnv(values [][2]string) (bool, error) {
+// SetEnv masks every line of each value but those named in visible, then
+// appends them all to GITHUB_ENV.
+func (g GitHub) SetEnv(values [][2]string, visible []string) (bool, error) {
 	path := g.env("GITHUB_ENV")
 	if path == "" {
 		return false, nil
@@ -168,7 +170,7 @@ func (g GitHub) SetEnv(values [][2]string) (bool, error) {
 	var b strings.Builder
 	for _, kv := range values {
 		for _, line := range strings.Split(kv[1], "\n") {
-			if strings.TrimSpace(line) != "" {
+			if strings.TrimSpace(line) != "" && !slices.Contains(visible, kv[0]) {
 				fmt.Fprintf(out, "::add-mask::%s\n", line)
 			}
 		}

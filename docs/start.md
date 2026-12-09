@@ -28,7 +28,7 @@ A deploy needs `ARTIFACT_REGISTRY`, `GIT_TOKEN`, `GKE_PROJECT`, `WORKLOAD_SA_EMA
 - **Vault:** the secrets `VAULT_ADDR`, `VAULT_ROLE` and `VAULT_SECRET_PATH` instead. WaaS logs in with the workflow's OIDC token (`id-token: write`) and reads the names as keys of that secret, KV 1 or 2.
 - **Google's Secret Manager:** a secret of each name, read with the job's Google credentials (`gcp_project` on `deploy`).
 
-A needed name that isn't there fails the deploy at its first step, listing every one missing. Values are masked in the log. Outside GitHub Actions, `eval "$(waas secrets load --from vault …)"` exports them in the shell.
+A needed name that isn't there fails the deploy at its first step, listing every one missing. Values are masked in the log, but the addresses `WAAS_API_URL`, `WAAS_METRICS_URL` and `WAAS_METRICS_LINK`, so the link to a recorded deploy reads in full. Outside GitHub Actions, `eval "$(waas secrets load --from vault …)"` exports them in the shell.
 
 An organization can also keep its own copy of `waas.yml` in its GitOps repository, with its own defaults, and have its service repositories call that. The copy uses WaaS's actions as they are.
 
