@@ -183,6 +183,12 @@ runs:
           exit 1
         fi
 
+    # Checked out before signing in: checkout cleans the workspace, and the
+    # Google credentials file lives there. Done after, the build's registry
+    # login finds no credentials.
+    - name: Checkout Repository
+      uses: actions/checkout@v5
+
     - name: Authenticate with Google Cloud
       uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
       with:
@@ -242,10 +248,6 @@ runs:
         fi
         printf '%s\0' "${args[@]}" > "$RUNNER_TEMP/waas-deploy-args"
         waas deploy "${args[@]}" --until decide
-
-    - name: Checkout Repository
-      if: steps.decide.outputs.needs-build == 'true'
-      uses: actions/checkout@v5
 
     # The toolchain the build needs, only when there is one to run.
     - name: Setup .NET

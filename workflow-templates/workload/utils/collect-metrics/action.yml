@@ -38,8 +38,11 @@ runs:
       if: always() && inputs.waas_api_url != ''
       uses: rollwright/waas/workflow-templates/shared/setup-waas@main
 
+    # A record that fails (the WaaS API down or moved) never fails the
+    # deploy it records.
     - name: Record the deployment
       if: always() && inputs.waas_api_url != ''
+      continue-on-error: true
       shell: bash
       env:
         SERVICE: ${{ inputs.service }}
