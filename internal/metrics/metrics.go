@@ -1,5 +1,6 @@
 // Package metrics records each deployment with the WaaS API: a Deployment
-// is POSTed as JSON to <url>/api/deployments with the key in X-API-Key.
+// is POSTed as JSON to <url>/api/deployments, signed in with an API key or
+// the CI's OIDC token as Authorization: Bearer.
 package metrics
 
 import (
@@ -19,7 +20,10 @@ type Deployment struct {
 	Service     string `json:"service"`
 	ServiceType string `json:"service_type"`
 	// Status is success or failure.
-	Status   string `json:"status"`
+	Status string `json:"status"`
+	// Outcome is what the deploy did: built, promoted or unchanged; ""
+	// when it didn't get that far.
+	Outcome  string `json:"outcome,omitempty"`
 	Duration int    `json:"duration_seconds"`
 	// Timestamp is when it was recorded, UTC to the microsecond, no zone.
 	Timestamp string `json:"timestamp"`
@@ -28,10 +32,10 @@ type Deployment struct {
 	Author  string `json:"commit_author"`
 	Message string `json:"commit_message"`
 	// RunURL is the CI run's page.
-	RunURL   string `json:"actions_url"`
+	RunURL   string `json:"run_url"`
 	ImageTag string `json:"image_tag"`
 	// RunID is the CI's id of the run.
-	RunID       string `json:"pipeline_id"`
+	RunID       string `json:"run_id"`
 	TriggeredBy string `json:"triggered_by"`
 }
 
@@ -51,14 +55,12 @@ type Recorder interface {
 	Record(ctx context.Context, d Deployment) error
 }
 
-var (
-	_ Recorder = API{}
-	_ Recorder = None{}
-)
+var _ Recorder = API{}
 
-// API is the WaaS API at URL, signed in with Key.
+// API is the WaaS API at URL, signed in with Token: an API key or an OIDC
+// token.
 type API struct {
-	URL, Key string
+	URL, Token string
 	// Client sends the request; nil is a client with a 30-second timeout.
 	Client *http.Client
 }
@@ -75,7 +77,7 @@ func (a API) Record(ctx context.Context, d Deployment) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-API-Key", a.Key)
+	req.Header.Set("Authorization", "Bearer "+a.Token)
 	client := a.Client
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
@@ -90,17 +92,4 @@ func (a API) Record(ctx context.Context, d Deployment) error {
 		return fmt.Errorf("recording the deployment: %s: %s", resp.Status, strings.TrimSpace(string(got)))
 	}
 	return nil
-}
-
-// None records nothing: no WaaS API is set.
-type None struct{}
-
-func (None) Record(context.Context, Deployment) error { return nil }
-
-// New is the API at url with key; url "" is None.
-func New(url, key string) Recorder {
-	if url == "" {
-		return None{}
-	}
-	return API{URL: url, Key: key}
 }

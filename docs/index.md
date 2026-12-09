@@ -10,6 +10,7 @@ Read these in order; each is a few minutes.
 | [Promotion](promotion.md) | Production takes staging's image instead of building again |
 | [Image signing](signing.md) | Signed before it lands, verified before it is promoted |
 | [Notices and metrics](notify-metrics.md) | One Slack notice per run, a record per deploy |
+| [The WaaS UI](ui.md) | What each environment runs, and every deploy |
 | [GitLab](gitlab.md) | The same deploys from GitLab CI/CD |
 | [Anywhere else](anywhere.md) | Any CI, or a laptop, with the CLI |
 | [Infrastructure](infrastructure.md) | The Terraform workflow |

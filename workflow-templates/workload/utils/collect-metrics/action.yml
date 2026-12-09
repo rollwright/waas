@@ -1,8 +1,8 @@
 name: 'Collect Deployment Metrics'
 description: >-
-  Records one service's deploy with the WaaS API (waas metrics record): a POST to <waas_api_url>/api/deployments.
-  The commit, who started the run, the commit's message and the run's link come from the run. No waas_api_url:
-  nothing is recorded.
+  Records one service's deploy with the WaaS API (waas metrics record): a POST to <waas_api_url>/api/deployments,
+  signed in with waas_api_key or, without one, the job's OIDC token (id-token: write). The commit, who started the
+  run, the commit's message and the run's link come from the run. No waas_api_url: nothing is recorded.
 inputs:
   service_type:
     description: 'Service type'
@@ -25,7 +25,10 @@ inputs:
     description: 'WaaS API URL'
     required: false
   waas_api_key:
-    description: 'WaaS API Key'
+    description: "WaaS API key; without one, the job's OIDC token is sent"
+    required: false
+  result:
+    description: "The deploy's result file (waas deploy --result), for what the deploy did: built, promoted or unchanged"
     required: false
   image_tag:
     description: 'The image tag deployed'
@@ -53,6 +56,9 @@ runs:
         IMAGE_TAG: ${{ inputs.image_tag }}
         WAAS_API_URL: ${{ inputs.waas_api_url }}
         WAAS_API_KEY: ${{ inputs.waas_api_key }}
+        RESULT: ${{ inputs.result }}
       run: |
+        args=()
+        if [[ -n "$RESULT" && -f "$RESULT" ]]; then args=(--result "$RESULT"); fi
         waas metrics record --service "$SERVICE" --service-type "$SERVICE_TYPE" --environment "$ENVIRONMENT" \
-          --status "$STATUS" --duration "$DURATION" --image-tag "$IMAGE_TAG"
+          --status "$STATUS" --duration "$DURATION" --image-tag "$IMAGE_TAG" "${args[@]}"

@@ -33,7 +33,7 @@ func TestRecord(t *testing.T) {
 	var got map[string]any
 	var key string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key = r.Header.Get("X-API-Key")
+		key = r.Header.Get("Authorization")
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &got)
 	}))
@@ -44,8 +44,8 @@ func TestRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if key != "from-env" || got["commit_hash"] != "0bf6e22" || got["commit_author"] != "dev" || got["pipeline_id"] != "77" ||
-		got["actions_url"] != "https://github.com/acme/api/actions/runs/77" || got["duration_seconds"] != float64(95) ||
+	if key != "Bearer from-env" || got["commit_hash"] != "0bf6e22" || got["commit_author"] != "dev" || got["run_id"] != "77" ||
+		got["run_url"] != "https://github.com/acme/api/actions/runs/77" || got["duration_seconds"] != float64(95) ||
 		got["service_type"] != "nx" || got["triggered_by"] != "dev" {
 		t.Fatalf("key %q, sent %v", key, got)
 	}
@@ -58,8 +58,9 @@ func TestRecordFromResult(t *testing.T) {
 		_ = json.Unmarshal(raw, &got)
 	}))
 	defer srv.Close()
+	t.Setenv("WAAS_API_KEY", "k")
 	file := filepath.Join(t.TempDir(), "result.json")
-	r := notify.Result{Service: "api-shop", Environment: "production", Status: "failure", Tag: "build-3-sha-0bf6e22", Duration: 61, ServiceType: "backend"}
+	r := notify.Result{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure", Tag: "build-3-sha-0bf6e22", Duration: 61, ServiceType: "backend"}
 	if err := r.Write(file); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestRecordFromResult(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	if got["service"] != "api-shop" || got["environment"] != "production" || got["status"] != "success" ||
-		got["image_tag"] != "build-3-sha-0bf6e22" || got["duration_seconds"] != float64(61) || got["service_type"] != "backend" {
+		got["image_tag"] != "build-3-sha-0bf6e22" || got["duration_seconds"] != float64(61) || got["service_type"] != "backend" || got["outcome"] != "built" {
 		t.Fatalf("sent %v", got)
 	}
 }
@@ -80,5 +81,56 @@ func TestRecordWithoutAPI(t *testing.T) {
 	}
 	if _, err := record(t, "--service", "a"); err == nil {
 		t.Fatal("missing flags: no error")
+	}
+}
+
+// Without a key, the CI's OIDC token is sent, for waas-ui unless another
+// audience is given; $WAAS_API_ID_TOKEN, when set, is sent as is.
+func TestRecordWithOIDC(t *testing.T) {
+	var authz string
+	api := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		authz = r.Header.Get("Authorization")
+	}))
+	defer api.Close()
+	var audience string
+	tokens := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		audience = r.URL.Query().Get("audience")
+		_, _ = w.Write([]byte(`{"value":"from-github"}`))
+	}))
+	defer tokens.Close()
+	gh := ci.GitHub{Getenv: func(k string) string {
+		return map[string]string{"ACTIONS_ID_TOKEN_REQUEST_URL": tokens.URL + "/?x=1", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "req"}[k]
+	}}
+	run := func(args ...string) {
+		t.Helper()
+		var out bytes.Buffer
+		cmd := Command(func() ci.Context { return gh })
+		cmd.SetArgs(append([]string{"record", "--url", api.URL, "--service", "a", "--environment", "e", "--status", "success"}, args...))
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+	}
+	t.Setenv("WAAS_API_KEY", "")
+	t.Setenv("WAAS_API_AUDIENCE", "")
+	t.Setenv("WAAS_API_ID_TOKEN", "")
+
+	run()
+	if authz != "Bearer from-github" || audience != "waas-ui" {
+		t.Fatalf("Authorization %q, audience %q", authz, audience)
+	}
+	run("--audience", "waas-ui")
+	if audience != "waas-ui" {
+		t.Fatalf("audience %q", audience)
+	}
+	t.Setenv("WAAS_API_ID_TOKEN", "from-gitlab")
+	run()
+	if authz != "Bearer from-gitlab" {
+		t.Fatalf("Authorization %q", authz)
+	}
+	run("--key", "k")
+	if authz != "Bearer k" {
+		t.Fatalf("a key is sent instead of a token: Authorization %q", authz)
 	}
 }

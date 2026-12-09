@@ -10,7 +10,7 @@ variables:
   WAAS_GITOPS_REPO: acme/gitops
 ```
 
-Set `GIT_TOKEN` (reads and pushes the GitOps repository) and `ARTIFACT_REGISTRY` (where images go, `registry/path`) as the project's CI/CD variables, masked. `SLACK_WEBHOOK_URL`, `WAAS_API_URL` and `WAAS_API_KEY` turn on the notice and the record. [`examples/gitlab`](../examples/gitlab/.gitlab-ci.yml) is a complete file.
+Set `GIT_TOKEN` (reads and pushes the GitOps repository) and `ARTIFACT_REGISTRY` (where images go, `registry/path`) as the project's CI/CD variables, masked. `SLACK_WEBHOOK_URL` turns on the notice, `WAAS_API_URL` the record (with `WAAS_API_KEY`, or the jobs' OIDC token: see [the WaaS UI](ui.md#oidc-tokens)). [`examples/gitlab`](../examples/gitlab/.gitlab-ci.yml) is a complete file.
 
 ## How it runs
 

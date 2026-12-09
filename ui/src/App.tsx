@@ -1,0 +1,146 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, type Deployment, type Filters, type Summary } from "./api";
+import { Current, Deployments, Services, Stats } from "./components";
+import { DailyChart } from "./DailyChart";
+
+const ranges = [
+  ["24h", "24 hours"],
+  ["7d", "7 days"],
+  ["30d", "30 days"],
+  ["90d", "90 days"],
+  ["all", "All time"],
+] as const;
+
+// The filters live in the URL, so a view can be shared.
+function readFilters(): Filters {
+  const q = new URLSearchParams(location.search);
+  return {
+    environment: q.get("environment") ?? "",
+    service: q.get("service") ?? "",
+    status: q.get("status") ?? "",
+    since: q.get("since") ?? "30d",
+  };
+}
+
+function writeFilters(f: Filters) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v && !(k === "since" && v === "30d")) q.set(k, v);
+  const s = q.toString();
+  history.replaceState(null, "", s ? "?" + s : location.pathname);
+}
+
+// rangeStart is when a range begins, for the chart's first day.
+function rangeStart(since: string): Date | null {
+  const m = /^(\d+)([dh])$/.exec(since);
+  if (!m) return null;
+  const ms = Number(m[1]) * (m[2] === "d" ? 86400e3 : 3600e3);
+  return new Date(Date.now() - ms + (m[2] === "d" ? 86400e3 : 0));
+}
+
+export function App() {
+  const [filters, setFilters] = useState<Filters>(readFilters);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [current, setCurrent] = useState<Deployment[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async (f: Filters) => {
+    setLoading(true);
+    try {
+      const [s, d, c] = await Promise.all([api.summary(f), api.deployments(f), api.current()]);
+      setSummary(s);
+      setDeployments(d);
+      setCurrent(c);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    writeFilters(filters);
+    load(filters);
+    const id = setInterval(() => load(filters), 30_000);
+    return () => clearInterval(id);
+  }, [filters, load]);
+
+  const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  const environments = [...new Set(current.map((d) => d.environment).concat(summary?.by_service.map((s) => s.environment) ?? []))].sort();
+  const services = [...new Set(current.map((d) => d.service).concat(summary?.by_service.map((s) => s.service) ?? []))].sort();
+  const currentShown = current.filter(
+    (d) => (!filters.environment || d.environment === filters.environment) && (!filters.service || d.service === filters.service),
+  );
+
+  return (
+    <div className="page">
+      <header className="top">
+        <div className="brand">
+          <img src="/favicon.svg" alt="" height="28" />
+          <span>WaaS</span>
+          <span className="muted">deployments</span>
+        </div>
+        <div className="filters">
+          <select value={filters.environment} onChange={(e) => set({ environment: e.target.value })} aria-label="Environment">
+            <option value="">All environments</option>
+            {environments.map((e) => (
+              <option key={e}>{e}</option>
+            ))}
+          </select>
+          <select value={filters.service} onChange={(e) => set({ service: e.target.value })} aria-label="Service">
+            <option value="">All services</option>
+            {services.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select value={filters.status} onChange={(e) => set({ status: e.target.value })} aria-label="Status">
+            <option value="">Any status</option>
+            <option value="success">Succeeded</option>
+            <option value="failure">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <div className="segmented" role="group" aria-label="Time range">
+            {ranges.map(([v, label]) => (
+              <button key={v} className={filters.since === v ? "on" : ""} onClick={() => set({ since: v })}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {(filters.environment || filters.service || filters.status) && (
+            <button className="link" onClick={() => set({ environment: "", service: "", status: "" })}>
+              Clear
+            </button>
+          )}
+        </div>
+      </header>
+
+      {error && <div className="error">Couldn't load deployments: {error}</div>}
+      {loading && !summary && <p className="empty">Loading…</p>}
+
+      {summary && (
+        <main>
+          <Stats s={summary} />
+          <section className="card">
+            <h2>Deploys per day</h2>
+            <DailyChart days={summary.by_day} from={rangeStart(filters.since)} />
+          </section>
+          <section className="card">
+            <h2>Running now</h2>
+            <p className="muted small">Each environment's latest successful deploy of each service.</p>
+            <Current rows={currentShown} onService={(service) => set({ service })} />
+          </section>
+          <section className="card">
+            <h2>Services</h2>
+            <Services rows={summary.by_service} onService={(service) => set({ service })} />
+          </section>
+          <section className="card">
+            <h2>Recent deploys</h2>
+            <Deployments rows={deployments} onService={(service) => set({ service })} />
+          </section>
+        </main>
+      )}
+    </div>
+  );
+}

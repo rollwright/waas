@@ -65,7 +65,7 @@ func TestSlack(t *testing.T) {
 	a := got.Attachments[0]
 	if a.Color != "danger" || a.Text != m.Text() || len(a.Fields) != 2 ||
 		a.Fields[0].Value != "<https://github.com/acme/shop/commit/abcdef0123|abcdef0>" ||
-		a.Fields[1].Value != "<https://github.com/acme/shop/actions/runs/9|run>" {
+		a.Fields[1].Value != "<https://github.com/acme/shop/actions/runs/9|open>" {
 		t.Fatalf("attachment %+v", a)
 	}
 }

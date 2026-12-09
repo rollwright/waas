@@ -1,0 +1,110 @@
+{{- include "waas-ui.check" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "waas-ui.name" . }}
+  labels:
+    {{- include "waas-ui.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "waas-ui.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "waas-ui.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        {{- /* A changed issuer list rolls the pods: the file is read at start. */}}
+        checksum/oidc: {{ .Values.oidc.issuers | toJson | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: waas-ui
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --port=8080
+            {{- if .Values.keys.secret }}
+            - --keys-dir=/etc/waas-ui/keys
+            {{- end }}
+            {{- if .Values.oidc.issuers }}
+            - --oidc-config=/etc/waas-ui/oidc/oidc.yaml
+            {{- end }}
+          env:
+            - name: WAAS_UI_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.secret.name }}
+                  key: {{ .Values.database.secret.key }}
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            # The process only: a database outage doesn't restart the pods.
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- if .Values.keys.secret }}
+            - name: keys
+              mountPath: /etc/waas-ui/keys
+              readOnly: true
+            {{- end }}
+            {{- if .Values.oidc.issuers }}
+            - name: oidc
+              mountPath: /etc/waas-ui/oidc
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- if .Values.keys.secret }}
+        - name: keys
+          secret:
+            secretName: {{ .Values.keys.secret }}
+        {{- end }}
+        {{- if .Values.oidc.issuers }}
+        - name: oidc
+          configMap:
+            name: {{ include "waas-ui.name" . }}-oidc
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

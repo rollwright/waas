@@ -38,6 +38,8 @@ variables:
       aud: $WAAS_ID_TOKEN_AUDIENCE
     SIGSTORE_ID_TOKEN:
       aud: sigstore
+    WAAS_API_ID_TOKEN:
+      aud: $WAAS_API_AUDIENCE
   script:
     - eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
     - eval "$WAAS_BEFORE_DEPLOY"
