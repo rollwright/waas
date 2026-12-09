@@ -22,7 +22,7 @@ runs:
   using: "composite"
   steps:
     - name: Retrieve Secrets
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@v0.2.0
       with:
         names: ${{ inputs.names }}
         vault_addr: ${{ inputs.vault_addr }}

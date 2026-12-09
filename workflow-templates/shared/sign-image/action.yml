@@ -33,7 +33,7 @@ runs:
 
     - name: Set up the WaaS CLI
       if: inputs.key != '' || inputs.keyless == 'true'
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@v0.2.0
 
     # By digest, never a tag: a tag can be moved to other content.
     - name: Sign

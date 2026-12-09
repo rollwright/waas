@@ -78,7 +78,7 @@ runs:
   steps:
     - name: Find the source environment's values
       id: source
-      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/values-target@main
+      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/values-target@v0.2.0
       with:
         target: ${{ inputs.source_target }}
         service: ${{ inputs.source_service }}
@@ -108,7 +108,7 @@ runs:
 
     - name: Authenticate with Google Cloud
       if: steps.decide.outputs.promote == 'true'
-      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
+      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@v0.2.0
       with:
         registry: ${{ inputs.artifact_registry }}
 
@@ -117,7 +117,7 @@ runs:
     - name: Verify the source image
       id: verify
       if: steps.decide.outputs.promote == 'true'
-      uses: rollwright/waas/workflow-templates/shared/verify-image@main
+      uses: rollwright/waas/workflow-templates/shared/verify-image@v0.2.0
       with:
         image: ${{ steps.decide.outputs.repository }}:${{ steps.decide.outputs.tag }}
         key: ${{ inputs.signing_key }}
@@ -139,7 +139,7 @@ runs:
       id: sign
       if: steps.copy.outcome == 'success'
       continue-on-error: true   # unsigned: the tag is not written, and the caller builds
-      uses: rollwright/waas/workflow-templates/shared/sign-image@main
+      uses: rollwright/waas/workflow-templates/shared/sign-image@v0.2.0
       with:
         image: ${{ inputs.artifact_registry }}/${{ inputs.service }}:${{ steps.decide.outputs.tag }}
         key: ${{ inputs.signing_key }}
@@ -148,7 +148,7 @@ runs:
     - name: Update GitOps Values
       id: update-gitops
       if: steps.copy.outcome == 'success' && steps.sign.outcome == 'success'
-      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/update-image-tag@main
+      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/update-image-tag@v0.2.0
       with:
         service: ${{ inputs.service }}
         image_tag: ${{ steps.decide.outputs.tag }}

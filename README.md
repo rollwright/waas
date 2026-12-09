@@ -68,7 +68,7 @@ jobs:
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/main/gitlab/waas.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0.2.0/gitlab/waas.yml
 variables:
   WAAS_GITOPS_REPO: acme/gitops
 ```
@@ -76,7 +76,7 @@ variables:
 **Anywhere else.** Install the CLI and run the plan's deploys ([Anywhere else](docs/anywhere.md)):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/rollwright/waas/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0.2.0/install.sh | sh
 waas plan -f services/shop --catalog services/services > plan.json
 waas deploy --plan plan.json --entry api --gitops-repo acme/gitops
 ```

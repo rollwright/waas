@@ -2,7 +2,7 @@
 # environment's branch deploys, as WaaS's GitHub workflow does:
 #
 #   include:
-#     - remote: https://raw.githubusercontent.com/rollwright/waas/main/gitlab/waas.yml
+#     - remote: https://raw.githubusercontent.com/rollwright/waas/v0.2.0/gitlab/waas.yml
 #   variables:
 #     WAAS_GITOPS_REPO: acme/gitops
 #
@@ -16,9 +16,9 @@
 
 variables:
   # Where WaaS comes from: install.sh and gitlab/deploy.yml are read here.
-  WAAS_SOURCE: https://raw.githubusercontent.com/rollwright/waas/main
+  WAAS_SOURCE: https://raw.githubusercontent.com/rollwright/waas/v0.2.0
   # The waas release, such as v1.2.3.
-  WAAS_VERSION: latest
+  WAAS_VERSION: v0.2.0
   # The image the plan and notify jobs run in; it needs sh, or apk to add
   # curl, git and cosign.
   WAAS_IMAGE: docker:cli

@@ -65,7 +65,7 @@ runs:
       uses: actions/checkout@v5
 
     - name: Setup Terraform
-      uses: rollwright/waas/workflow-templates/infrastructure/terraform/main/setup@main
+      uses: rollwright/waas/workflow-templates/infrastructure/terraform/main/setup@v0.2.0
       with:
         vault_addr: ${{ inputs.vault_addr }}
         vault_role: ${{ inputs.vault_role }}
@@ -197,7 +197,7 @@ runs:
         echo "markdown_plan_file=${MARKDOWN_SUMMARY_FILE}" >> $GITHUB_OUTPUT
 
     - name: Get Module Name
-      uses: rollwright/waas/workflow-templates/infrastructure/terraform/shared/utils/get-module-name@main
+      uses: rollwright/waas/workflow-templates/infrastructure/terraform/shared/utils/get-module-name@v0.2.0
       with:
         working_directory: ${{ inputs.working_directory }}
 

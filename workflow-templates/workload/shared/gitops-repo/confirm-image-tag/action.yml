@@ -47,7 +47,7 @@ runs:
   steps:
     - name: Find the values
       id: find
-      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/values-target@main
+      uses: rollwright/waas/workflow-templates/workload/shared/gitops-repo/values-target@v0.2.0
       with:
         target: ${{ inputs.target }}
         service: ${{ inputs.service }}

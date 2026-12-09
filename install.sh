@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the waas CLI from a GitHub release, in any CI or shell:
 #
-#   curl -fsSL https://raw.githubusercontent.com/rollwright/waas/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0.2.0/install.sh | sh
 #
 # The release's checksums are verified as signed by the repository's release
 # workflow (cosign, keyless), and the binary against them. Settings:

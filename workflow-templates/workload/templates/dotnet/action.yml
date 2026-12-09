@@ -39,7 +39,7 @@ runs:
         dotnet-version: ${{ inputs.dotnet_version }}
 
     - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@v0.2.0
 
     # Checks <directory>/<directory>.csproj and restores it; private GitHub
     # Packages feeds get the token, one nuget.config source key each.

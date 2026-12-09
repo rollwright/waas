@@ -11,7 +11,7 @@ waas build --type nx --nx-project web --environment staging
 waas image build reg.example/p/web:build-12-sha-0bf6e22 --type nx --nx-project web --tests "$TESTS"
 waas deploy --service web-staging --environment staging --gitops-repo acme/gitops --type nx --nx-project web
 waas deploy --plan plan.json --entry web --gitops-repo acme/gitops
-waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.com/rollwright/waas/main/gitlab/deploy.yml
+waas pipeline gitlab --plan plan.json --include https://raw.githubusercontent.com/rollwright/waas/v0.2.0/gitlab/deploy.yml
 ```
 
 - `validate` checks a services file and reports every problem.
@@ -39,7 +39,7 @@ Each reads the run (repository, branch, commit) from the CI it runs in, and repo
 
 Registry commands sign in with what Docker has (`docker login`, credential helpers) and, for Google's registries, Google's application default credentials; nothing is configured in WaaS.
 
-Each release publishes the CLI's binaries for Linux and macOS (amd64, arm64) with signed checksums. [`install.sh`](../../install.sh) installs it anywhere, verified (it needs curl and cosign): `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/main/install.sh | sh`, with `WAAS_VERSION`, `WAAS_INSTALL_DIR` and `WAAS_REPOSITORY` to change what and where. The actions get it through [`setup-waas`](../../workflow-templates/shared/setup-waas), which runs `install.sh` for the runner: it downloads the binary, verifies the checksums' signature (made by this repository's release workflow, at a version tag) and the binary, and puts `waas` on `PATH`. By default it installs the CLI that goes with its own ref: the release's own at `@v1.2.3`, the latest at `@v1`, and built from its checkout at a branch such as `@main`; `version` picks another. To use it in your own workflow:
+Each release publishes the CLI's binaries for Linux and macOS (amd64, arm64) with signed checksums. [`install.sh`](../../install.sh) installs it anywhere, verified (it needs curl and cosign): `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0.2.0/install.sh | sh`, with `WAAS_VERSION`, `WAAS_INSTALL_DIR` and `WAAS_REPOSITORY` to change what and where. The actions get it through [`setup-waas`](../../workflow-templates/shared/setup-waas), which runs `install.sh` for the runner: it downloads the binary, verifies the checksums' signature (made by this repository's release workflow, at a version tag) and the binary, and puts `waas` on `PATH`. By default it installs the CLI that goes with its own ref: the release's own at `@v1.2.3`, the latest at `@v1`, and built from its checkout at a branch such as `@main`; `version` picks another. To use it in your own workflow:
 
 ```yaml
 - uses: rollwright/waas/workflow-templates/shared/setup-waas@v0

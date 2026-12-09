@@ -153,7 +153,7 @@ runs:
     - name: Load GIT_TOKEN
       id: secretdata
       if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@v0.2.0
       with:
         names: GIT_TOKEN
         vault_addr: ${{ inputs.vault_addr }}
@@ -188,7 +188,7 @@ runs:
         echo "[INFO] - 📝 File: $SERVICES_FILE"
 
     - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@v0.2.0
 
     - name: Plan
       id: plan
