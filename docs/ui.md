@@ -176,7 +176,7 @@ A key, when set, is sent instead of a token.
 | | |
 | --- | --- |
 | `POST /api/record` | Records a delivery, as `waas deliver` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required. Write-only: the one path pipelines need, so it can skip the guard in front of reading (see the chart's `ingress.record`) |
-| `GET /api/deliveries` | Deliveries, newest first. `environment`, `service`, `status`, `since` (`24h`, `7d`, `30d` by default, or `all`) and `limit` (500 by default) |
+| `GET /api/deliveries` | Deliveries, newest first. `environment`, `service`, `status`, `since` (`24h`, `7d`, `30d` by default, or `all`), `limit` (500 by default) and `offset` (how many of the newest to skip: a page's start) |
 | `GET /api/summary` | Counts, success rate, average duration, deliveries per day and per service, for the same filters |
 | `GET /api/current` | Each environment's latest successful delivery of each service |
 | `GET /api/me` | Who reads: `{"login": false}` without sign-in; the user, or a 401 with the providers to sign in with |

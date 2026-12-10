@@ -105,7 +105,9 @@ async function signOut() {
 }
 
 export const api = {
-  deliveries: (f: Filters) => get<Delivery[]>("/api/deliveries" + query({ ...f, limit: "200" })),
+  // deliveries is a page of them: limit from the offset-th newest.
+  deliveries: (f: Filters, offset: number, limit: number) =>
+    get<Delivery[]>("/api/deliveries" + query({ ...f, offset: String(offset), limit: String(limit) })),
   summary: (f: Filters) => get<Summary>("/api/summary" + query({ ...f })),
   current: () => get<Delivery[]>("/api/current"),
   me,

@@ -110,6 +110,10 @@ func (p *Postgres) List(ctx context.Context, f Filter) ([]Record, error) {
 		args = append(args, f.Limit)
 		q += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		q += fmt.Sprintf(" OFFSET $%d", len(args))
+	}
 	return p.query(ctx, q, args...)
 }
 
