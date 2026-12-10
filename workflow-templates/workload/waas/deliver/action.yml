@@ -13,21 +13,21 @@ inputs:
     description: 'The GitOps repository, owner/name or a git URL'
     required: true
   git_ref:
-    description: 'The GitOps branch'
+    description: "The GitOps branch. Empty: waas.yaml's, else main"
     required: false
-    default: 'main'
+    default: ''
   promote:
-    description: "'false': always build, never promote the image the environment before runs"
+    description: "'false': always build, never promote the image the environment before runs. Empty: waas.yaml's, else true"
     required: false
-    default: 'true'
+    default: ''
   dashboard_url:
     description: "A link to the delivery in the GitOps controller, for the run's summary; {environment} and {app} are filled in"
     required: false
     default: ''
   github_packages:
-    description: "'true': the restore and the image build read GitHub Packages with the job's token (grant packages: read)"
+    description: "'true': the restore and the image build read GitHub Packages with the job's token (grant packages: read). Empty: waas.yaml's, else false"
     required: false
-    default: 'false'
+    default: ''
   nuget_sources:
     description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds, with github_packages'
     required: false
@@ -117,12 +117,17 @@ runs:
         VAULT_PATH: ${{ inputs.vault_path }}
         GCP_PROJECT: ${{ inputs.gcp_project }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
-        WAAS_PACKAGE_TOKEN: ${{ inputs.github_packages == 'true' && github.token || '' }}
+        # Read only when github_packages is on, here or in waas.yaml.
+        WAAS_PACKAGE_TOKEN: ${{ inputs.github_packages != 'false' && github.token || '' }}
       run: |
         set -euo pipefail
+        # A switch left empty is waas.yaml's to set.
+        switches=()
+        [ -z "$PROMOTE" ] || switches+=(--promote="$PROMOTE")
+        [ -z "$GITHUB_PACKAGES" ] || switches+=(--github-packages="$GITHUB_PACKAGES")
         waas deliver --plan "$RUNNER_TEMP/waas-plan/plan.json" --service "$SERVICE" \
-          --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" --promote="$PROMOTE" --dashboard-url "$DASHBOARD_URL" \
-          --github-packages="$GITHUB_PACKAGES" --nuget-source "$NUGET_SOURCES" \
+          --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" "${switches[@]}" --dashboard-url "$DASHBOARD_URL" \
+          --nuget-source "$NUGET_SOURCES" \
           --secrets-from "$SECRETS_FROM" --vault-addr "$VAULT_ADDR" --vault-role "$VAULT_ROLE" --vault-path "$VAULT_PATH" \
           --gcp-project "$GCP_PROJECT" --result "$RUNNER_TEMP/waas-result/result.json"
 

@@ -10,25 +10,25 @@ inputs:
     description: 'The GitOps repository, owner/name or a git URL: where images are written, and the services file with services_from gitops'
     required: true
   git_ref:
-    description: 'The GitOps branch'
+    description: "The GitOps branch. Empty: waas.yaml's, else main"
     required: false
-    default: 'main'
+    default: ''
   services_from:
     description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
     required: false
     default: 'gitops'
   services_dir:
-    description: 'The directory the services file and the catalog are in'
+    description: "The directory the services file and the catalog are in. Empty: waas.yaml's, else the root"
     required: false
-    default: 'services'
+    default: ''
   services_file:
     description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
     required: false
     default: ''
   catalog_file:
-    description: "The catalog a repository without its own services file is looked up in. Empty: none"
+    description: "The catalog a repository without its own services file is looked up in. Empty: waas.yaml's, else none"
     required: false
-    default: 'services'
+    default: ''
   monorepo:
     description: "'false': the repository delivers one service, named service"
     required: false
@@ -76,8 +76,9 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Checkout the services file
-      if: inputs.services_from == 'repository'
+    # The repository: its waas.yaml, and its services file with services_from
+    # repository.
+    - name: Checkout the repository
       uses: actions/checkout@v5
 
     - name: Set up the WaaS CLI

@@ -36,6 +36,7 @@ func Command() *cobra.Command {
 		},
 	}
 	getCI := func() ci.Context { return a.ci }
+	cmd.PersistentFlags().String("config", "", "WaaS's settings, waas.yaml (default: waas.yaml, .yml or .json in the working directory, when there is one)")
 	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github, gitlab or plain (default: detected from GITHUB_ACTIONS and GITLAB_CI, else plain)")
 	cmd.AddCommand(
 		validateCmd(),

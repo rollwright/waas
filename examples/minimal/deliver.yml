@@ -8,11 +8,9 @@ jobs:
   deliver:
     uses: rollwright/waas/.github/workflows/waas.yml@v0
     with:
-      # The GitOps repository: where images are written, and the services file,
-      # in its services directory.
+      # The GitOps repository: where images are written, the services file,
+      # and its waas.yaml, which says where the services file is.
       gitops_repo: acme/gitops
-      # The catalog, named in full: services.json beside it holds the same, in JSON.
-      services_catalog: services.yaml
       # GitHub's registry, signed in to with the job's token.
       registry: ghcr.io
     permissions:

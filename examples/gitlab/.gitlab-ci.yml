@@ -11,9 +11,8 @@ include:
   - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/waas.yml
 
 variables:
+  # Its waas.yaml says where the services file is.
   WAAS_GITOPS_REPO: acme/gitops
-  # The services file sits beside services.json: name the catalog in full.
-  WAAS_SERVICES_CATALOG: services.yaml
   # The project's registry, signed in to with each job's own token.
   ARTIFACT_REGISTRY: $CI_REGISTRY_IMAGE
   # The registry sign-in, before the plan and each delivery: unexpanded, so

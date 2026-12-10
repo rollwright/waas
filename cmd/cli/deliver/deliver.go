@@ -62,6 +62,9 @@ pushes and signs it, then writes it to the GitOps repository.`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := getCI()
+			if err := cmdutil.ApplyConfig(cmd); err != nil {
+				return err
+			}
 			res, err := run(cmd, c, &f)
 			status := "success"
 			if err != nil {

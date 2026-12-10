@@ -1,6 +1,10 @@
 package services
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/rollwright/waas/internal/config"
+)
 
 // Plan is what a push delivers: the environment its branch takes, and the
 // repository's services there.
@@ -30,6 +34,9 @@ type Plan struct {
 	Tag string `json:"tag,omitempty"`
 	// Signing is how the images are signed; nil, not at all.
 	Signing *Signing `json:"signing,omitempty"`
+	// Config is the GitOps repository's waas.yaml, for the deliveries to
+	// apply as the plan did; nil when it has none.
+	Config *config.Config `json:"config,omitempty"`
 	// Matrix is everything Resolve found, for the outputs per environment.
 	Matrix *Matrix `json:"-"`
 }

@@ -77,7 +77,6 @@ jobs:
         uses: rollwright/waas/workflow-templates/workload/waas/plan@main
         with:
           gitops_repo: ${{ env.GITOPS_REPO }}
-          services_dir: .github/workflows/services
           monorepo: ${{ inputs.monorepo }}
           service: ${{ inputs.service }}
           offline: ${{ inputs.offline }}
@@ -118,7 +117,6 @@ jobs:
           service: ${{ matrix.service.name }}
           gitops_repo: ${{ env.GITOPS_REPO }}
           promote: ${{ inputs.promote }}
-          dashboard_url: 'https://argocd.acme.dev/applications/argocd/{app}-{environment}'
           secrets_from: vault
           vault_addr: ${{ secrets.VAULT_ADDR }}
           vault_role: ${{ secrets.VAULT_ROLE }}

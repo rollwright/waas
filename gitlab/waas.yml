@@ -28,15 +28,17 @@ variables:
   # The GitOps repository: owner/name on WAAS_GITOPS_HOST, or a git URL.
   WAAS_GITOPS_REPO: ''
   WAAS_GITOPS_HOST: $CI_SERVER_HOST
-  WAAS_GIT_REF: main
+  # The GitOps branch. Empty: waas.yaml's, else main.
+  WAAS_GIT_REF: ''
   # The user GIT_TOKEN goes with: oauth2 for GitLab, x-access-token for GitHub.
   WAAS_GIT_USER: oauth2
   # Where the services file is: gitops (the GitOps repository) or repository
   # (this one); in WAAS_SERVICES_DIR there, named as the project, else the
-  # project's entries in the catalog WAAS_SERVICES_CATALOG.
+  # project's entries in the catalog WAAS_SERVICES_CATALOG. Empty, the
+  # directory and the catalog are waas.yaml's, else the root and none.
   WAAS_SERVICES_FROM: gitops
-  WAAS_SERVICES_DIR: services
-  WAAS_SERVICES_CATALOG: services
+  WAAS_SERVICES_DIR: ''
+  WAAS_SERVICES_CATALOG: ''
   # Whether the repository delivers several services.
   WAAS_MONOREPO: 'true'
   # 'true' plans from the services file alone, every service delivering.

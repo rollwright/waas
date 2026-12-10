@@ -25,6 +25,10 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return fmt.Errorf("--plan %s: %w", file, err)
 	}
+	// The GitOps repository's waas.yaml, as the plan read it.
+	if err := p.Config.Apply(fs); err != nil {
+		return fmt.Errorf("--plan %s: %w", file, err)
+	}
 	if !p.Deliver {
 		return fmt.Errorf("--plan %s: the branch %s delivers nowhere", file, p.Branch)
 	}

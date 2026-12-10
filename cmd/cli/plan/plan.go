@@ -13,6 +13,7 @@ import (
 
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/config"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
@@ -52,6 +53,9 @@ and checks both take pushes before any delivery starts.`,
   waas plan --offline -f services`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := cmdutil.ApplyConfig(cmd); err != nil {
+				return err
+			}
 			c := getCI()
 			if !r.Monorepo && r.Service == "" {
 				return errors.New("plan: a polyrepo (--monorepo=false) needs --service")
@@ -63,6 +67,7 @@ and checks both take pushes before any delivery starts.`,
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
 			loaded, base, reachable := false, ".", true
+			var settings *config.Config
 			switch from {
 			case services.FromRepository:
 			case services.FromGitOps:
@@ -78,6 +83,9 @@ and checks both take pushes before any delivery starts.`,
 					}
 					defer done()
 					o.gitops.Dir, base = g.Dir, g.Dir
+					if settings, err = gitopsConfig(cmd, g.Dir); err != nil {
+						return err
+					}
 				}
 			default:
 				return fmt.Errorf("--services-from %q: %s or %s", from, services.FromRepository, services.FromGitOps)
@@ -93,6 +101,7 @@ and checks both take pushes before any delivery starts.`,
 			if err != nil {
 				return err
 			}
+			p.Config = settings
 			if err := p.Admit(commitOf(cmd, c, merged)); err != nil {
 				return err
 			}
@@ -102,7 +111,7 @@ and checks both take pushes before any delivery starts.`,
 						return err
 					}
 				}
-				if err := planOnline(cmd, c, p, o); err != nil {
+				if err := planOnline(cmd, c, p, &o); err != nil {
 					return err
 				}
 			}
@@ -169,12 +178,23 @@ and checks both take pushes before any delivery starts.`,
 }
 
 // planOnline wires o's systems and decides p's services with them.
-func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, o onlineFlags) error {
+func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, o *onlineFlags) error {
+	o.gitops.Token = env.Get(env.GitToken, "")
+	g, done, err := gitops.Checkout(cmd.Context(), o.gitops)
+	if err != nil {
+		return fmt.Errorf("plan: %w (or --offline)", err)
+	}
+	defer done()
+	if p.Config == nil {
+		if p.Config, err = gitopsConfig(cmd, g.Dir); err != nil {
+			return err
+		}
+	}
 	if o.registry == "" {
 		o.registry = env.Get(env.ArtifactRegistry, "")
 	}
 	if o.registry == "" {
-		return fmt.Errorf("plan: --registry, or $%s, or --offline", env.ArtifactRegistry)
+		return fmt.Errorf("plan: --registry, or registry in waas.yaml, or $%s, or --offline", env.ArtifactRegistry)
 	}
 	if o.commit == "" {
 		o.commit = c.Commit()
@@ -186,12 +206,6 @@ func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, o onlineFlag
 		}
 		o.tag = tag
 	}
-	o.gitops.Token = env.Get(env.GitToken, "")
-	g, done, err := gitops.Checkout(cmd.Context(), o.gitops)
-	if err != nil {
-		return fmt.Errorf("plan: %w (or --offline)", err)
-	}
-	defer done()
 	d := dl.Deps{GitOpsDir: g.Dir, Git: g, Registry: registry.Remote{Insecure: o.insecure}}
 	if p.PromoteFrom != nil {
 		if d.Compare, err = source.For(c, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
@@ -220,4 +234,14 @@ func commitOf(cmd *cobra.Command, c ci.Context, flag string) services.Commit {
 		}
 		return c.Merged(cmd.Context())
 	}}
+}
+
+// gitopsConfig reads the GitOps repository's waas.yaml, in its checkout
+// dir, and fills the flags of cmd not given from it; nil when it has none.
+func gitopsConfig(cmd *cobra.Command, dir string) (*config.Config, error) {
+	c, err := config.FromGitOps(dir)
+	if err != nil {
+		return nil, fmt.Errorf("plan: %w", err)
+	}
+	return c, c.Apply(cmd.Flags())
 }

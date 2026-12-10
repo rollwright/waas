@@ -13,30 +13,30 @@ on:
         required: true
         type: string
       git_ref:
-        description: 'The GitOps branch'
+        description: "The GitOps branch. Empty: waas.yaml's, else main"
         required: false
         type: string
-        default: 'main'
+        default: ''
       services_from:
         description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
         required: false
         type: string
         default: 'gitops'
       services_dir:
-        description: 'The directory the services file and the catalog are in'
+        description: "The directory the services file and the catalog are in. Empty: waas.yaml's, else the root"
         required: false
         type: string
-        default: 'services'
+        default: ''
       services_file:
         description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
         required: false
         type: string
         default: ''
       services_catalog:
-        description: 'The catalog a repository without its own services file is looked up in, by its name. Empty: none'
+        description: "The catalog a repository without its own services file is looked up in, by its name. Empty: waas.yaml's, else none"
         required: false
         type: string
-        default: 'services'
+        default: ''
       monorepo:
         description: "false: the repository delivers one service, named service"
         required: false
@@ -58,10 +58,10 @@ on:
         type: boolean
         default: false
       promote:
-        description: 'false: always build, never promote the image the environment before runs'
+        description: "'false': always build, never promote the image the environment before runs. Empty: waas.yaml's, else true"
         required: false
-        type: boolean
-        default: true
+        type: string
+        default: ''
       registry:
         description: 'The registry host docker signs in to, such as ghcr.io, as registry_username with the secret REGISTRY_PASSWORD (else the job token). Empty: no sign-in'
         required: false
@@ -83,10 +83,10 @@ on:
         type: string
         default: ''
       github_packages:
-        description: 'true: the restore and the image build read GitHub Packages with the job token (grant packages: read)'
+        description: "'true': the restore and the image build read GitHub Packages with the job token (grant packages: read). Empty: waas.yaml's, else false"
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: ''
       nuget_sources:
         description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds, with github_packages'
         required: false
