@@ -1,4 +1,6 @@
-package services
+// Package strict decodes YAML and JSON strictly: a field the type doesn't
+// declare is refused, every problem at once, each with its line.
+package strict
 
 import (
 	"bytes"
@@ -12,10 +14,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// strictUnmarshal decodes one YAML or JSON document into out, refusing a
+// Unmarshal decodes one YAML or JSON document into out, refusing a
 // field out doesn't declare. A *yaml.TypeError lists every unknown field
 // and wrong value it found, each with its line.
-func strictUnmarshal(data []byte, out any) error {
+func Unmarshal(data []byte, out any) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(out); err != nil {
@@ -31,11 +33,11 @@ func strictUnmarshal(data []byte, out any) error {
 	return nil
 }
 
-// strictNode decodes n into out for an UnmarshalYAML: n.Decode lets unknown
+// Node decodes n into out for an UnmarshalYAML: n.Decode lets unknown
 // fields through, so they are found against out's type first. Both come
 // back as one *yaml.TypeError, which the decoder adds to the rest and goes
 // on, every line as written.
-func strictNode(n *yaml.Node, out any) error {
+func Node(n *yaml.Node, out any) error {
 	problems := unknownFields(n, reflect.TypeOf(out))
 	if err := n.Decode(out); err != nil {
 		var te *yaml.TypeError
@@ -102,10 +104,10 @@ func yamlFields(t reflect.Type) map[string]reflect.Type {
 	return out
 }
 
-// strictProblems decodes raw into out with strictUnmarshal: each problem
+// Problems decodes raw into out with Unmarshal: each problem
 // it finds, worded for the file's author.
-func strictProblems(raw []byte, out any) []string {
-	err := strictUnmarshal(raw, out)
+func Problems(raw []byte, out any) []string {
+	err := Unmarshal(raw, out)
 	var te *yaml.TypeError
 	switch {
 	case err == nil:

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+
+	"github.com/rollwright/waas/internal/strict"
 )
 
 // Test is one of a service's tests, declared under "tests" on the service
@@ -182,7 +184,7 @@ func ParseTests(raw string) ([]Test, error) {
 		return nil, fmt.Errorf("tests are not JSON: %w", err)
 	}
 	var shape []testSchema
-	if problems := strictProblems([]byte(raw), &shape); len(problems) > 0 {
+	if problems := strict.Problems([]byte(raw), &shape); len(problems) > 0 {
 		return nil, &Invalid{Path: "tests", Problems: problems}
 	}
 	inv := &Invalid{Path: "tests"}

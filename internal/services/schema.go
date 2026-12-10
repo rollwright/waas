@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/rollwright/waas/internal/strict"
 )
 
 // The services file's shape: every field it may set, decoded strictly, so
@@ -85,7 +87,7 @@ func (p *projectSchema) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	type plain projectSchema
-	return strictNode(n, (*plain)(p))
+	return strict.Node(n, (*plain)(p))
 }
 
 type deliverOnSchema struct {
@@ -104,7 +106,7 @@ func (d *deliverOnSchema) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	type plain deliverOnSchema
-	return strictNode(n, (*plain)(d))
+	return strict.Node(n, (*plain)(d))
 }
 
 type signingSchema struct {
@@ -141,7 +143,7 @@ type testSchema struct {
 // decoder finds, and each retired field with what replaced it.
 func checkSchema(raw []byte) []string {
 	var f fileSchema
-	problems := strictProblems(raw, &f)
+	problems := strict.Problems(raw, &f)
 	for i, e := range f.Services {
 		problems = append(problems, e.retired(fmt.Sprintf("services[%d]", i))...)
 	}
