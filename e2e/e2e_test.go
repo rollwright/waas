@@ -293,6 +293,8 @@ func (w *world) waasRun(dir string, extra []string, args ...string) (stdout, std
 	if err == nil {
 		err = r.Err()
 	}
+	// With -v, every run shows: what was planned, built, promoted and tested.
+	w.t.Logf("$ waas %s\n%s%s", strings.Join(args, " "), r.Stdout, r.Stderr)
 	return r.Stdout, r.Stderr, err
 }
 

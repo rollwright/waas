@@ -33,7 +33,7 @@ test:
 # notify, against a registry and GitOps repository of its own. It needs git
 # and Docker; with jig installed, a test runs in its cluster too.
 e2e:
-	go test -tags e2e -count=1 ./e2e/
+	go test -tags e2e -count=1 -v ./e2e/
 
 # build puts waas for this machine in bin/.
 build:
