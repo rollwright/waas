@@ -4,10 +4,10 @@
 
 | Path | Contents |
 |---|---|
-| `.github/workflows/` | The reusable workflows: `waas.yml` |
+| `.github/workflows/` | The reusable workflows: `delivery.yml` |
 | `workflow-templates/workload/waas/` | The actions: `plan`, `deliver` and `notify`, each a call of the CLI |
 | `workflow-templates/shared/` | `setup-waas`, which installs the CLI |
-| `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
+| `gitlab/` | The GitLab CI/CD template: `delivery.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and `waas-ui`, and their build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
 | `e2e/` | The end-to-end test: the `waas` binary plans, delivers, promotes and notifies, as a CI runs it |
 | `ui/` | The WaaS UI's frontend (React, Vite), built into `internal/ui/web/dist` and embedded in `waas-ui` |

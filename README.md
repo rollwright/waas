@@ -12,7 +12,7 @@
 
 Every organisation eventually builds the same delivery machinery: build the software, test and sign the image, update GitOps. **WaaS** is that machinery, written once and driven by policy.
 
-Your repository doesn't own delivery. It authorises the platform to deliver. The platform team owns the rest: the services catalog, the defaults, the rules for which pushes deliver.
+A service's repository doesn't own its delivery: the platform does. The repository only authorises the platform to deliver it. The platform team owns the rest: the services catalog, WaaS's settings, the rules for which pushes deliver.
 
 It all runs in your CI, where the code lives: no servers to run, no access to your cluster. **WaaS** gets it to GitOps and leaves it there, for Argo CD or Flux to roll out.
 
@@ -36,7 +36,7 @@ waas notify --results results                                     # optional
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
 
-## Your repository authorises
+## A service's repository authorises
 
 Every service repository has the same workflow, calling those commands. It says when the platform is called and what it may do on the repository's behalf, and nothing about how delivery works:
 
@@ -47,7 +47,7 @@ on:
 
 jobs:
   deliver:
-    uses: acme/gitops/.github/workflows/waas.yml@v1
+    uses: acme/gitops/.github/workflows/delivery.yml@v1
     permissions:
       id-token: write
       contents: read
@@ -59,7 +59,7 @@ Merge a pull request, and its services ship. The developer doesn't need to know 
 
 ## The platform says the rest, once
 
-The services file, in your GitOps repository, is where all of that is decided:
+Two files in the GitOps repository decide all of that. The services file says what each repository delivers, and how:
 
 ```yaml
 metadata:
@@ -78,6 +78,17 @@ services:
 
 Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `api-shop-staging` in the GitOps repository. Merge a pull request into `main`, and production takes the image staging built from the same code rather than building again. To add a service, add an entry; to change how every service delivers, change the file once. [The services file reference](docs/reference/services-file.md) has every field.
 
+`waas.yaml` says how WaaS runs: where the services file is, where images go, how deliveries run. Each field stands for a flag, so every repository's workflow passes nothing:
+
+```yaml
+services: { dir: services, catalog: services }
+registry: europe-docker.pkg.dev/acme/images
+deliver:
+  dashboard_url: https://argocd.acme.dev/applications/argocd/{app}-{environment}
+```
+
+A repository can keep a `waas.yaml` of its own, laid over the platform's; a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
+
 ## Why not something you already have?
 
 **Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
@@ -90,7 +101,7 @@ Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `ap
 
 You need a GitOps repository, a GitOps controller watching it, and a container registry.
 
-**1. Write the services file** in the GitOps repository, at `services/services.yaml`: the environments, and what each repository delivers ([the reference](docs/reference/services-file.md); [`examples`](examples/) has complete files).
+**1. Write the services file** in the GitOps repository, at `services/services.yaml`: the environments, and what each repository delivers ([the reference](docs/reference/services-file.md); [`examples`](examples/) has complete files). At the repository's root, `waas.yaml` says where it is: `services: { dir: services, catalog: services }`.
 
 **2. Give the service repository two secrets:** `GIT_TOKEN`, a token that reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). Kept in Vault or a cloud's secret manager, your CI reads them into the job's environment: see [the environment reference](docs/reference/environment.md#secrets).
 
@@ -103,7 +114,7 @@ on:
 
 jobs:
   deliver:
-    uses: rollwright/waas/.github/workflows/waas.yml@v0
+    uses: rollwright/waas/.github/workflows/delivery.yml@v0
     with:
       gitops_repo: acme/gitops
       registry: ghcr.io              # docker signs in here with the job's token
@@ -123,7 +134,7 @@ Merge a pull request into `dev`. The run's summary shows the plan, each delivery
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/waas.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
 variables:
   WAAS_GITOPS_REPO: acme/gitops
 ```
@@ -143,7 +154,7 @@ waas notify --results results
 
 ## Signing in
 
-WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential helper, before `waas` runs. The plan's push check uses exactly the credentials the delivery pushes with. Each platform signs in its own way: `docker/login-action` with the job's token for `ghcr.io` (the workflow's `registry` input), `google-github-actions/auth` with `token_format: access_token` then `docker/login-action` for Google's Artifact Registry ([`examples/acme`](examples/acme/waas.yml)), `WAAS_REGISTRY_LOGIN` in GitLab, with `expand: false` ([`examples/gitlab`](examples/gitlab/.gitlab-ci.yml)).
+WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential helper, before `waas` runs. The plan's push check uses exactly the credentials the delivery pushes with. Each platform signs in its own way: `docker/login-action` with the job's token for `ghcr.io` (the workflow's `registry` input), `google-github-actions/auth` with `token_format: access_token` then `docker/login-action` for Google's Artifact Registry ([`examples/acme`](examples/acme/delivery.yml)), `WAAS_REGISTRY_LOGIN` in GitLab, with `expand: false` ([`examples/gitlab`](examples/gitlab/.gitlab-ci.yml)).
 
 ## `waas validate`
 

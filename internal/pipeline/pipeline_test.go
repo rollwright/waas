@@ -14,7 +14,7 @@ func TestGitLabPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := GitLab(*p, []string{"https://example.com/deliver.yml", `{"project": "acme/ci", "file": "waas.yml"}`})
+	out, err := GitLab(*p, []string{"https://example.com/deliver.yml", `{"project": "acme/ci", "file": "delivery.yml"}`})
 	if err != nil {
 		t.Fatal(err)
 	}

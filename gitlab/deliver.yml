@@ -1,6 +1,6 @@
 # The jobs of WaaS's GitLab child pipeline, which waas plan --gitlab-pipeline
 # writes: each "deliver <name>" extends .waas-deliver, and "notify" extends
-# .waas-notify. The settings are gitlab/waas.yml's variables, passed down;
+# .waas-notify. The settings are gitlab/delivery.yml's variables, passed down;
 # these are the deliver's own.
 
 variables:

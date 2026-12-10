@@ -8,7 +8,7 @@
 # from GitLab, set metadata.signing.keyless's identity and issuer to GitLab's
 # (https://gitlab.com), or a promotion can't verify an image and builds it.
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/waas.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
 
 variables:
   # Its waas.yaml says where the services file is.

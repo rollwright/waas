@@ -1,5 +1,5 @@
 # Acme's copy of WaaS's workflow, in its GitOps repository
-# (.github/workflows/waas.yml): the organization's defaults, and its own
+# (.github/workflows/delivery.yml): the organization's defaults, and its own
 # registry sign-in. Every service repository calls it (deliver.yml) and
 # passes nothing; the catalog says what each one delivers.
 name: WaaS

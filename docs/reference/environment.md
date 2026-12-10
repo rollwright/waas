@@ -69,7 +69,7 @@ The recorded delivery's link goes in the run's summary: the WaaS UI's page for i
 
 ## GitHub workflow inputs
 
-The inputs of [`.github/workflows/waas.yml`](../../.github/workflows/waas.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. Its settings left empty are `waas.yaml`'s ([`waas.yaml`](waas-file.md)), else the CLI's defaults.
+The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. Its settings left empty are `waas.yaml`'s ([`waas.yaml`](waas-file.md)), else the CLI's defaults.
 
 | Input | Default | What it is |
 |---|---|---|
@@ -93,7 +93,7 @@ The workflow runs `plan`, a `deliver` job per service that changes (each in the 
 
 ## GitLab variables
 
-The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deliver.yml`](../../gitlab/deliver.yml). Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. The settings left empty are `waas.yaml`'s, else the CLI's defaults.
+The variables of [`gitlab/delivery.yml`](../../gitlab/delivery.yml) and [`gitlab/deliver.yml`](../../gitlab/deliver.yml). Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. The settings left empty are `waas.yaml`'s, else the CLI's defaults.
 
 | Variable | Default | What it is |
 |---|---|---|

@@ -2,7 +2,7 @@
 # environment's branch delivers, as WaaS's GitHub workflow does:
 #
 #   include:
-#     - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/waas.yml
+#     - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
 #   variables:
 #     WAAS_GITOPS_REPO: acme/gitops
 #

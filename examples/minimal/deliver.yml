@@ -6,7 +6,7 @@ on:
 
 jobs:
   deliver:
-    uses: rollwright/waas/.github/workflows/waas.yml@v0
+    uses: rollwright/waas/.github/workflows/delivery.yml@v0
     with:
       # The GitOps repository: where images are written, the services file,
       # and its waas.yaml, which says where the services file is.
