@@ -52,7 +52,6 @@ func parseSigning(md object) *Signing {
 	if !ok {
 		return nil
 	}
-	sg.Known("a setting: key or keyless", "key", "keyless")
 	s := &Signing{}
 	if _, set := sg.m["key"]; set {
 		if s.Key = sg.Text("key"); s.Key == "" {
@@ -64,7 +63,6 @@ func parseSigning(md object) *Signing {
 		if !ok {
 			return nil
 		}
-		kl.Known("a setting: enabled, identity or issuer", "enabled", "identity", "issuer")
 		k := &Keyless{Enabled: kl.Bool("enabled"), Identity: kl.Text("identity"), Issuer: GitHubIssuer}
 		if kl.Has("identity") {
 			if _, err := regexp.Compile(k.Identity); k.Identity == "" || err != nil {

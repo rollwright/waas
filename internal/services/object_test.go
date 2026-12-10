@@ -31,13 +31,11 @@ func TestObject(t *testing.T) {
 	if got := o.TextMap("map", "an object"); !reflect.DeepEqual(got, map[string]string{"dev": "staging"}) {
 		t.Errorf("TextMap = %v", got)
 	}
-	o.Known("a setting", "text", "number", "flag", "on", "list", "map")
 	want := []string{
 		"metadata.number must be text",
 		"metadata.number must be text or an object",
 		"metadata.list[1] must be text",
 		"metadata.map.main must be text",
-		"metadata.null is not a setting",
 	}
 	if !reflect.DeepEqual(problems, want) {
 		t.Errorf("problems:\n got %q\nwant %q", problems, want)

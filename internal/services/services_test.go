@@ -17,7 +17,7 @@ const catalog = `{
   "services": [
     {"repository": "shop", "name": "web", "project": {"version": "22.x"}},
     {"repository": "shop", "name": "admin", "environments": ["staging"]},
-    {"repository": "billing", "name": "billing", "replicas": 2},
+    {"repository": "billing", "name": "billing", "extra": {"replicas": 2}},
     {"name": "loner"}
   ]
 }`
@@ -46,13 +46,13 @@ func TestParse_Problems(t *testing.T) {
 	for name, tc := range map[string]struct{ doc, want string }{
 		"invalid JSON":            {`{"services": [`, "invalid JSON"},
 		"no services key":         {`{}`, `missing the "services" key`},
-		"services not a list":     {`{"services": {}}`, `services must be a list`},
+		"services not a list":     {`{"services": {}}`, `expected a list, got an object`},
 		"entry without name":      {`{"services": [{"name": "a"}, {"name": ""}]}`, "services[1] is missing its name"},
-		"environments not list":   {`{"services": [{"name": "a", "environments": "staging"}]}`, "services[0].environments must be a list"},
-		"repositories not object": {`{"repositories": [], "services": []}`, `repositories must be an object`},
-		"repository defaults":     {`{"repositories": {"shop": 1}, "services": []}`, "repositories.shop must be an object"},
+		"environments not list":   {`{"services": [{"name": "a", "environments": "staging"}]}`, "expected a list, got text"},
+		"repositories not object": {`{"repositories": [], "services": []}`, `expected an object, got a list`},
+		"repository defaults":     {`{"repositories": {"shop": 1}, "services": []}`, "expected an object, got a number"},
 		"project not text":        {`{"services": [{"name": "a", "project": 1}]}`, "services[0].project must be a project type, or an object"},
-		"project field":           {`{"repositories": {"r": {"project": {"type": "nx", "node": "22"}}}, "services": []}`, `repositories.r.project`},
+		"project field":           {`{"repositories": {"r": {"project": {"type": "nx", "node": "22"}}}, "services": []}`, `unknown field "node"`},
 		"project version":         {`{"services": [{"name": "a", "project": {"version": 9}}]}`, "services[0].project.version must be text"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -62,8 +62,13 @@ func TestParse_Problems(t *testing.T) {
 			}
 		})
 	}
-	// Every problem at once, not only the first.
-	_, err := Parse("s.json", []byte(`{"services": [{"name": ""}, {"name": "b", "environments": 1}]}`))
+	// Every problem at once, not only the first: the file's shape first,
+	// then, once it is right, what it says.
+	_, err := Parse("s.json", []byte(`{"services": [{"name": "a", "image": "x"}, {"name": "b", "environments": 1}]}`))
+	if inv, ok := err.(*Invalid); !ok || len(inv.Problems) != 2 {
+		t.Errorf("err = %v, want both problems", err)
+	}
+	_, err = Parse("s.json", []byte(`{"services": [{"name": ""}, {"name": "b", "project": 1}]}`))
 	if inv, ok := err.(*Invalid); !ok || len(inv.Problems) != 2 {
 		t.Errorf("err = %v, want both problems", err)
 	}
@@ -191,15 +196,15 @@ func TestResolve_Errors(t *testing.T) {
 	}
 }
 
-// Fields WaaS doesn't read pass through, numbers as written.
-func TestResolve_PassesFieldsThrough(t *testing.T) {
-	dir := write(t, map[string]string{"s.json": `{"services": [{"name": "a", "replicas": 2, "ratio": 0.10, "extra": {"k": [1]}}]}`})
+// extra passes through, numbers as written.
+func TestResolve_CarriesExtra(t *testing.T) {
+	dir := write(t, map[string]string{"s.json": `{"services": [{"name": "a", "extra": {"replicas": 2, "ratio": 0.10, "k": [1]}}]}`})
 	m, err := Resolve(Request{File: filepath.Join(dir, "s.json"), Monorepo: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := json.Marshal(m.All)
-	if want := `[{"extra":{"k":[1]},"name":"a","ratio":0.10,"replicas":2}]`; string(got) != want {
+	if want := `[{"extra":{"k":[1],"ratio":0.10,"replicas":2},"name":"a"}]`; string(got) != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
