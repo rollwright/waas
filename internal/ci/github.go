@@ -23,8 +23,10 @@ const GitHubName = "github"
 // to GITHUB_STEP_SUMMARY. Either file unset, writing it does nothing.
 type GitHub struct {
 	Getenv func(string) string
-	// Stdout gets the workflow commands (masks); nil is os.Stdout.
-	Stdout io.Writer
+	// Commands gets the workflow commands (masks); nil is os.Stderr, which
+	// the runner reads them from too: stdout is a command's output, such as
+	// plan's JSON, and a mask there would carry the secret into it.
+	Commands io.Writer
 	// Client asks for the OIDC token; nil is http.DefaultClient.
 	Client *http.Client
 }
@@ -163,9 +165,9 @@ func (g GitHub) SetEnv(values [][2]string, visible []string) (bool, error) {
 	if path == "" {
 		return false, nil
 	}
-	out := g.Stdout
+	out := g.Commands
 	if out == nil {
-		out = os.Stdout
+		out = os.Stderr
 	}
 	var b strings.Builder
 	for _, kv := range values {

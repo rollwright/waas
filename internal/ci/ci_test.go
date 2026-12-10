@@ -207,7 +207,7 @@ func TestIDToken(t *testing.T) {
 func TestSetEnv(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "env")
 	var masks bytes.Buffer
-	g := GitHub{Stdout: &masks, Getenv: vars(map[string]string{"GITHUB_ENV": file})}
+	g := GitHub{Commands: &masks, Getenv: vars(map[string]string{"GITHUB_ENV": file})}
 	set, err := g.SetEnv([][2]string{{"GIT_TOKEN", "tok"}, {"KEY", "line1\nline2"}, {"WAAS_API_URL", "https://waas.example.com"}},
 		[]string{"WAAS_API_URL"})
 	if err != nil || !set {
@@ -225,6 +225,35 @@ func TestSetEnv(t *testing.T) {
 		if set, err := c.SetEnv([][2]string{{"A", "b"}}, nil); set || err != nil {
 			t.Errorf("%s: %v, %v", c.Name(), set, err)
 		}
+	}
+}
+
+// By default the masks go to stderr: stdout is the command's output, such
+// as plan's JSON, and a mask there would carry the secret into it.
+func TestSetEnv_MasksOnStderr(t *testing.T) {
+	read := func(f **os.File) func() string {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := *f
+		*f = w
+		return func() string {
+			*f = old
+			_ = w.Close()
+			b, _ := io.ReadAll(r)
+			return string(b)
+		}
+	}
+	stdout, stderr := read(&os.Stdout), read(&os.Stderr)
+	g := GitHub{Getenv: vars(map[string]string{"GITHUB_ENV": filepath.Join(t.TempDir(), "env")})}
+	_, err := g.SetEnv([][2]string{{"GIT_TOKEN", "tok"}}, nil)
+	out, errOut := stdout(), stderr()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "" || errOut != "::add-mask::tok\n" {
+		t.Errorf("stdout %q, stderr %q; want the mask on stderr alone", out, errOut)
 	}
 }
 
