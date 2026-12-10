@@ -2,8 +2,7 @@
 // whether it exists, copying it, the right to push, and signing and
 // verifying it. The
 // registry is any OCI registry, signed in to with the credentials Docker has
-// (docker login, credential helpers) and, for Google's registries, Google's
-// application default credentials.
+// (docker login, credential helpers).
 package image
 
 import (

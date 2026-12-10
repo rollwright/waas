@@ -1,8 +1,7 @@
 // Package registry asks an OCI image registry about images, and copies
 // them: any registry, through go-containerregistry. Credentials come from
-// the Docker config (docker login, credential helpers) and, for Google's
-// registries, from Google's application default credentials, so a CI only
-// has to sign in.
+// the Docker config (docker login, credential helpers) alone, the same ones
+// the image is built and pushed with: signing in is the caller's.
 package registry
 
 import (
@@ -14,7 +13,6 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
-	"github.com/google/go-containerregistry/pkg/v1/google"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
@@ -35,7 +33,7 @@ type Registry interface {
 
 // Remote is a Registry over the network.
 type Remote struct {
-	// Keychain finds credentials; nil is the Docker config, then Google's.
+	// Keychain finds credentials; nil is the Docker config.
 	Keychain authn.Keychain
 	// Transport carries the requests; nil is the default.
 	Transport http.RoundTripper
@@ -45,11 +43,16 @@ type Remote struct {
 
 var _ Registry = Remote{}
 
-func (r Remote) options(ctx context.Context) []remote.Option {
-	kc := r.Keychain
-	if kc == nil {
-		kc = authn.NewMultiKeychain(authn.DefaultKeychain, google.Keychain)
+// keychain is Keychain, else the Docker config.
+func (r Remote) keychain() authn.Keychain {
+	if r.Keychain != nil {
+		return r.Keychain
 	}
+	return authn.DefaultKeychain
+}
+
+func (r Remote) options(ctx context.Context) []remote.Option {
+	kc := r.keychain()
 	opts := []remote.Option{remote.WithContext(ctx), remote.WithAuthFromKeychain(kc)}
 	if r.Transport != nil {
 		opts = append(opts, remote.WithTransport(r.Transport))
@@ -138,10 +141,7 @@ func (r Remote) CheckPush(ctx context.Context, repository string) error {
 	if err != nil {
 		return fmt.Errorf("%q is not an image repository: %w", repository, err)
 	}
-	kc := r.Keychain
-	if kc == nil {
-		kc = authn.NewMultiKeychain(authn.DefaultKeychain, google.Keychain)
-	}
+	kc := r.keychain()
 	tr := r.Transport
 	if tr == nil {
 		tr = remote.DefaultTransport

@@ -39,7 +39,7 @@ Each reads the run (repository, branch, commit) from the CI it runs in, and repo
 
 `--ci github`, `--ci gitlab` or `--ci plain` overrides the detection. Flags such as `--repository` and `--branch` override the CI.
 
-Registry commands sign in with what Docker has (`docker login`, credential helpers) and, for Google's registries, Google's application default credentials; nothing is configured in WaaS.
+Registry commands sign in with what Docker has (`docker login`, credential helpers); nothing is configured in WaaS.
 
 Each release publishes the CLI's binaries for Linux and macOS (amd64, arm64) with signed checksums. [`install.sh`](../../install.sh) installs it anywhere, verified (it needs curl and cosign): `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh`, with `WAAS_VERSION`, `WAAS_INSTALL_DIR` and `WAAS_REPOSITORY` to change what and where. The actions get it through [`setup-waas`](../../workflow-templates/shared/setup-waas), which runs `install.sh` for the runner: it downloads the binary, verifies the checksums' signature (made by this repository's release workflow, at a version tag) and the binary, and puts `waas` on `PATH`. By default it installs the CLI that goes with its own ref: the release's own at `@v1.2.3`, the latest at `@v1`, and built from its checkout at a branch such as `@main`; `version` picks another. To use it in your own workflow:
 
