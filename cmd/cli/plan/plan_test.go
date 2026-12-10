@@ -62,7 +62,7 @@ func TestPlan_Online(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := func(tag string) (map[string]string, string) {
-		return inGitHub(t, "plan", "-f", file, "--branch", "dev", "--registry", host+"/shop", "--gitops-dir", clone,
+		return inGitHub(t, "plan", "--services-file", file, "--branch", "dev", "--registry", host+"/shop", "--gitops-dir", clone,
 			"--tag", tag, "--insecure")
 	}
 
@@ -97,7 +97,7 @@ func TestPlan_Online(t *testing.T) {
 	}
 
 	// Online without a registry says how to go on.
-	if err := run([]string{"plan", "-f", file, "--branch", "dev", "--gitops-dir", clone}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "--offline") {
+	if err := run([]string{"plan", "--services-file", file, "--branch", "dev", "--gitops-dir", clone}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "--offline") {
 		t.Errorf("no registry: %v", err)
 	}
 }
@@ -107,7 +107,7 @@ func TestPlan_DirectPushDeliversNowhere(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"services": [{"name": "a"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, summary := inGitHub(t, "plan", "--offline", "-f", file, "--branch", "main", "--merged=false")
+	got, summary := inGitHub(t, "plan", "--offline", "--services-file", file, "--branch", "main", "--merged=false")
 	if got["deliver"] != "false" || got["matrix"] != "[]" || got["trigger"] == "" {
 		t.Errorf("outputs: %v", got)
 	}

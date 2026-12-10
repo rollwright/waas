@@ -87,7 +87,7 @@ deliver:
   dashboard_url: https://argocd.acme.dev/applications/argocd/{app}-{environment}
 ```
 
-A repository can keep a `waas.yaml` of its own, laid over the platform's; a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
+A repository can keep a `waas.yaml` of its own, laid over the platform's: where the GitOps repository is, whether it delivers one service. `waas plan` and `waas deliver` read what they need from it (`-f` names another), and a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
 
 ## Why not something you already have?
 
@@ -116,7 +116,8 @@ jobs:
   deliver:
     uses: rollwright/waas/.github/workflows/delivery.yml@v0
     with:
-      gitops_repo: acme/gitops
+      gitops_repo: acme/gitops       # or the repository's waas.yaml: gitops: { repo: acme/gitops }
+      services_from: gitops
       registry: ghcr.io              # docker signs in here with the job's token
     permissions:
       id-token: write                # keyless signing, the WaaS UI
@@ -130,22 +131,27 @@ Merge a pull request into `dev`. The run's summary shows the plan, each delivery
 
 **Many repositories?** Keep a copy of the workflow in your GitOps repository, with your organization's defaults and its own registry sign-in, and have every service repository call it, as at the top. [`examples/acme`](examples/acme/) is a complete setup: the copy, signing in to Google's Artifact Registry and reading its secrets from Vault, the catalog for twelve repositories, and the caller.
 
-**GitLab CI/CD.** Include the template:
+**GitLab CI/CD.** Include the template, and say where the GitOps repository is in the project's `waas.yaml`:
 
 ```yaml
+# .gitlab-ci.yml
 include:
   - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
-variables:
-  WAAS_GITOPS_REPO: acme/gitops
 ```
 
-A push runs `waas-plan`, then a child pipeline with a `deliver <name>` job per service that changes and one `notify`. [`examples/gitlab`](examples/gitlab/.gitlab-ci.yml) is a complete file; every variable is in [the environment reference](docs/reference/environment.md#gitlab-variables).
+```yaml
+# waas.yaml
+gitops: { repo: acme/gitops }
+services: { from: gitops }
+```
+
+A push runs `waas-plan`, then a child pipeline with a `deliver <name>` job per service that changes and one `notify`. [`examples/gitlab`](examples/gitlab/) is a complete project; every variable is in [the environment reference](docs/reference/environment.md#gitlab-variables).
 
 **Anywhere else.** It's one CLI, so any CI or a laptop delivers the same way ([`examples/plain`](examples/plain/deliver.sh)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
-waas plan --services-from gitops --catalog services --gitops-repo acme/gitops > plan.json
+waas plan --services-from gitops --gitops-repo acme/gitops --plan plan.json
 for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' plan.json); do
   waas deliver --plan plan.json --service "$service" --gitops-repo acme/gitops --result "results/$service.json"
 done
@@ -159,42 +165,46 @@ WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential hel
 ## `waas validate`
 
 ```console
-waas validate -f services/services
+waas validate --services-file services/services
 ```
 
-Checks a services file and lists everything wrong with it at once. `plan` and `deliver` check what they read too.
+Checks a services file, and `waas.yaml` (`-f`, else the working directory's), and lists everything wrong with them at once. `plan` and `deliver` check what they read too.
 
 ## `waas plan`
 
 ```console
-waas plan [--services-from gitops] [--gitops-repo OWNER/NAME] > plan.json
+waas plan [-f waas.yaml] [--gitops-repo OWNER/NAME] [--plan plan.json]
 ```
+
+Every flag but the run's (`--branch`, `--offline`) can be a field of `waas.yaml` instead ([the reference](docs/reference/waas-file.md)).
 
 | Flag | Default | What it is |
 |---|---|---|
-| `-f` | the repository's name | the repository's own services file, YAML or JSON, the extension optional |
+| `-f` | the working directory's | WaaS's settings: a `waas.yaml`, or a directory holding one |
+| `--services-file` | the repository's name | the repository's own services file, YAML or JSON, the extension optional |
 | `--catalog` | none | the shared file a repository without its own is looked up in, by its name |
 | `--services-from` | `repository` | where those files are: `repository` (this one) or `gitops` (the GitOps repository, cloned once with `$GIT_TOKEN`) |
-| `--services-dir` | none | the directory `-f` and `--catalog` are in, there: relative to the GitOps repository's root, or from this repository a path of any kind |
+| `--services-dir` | none | the directory `--services-file` and `--catalog` are in, there: relative to the GitOps repository's root, or from this repository a path of any kind |
 | `--gitops-repo` | | the GitOps repository: `owner/name` on `--gitops-host`, or a git URL; `--gitops-dir` is a checkout instead |
 | `--registry` | `$ARTIFACT_REGISTRY` | where images go, `registry/path` |
 | `--branch` | the CI's | the branch pushed |
 | `--offline` | | plan from the services file alone: no GitOps repository, registry or credentials; every service delivers |
 | `--monorepo=false`, `--service` | | the repository delivers one service, by that name: its entry, or without a services file its name alone |
+| `--plan` | stdout | write the plan to this file |
 | `--gitlab-pipeline` | | also write a GitLab child pipeline for the plan to this file |
 
-It prints the plan as JSON and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. [Outputs](docs/reference/outputs.md) lists every one.
+It prints the plan as JSON, or writes it to `--plan`, and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. [Outputs](docs/reference/outputs.md) lists every one.
 
 ## `waas deliver`
 
 ```console
-waas deliver --plan plan.json --service NAME --gitops-repo OWNER/NAME [--result FILE]
+waas deliver [-f waas.yaml] --plan plan.json --service NAME [--result FILE]
 ```
 
 | Flag | Default | What it is |
 |---|---|---|
 | `--plan`, `--service` | | the plan file and the service's name in it: everything about the service comes from there, a flag given winning |
-| `--gitops-repo` | | the GitOps repository, as for `plan`; or `--gitops-dir` |
+| `--gitops-repo` | | the GitOps repository, as for `plan`; or `--gitops-dir`. The plan carries the GitOps repository's `waas.yaml` |
 | `--result` | | write how the delivery ended to this file, for `notify` |
 | `--promote` | `true` | `false` always builds |
 | `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
@@ -233,10 +243,10 @@ Reads every result in `DIR` and posts one notice to `$SLACK_WEBHOOK_URL`, only w
 The pipelines only call `waas`, so you can run the same steps yourself:
 
 ```console
-waas validate -f services/services                                     # everything wrong with the file, at once
-waas plan --branch main --merged=false -f services/shop --offline      # would a direct push to main deliver?
-waas plan --branch dev -f services/shop --gitops-dir ../gitops         # what a push to dev would change
-waas deliver --plan plan.json --service api --gitops-dir ../gitops       # against a local checkout
+waas validate --services-file services/services                                  # everything wrong with the file, at once
+waas plan --branch main --merged=false --services-file services/shop --offline   # would a direct push to main deliver?
+waas plan --branch dev --services-file services/shop --gitops-dir ../gitops      # what a push to dev would change
+waas deliver --plan plan.json --service api --gitops-dir ../gitops                # against a local checkout
 ```
 
 Install it with `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh` (verified; it needs curl and cosign), or download it from the [releases](https://github.com/rollwright/waas/releases).

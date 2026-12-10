@@ -8,45 +8,21 @@ name: WaaS
 on:
   workflow_call:
     inputs:
-      gitops_repo:
-        description: 'The GitOps repository, owner/name: where images are written, and the services file with services_from gitops'
-        required: true
+      file:
+        description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+        required: false
         type: string
-      git_ref:
-        description: "The GitOps branch. Empty: waas.yaml's, else main"
+        default: ''
+      gitops_repo:
+        description: "The GitOps repository, owner/name or a git URL, over waas.yaml's"
         required: false
         type: string
         default: ''
       services_from:
-        description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
-        required: false
-        type: string
-        default: 'gitops'
-      services_dir:
-        description: "The directory the services file and the catalog are in. Empty: waas.yaml's, else the root"
+        description: "Where the services file is, over waas.yaml's: gitops (the GitOps repository) or repository (this one)"
         required: false
         type: string
         default: ''
-      services_file:
-        description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
-        required: false
-        type: string
-        default: ''
-      services_catalog:
-        description: "The catalog a repository without its own services file is looked up in, by its name. Empty: waas.yaml's, else none"
-        required: false
-        type: string
-        default: ''
-      monorepo:
-        description: "false: the repository delivers one service, named service"
-        required: false
-        type: boolean
-        default: true
-      service:
-        description: 'The service a polyrepo delivers as'
-        required: false
-        type: string
-        default: ${{ github.event.repository.name }}
       dry-run:
         description: 'Plan only, as terraform plan does: the run shows what each service would do, and delivers nothing'
         required: false
@@ -57,11 +33,6 @@ on:
         required: false
         type: boolean
         default: false
-      promote:
-        description: "'false': always build, never promote the image the environment before runs. Empty: waas.yaml's, else true"
-        required: false
-        type: string
-        default: ''
       registry:
         description: 'The registry host docker signs in to, such as ghcr.io, as registry_username with the secret REGISTRY_PASSWORD (else the job token). Empty: no sign-in'
         required: false
@@ -72,23 +43,8 @@ on:
         required: false
         type: string
         default: ''
-      github_packages:
-        description: "'true': the restore and the image build read GitHub Packages with the job token (grant packages: read). Empty: waas.yaml's, else false"
-        required: false
-        type: string
-        default: ''
-      nuget_sources:
-        description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds, with github_packages'
-        required: false
-        type: string
-        default: ''
       jig_version:
         description: "The jig release for the services' jig tests, such as v0.1.0. Empty: the latest"
-        required: false
-        type: string
-        default: ''
-      dashboard_url:
-        description: "A link to the delivery in the GitOps controller, for the run's summary; {environment} and {app} are filled in"
         required: false
         type: string
         default: ''
@@ -124,14 +80,9 @@ jobs:
         id: plan
         uses: rollwright/waas/workflow-templates/workload/waas/plan@main
         with:
+          file: ${{ inputs.file }}
           gitops_repo: ${{ inputs.gitops_repo }}
-          git_ref: ${{ inputs.git_ref }}
           services_from: ${{ inputs.services_from }}
-          services_dir: ${{ inputs.services_dir }}
-          services_file: ${{ inputs.services_file }}
-          catalog_file: ${{ inputs.services_catalog }}
-          monorepo: ${{ inputs.monorepo }}
-          service: ${{ inputs.service }}
           offline: ${{ inputs.offline }}
 
   deliver:
@@ -164,12 +115,8 @@ jobs:
         uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
         with:
           service: ${{ matrix.service.name }}
+          file: ${{ inputs.file }}
           gitops_repo: ${{ inputs.gitops_repo }}
-          git_ref: ${{ inputs.git_ref }}
-          promote: ${{ inputs.promote }}
-          dashboard_url: ${{ inputs.dashboard_url }}
-          github_packages: ${{ inputs.github_packages }}
-          nuget_sources: ${{ inputs.nuget_sources }}
           jig_version: ${{ inputs.jig_version }}
 
   # One notice for the run, from every service's result: sent when a delivery

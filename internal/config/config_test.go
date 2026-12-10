@@ -141,3 +141,67 @@ func TestFromGitOps(t *testing.T) {
 		t.Errorf("none: %+v, %v", c, err)
 	}
 }
+
+// The repository, the plan's file and GitLab's pipeline fill their flags;
+// a list sets its flag once per value.
+func TestApply_RepositoryPlanGitLab(t *testing.T) {
+	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+	fs.String("repository", "", "")
+	fs.Bool("monorepo", true, "")
+	fs.String("service", "", "")
+	fs.String("plan", "", "")
+	fs.String("gitlab-pipeline", "", "")
+	fs.StringArray("gitlab-include", nil, "")
+	f := false
+	c := &Config{Repository: &Repository{Name: "shop", Monorepo: &f, Service: "api"}, Plan: "plan.json",
+		GitLab: &GitLab{Pipeline: "waas-deliveries.yml", Include: []string{"https://a/deliver.yml", `{"project": "acme/ci", "file": "d.yml"}`}}}
+	if err := c.Apply(fs); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"repository": "shop", "monorepo": "false", "service": "api", "plan": "plan.json", "gitlab-pipeline": "waas-deliveries.yml",
+	} {
+		if got := value(fs, name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if got, _ := fs.GetStringArray("gitlab-include"); !reflect.DeepEqual(got, c.GitLab.Include) {
+		t.Errorf("gitlab-include = %q", got)
+	}
+
+	// deliver doesn't take the repository: its --service is the planned
+	// service's, and repository.service leaves it be.
+	deliver := pflag.NewFlagSet("deliver", pflag.ContinueOnError)
+	deliver.String("service", "", "")
+	deliver.String("plan", "", "")
+	if err := c.Apply(deliver); err != nil {
+		t.Fatal(err)
+	}
+	if value(deliver, "service") != "" || value(deliver, "plan") != "plan.json" {
+		t.Errorf("deliver: service %q, plan %q", value(deliver, "service"), value(deliver, "plan"))
+	}
+}
+
+// -f names the file, or a directory holding one; without it, the working
+// directory's, when there is one.
+func TestLocal(t *testing.T) {
+	dir := t.TempDir()
+	if c, err := Local(dir); c != nil || err == nil || !strings.Contains(err.Error(), "no waas.yaml") {
+		t.Errorf("a directory without one: %+v, %v", c, err)
+	}
+	write(t, dir, "waas.yaml", "registry: r.example/x\nservices: { dir: services, catalog: services }\n")
+	for _, path := range []string{dir, filepath.Join(dir, "waas.yaml")} {
+		if c, err := Local(path); err != nil || c.Registry != "r.example/x" {
+			t.Errorf("%s: %+v, %v", path, c, err)
+		}
+	}
+	t.Chdir(dir)
+	c, err := Local("")
+	if err != nil || c.ServicesFile() != filepath.Join("services", "services") {
+		t.Errorf("the working directory's: %+v, %v", c, err)
+	}
+	t.Chdir(t.TempDir())
+	if c, err := Local(""); c != nil || err != nil {
+		t.Errorf("none: %+v, %v", c, err)
+	}
+}

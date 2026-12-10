@@ -7,10 +7,10 @@ import (
 )
 
 // ApplyConfig fills cmd's flags not given from the repository's waas.yaml
-// (--config, else the working directory's), then gives each flag given
-// empty its default.
+// (-f, else the working directory's), then gives each flag given empty its
+// default.
 func ApplyConfig(cmd *cobra.Command) error {
-	path, _ := cmd.Flags().GetString("config")
+	path, _ := cmd.Flags().GetString("file")
 	c, err := config.Local(path)
 	if err != nil {
 		return err

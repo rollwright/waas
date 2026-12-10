@@ -6,37 +6,18 @@ description: >-
   before this step.
 
 inputs:
+  file:
+    description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    required: false
+    default: ''
   gitops_repo:
-    description: 'The GitOps repository, owner/name or a git URL: where images are written, and the services file with services_from gitops'
-    required: true
-  git_ref:
-    description: "The GitOps branch. Empty: waas.yaml's, else main"
+    description: "The GitOps repository, owner/name or a git URL, over waas.yaml's: for a workflow many repositories share"
     required: false
     default: ''
   services_from:
-    description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
-    required: false
-    default: 'gitops'
-  services_dir:
-    description: "The directory the services file and the catalog are in. Empty: waas.yaml's, else the root"
+    description: "Where the services file is, over waas.yaml's: gitops (the GitOps repository) or repository (this one)"
     required: false
     default: ''
-  services_file:
-    description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
-    required: false
-    default: ''
-  catalog_file:
-    description: "The catalog a repository without its own services file is looked up in. Empty: waas.yaml's, else none"
-    required: false
-    default: ''
-  monorepo:
-    description: "'false': the repository delivers one service, named service"
-    required: false
-    default: 'true'
-  service:
-    description: 'The service a polyrepo delivers as'
-    required: false
-    default: ${{ github.event.repository.name }}
   offline:
     description: "'true': plan from the services file alone, every service delivering"
     required: false
@@ -68,21 +49,15 @@ runs:
       id: plan
       shell: bash
       env:
+        FILE: ${{ inputs.file }}
         GITOPS_REPO: ${{ inputs.gitops_repo }}
-        GIT_REF: ${{ inputs.git_ref }}
         SERVICES_FROM: ${{ inputs.services_from }}
-        SERVICES_DIR: ${{ inputs.services_dir }}
-        SERVICES_FILE: ${{ inputs.services_file }}
-        CATALOG_FILE: ${{ inputs.catalog_file }}
-        MONOREPO: ${{ inputs.monorepo }}
-        SERVICE: ${{ inputs.service }}
         OFFLINE: ${{ inputs.offline }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        waas plan --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" \
-          --services-from "$SERVICES_FROM" --services-dir "$SERVICES_DIR" -f "$SERVICES_FILE" --catalog "$CATALOG_FILE" \
-          --monorepo="$MONOREPO" --service "$SERVICE" --offline="$OFFLINE" > "$RUNNER_TEMP/plan.json"
+        waas plan -f "$FILE" --gitops-repo "$GITOPS_REPO" --services-from "$SERVICES_FROM" --offline="$OFFLINE" \
+          --plan "$RUNNER_TEMP/plan.json"
 
     - name: Keep the plan
       uses: actions/upload-artifact@v4

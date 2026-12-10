@@ -136,9 +136,9 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.r.Tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>)")
 	fs.StringVar(&f.r.Commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&f.repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
-	fs.StringVar(&f.host, "gitops-host", "github.com", "the host of an owner/name --gitops-repo")
+	fs.StringVar(&f.host, "gitops-host", "", "the host of an owner/name --gitops-repo (default: the CI's: GitLab's server in GitLab CI/CD, else github.com)")
 	fs.StringVar(&f.dir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning one")
-	fs.StringVar(&f.user, "git-user", "x-access-token", "the user $GIT_TOKEN goes with: x-access-token for GitHub, oauth2 for GitLab")
+	fs.StringVar(&f.user, "git-user", "", "the user $GIT_TOKEN goes with (default: the CI's: oauth2 in GitLab CI/CD, else x-access-token)")
 	fs.StringVar(&f.r.GitRef, "git-ref", "main", "the GitOps branch")
 	fs.IntVar(&f.r.Attempts, "attempts", 3, "how many times to try the push")
 	fs.StringVar(&f.author.Name, "author-name", "waas", "the GitOps commit's author")
@@ -260,8 +260,9 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		}
 	}
 
-	g, done, err := gitops.Checkout(ctx, gitops.Source{Dir: f.dir, Repo: f.repo, Host: f.host, Ref: r.GitRef,
-		User: f.user, Token: env.Get(env.GitToken, ""), Author: f.author})
+	host, user := ci.GitDefaults(c, f.host, f.user)
+	g, done, err := gitops.Checkout(ctx, gitops.Source{Dir: f.dir, Repo: f.repo, Host: host, Ref: r.GitRef,
+		User: user, Token: env.Get(env.GitToken, ""), Author: f.author})
 	if err != nil {
 		return dl.Result{}, fmt.Errorf("deliver: %w", err)
 	}

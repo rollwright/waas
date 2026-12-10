@@ -117,3 +117,24 @@ func ApiToken(ctx context.Context, c Context, key, apiIdToken, audience string) 
 	}
 	return t, nil
 }
+
+// GitDefaults are host and user, each filled in when "" as c's own forge
+// has them: GitLab's server and oauth2 in GitLab CI/CD, github.com and
+// x-access-token anywhere else. host is the GitOps repository's, for an
+// owner/name; user is who $GIT_TOKEN goes with.
+func GitDefaults(c Context, host, user string) (string, string) {
+	defHost, defUser := "github.com", "x-access-token"
+	if g, ok := c.(GitLab); ok {
+		if h := g.env("CI_SERVER_HOST"); h != "" {
+			defHost = h
+		}
+		defUser = "oauth2"
+	}
+	if host == "" {
+		host = defHost
+	}
+	if user == "" {
+		user = defUser
+	}
+	return host, user
+}

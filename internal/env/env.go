@@ -54,6 +54,10 @@ const (
 	// GitLabToken reads the project through GitLab's API, asking whether
 	// a push is a merged merge request's; unset, its message is read.
 	GitLabToken = "WAAS_GITLAB_TOKEN"
+	// GitLabInclude is the file a GitLab child pipeline includes when
+	// neither --gitlab-include nor waas.yaml names one: the GitLab
+	// template's own deliver.yml.
+	GitLabInclude = "WAAS_GITLAB_INCLUDE"
 	// Merged, true or false, says whether a push is a merged pull or merge
 	// request's, instead of asking the CI.
 	Merged = "WAAS_MERGED"

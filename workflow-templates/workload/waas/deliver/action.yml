@@ -9,27 +9,12 @@ inputs:
   service:
     description: "The service's name in the plan"
     required: true
+  file:
+    description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    required: false
+    default: ''
   gitops_repo:
-    description: 'The GitOps repository, owner/name or a git URL'
-    required: true
-  git_ref:
-    description: "The GitOps branch. Empty: waas.yaml's, else main"
-    required: false
-    default: ''
-  promote:
-    description: "'false': always build, never promote the image the environment before runs. Empty: waas.yaml's, else true"
-    required: false
-    default: ''
-  dashboard_url:
-    description: "A link to the delivery in the GitOps controller, for the run's summary; {environment} and {app} are filled in"
-    required: false
-    default: ''
-  github_packages:
-    description: "'true': the restore and the image build read GitHub Packages with the job's token (grant packages: read). Empty: waas.yaml's, else false"
-    required: false
-    default: ''
-  nuget_sources:
-    description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds, with github_packages'
+    description: "The GitOps repository, owner/name or a git URL, over waas.yaml's and the plan's"
     required: false
     default: ''
   jig_version:
@@ -85,24 +70,15 @@ runs:
       shell: bash
       env:
         SERVICE: ${{ inputs.service }}
+        FILE: ${{ inputs.file }}
         GITOPS_REPO: ${{ inputs.gitops_repo }}
-        GIT_REF: ${{ inputs.git_ref }}
-        PROMOTE: ${{ inputs.promote }}
-        DASHBOARD_URL: ${{ inputs.dashboard_url }}
-        GITHUB_PACKAGES: ${{ inputs.github_packages }}
-        NUGET_SOURCES: ${{ inputs.nuget_sources }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
-        # Read only when github_packages is on, here or in waas.yaml.
-        WAAS_PACKAGE_TOKEN: ${{ inputs.github_packages != 'false' && github.token || '' }}
+        # Read only with waas.yaml's deliver.packages.github.
+        WAAS_PACKAGE_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        # A switch left empty is waas.yaml's to set.
-        switches=()
-        [ -z "$PROMOTE" ] || switches+=(--promote="$PROMOTE")
-        [ -z "$GITHUB_PACKAGES" ] || switches+=(--github-packages="$GITHUB_PACKAGES")
-        waas deliver --plan "$RUNNER_TEMP/waas-plan/plan.json" --service "$SERVICE" \
-          --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" "${switches[@]}" --dashboard-url "$DASHBOARD_URL" \
-          --nuget-source "$NUGET_SOURCES" --result "$RUNNER_TEMP/waas-result/result.json"
+        waas deliver -f "$FILE" --gitops-repo "$GITOPS_REPO" --plan "$RUNNER_TEMP/waas-plan/plan.json" --service "$SERVICE" \
+          --result "$RUNNER_TEMP/waas-result/result.json"
 
     - name: Keep the result
       if: always()

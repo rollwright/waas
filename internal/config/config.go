@@ -1,12 +1,12 @@
-// Package config reads waas.yaml, WaaS's own settings: where the GitOps
-// repository and the services file are, the registry, and how deliveries
-// and notices run. The services file says what is
+// Package config reads waas.yaml, WaaS's own settings: the repository, where
+// the GitOps repository and the services file are, the registry, the plan's
+// file, and how deliveries and notices run. The services file says what is
 // delivered; this file says how WaaS runs.
 //
 // Each field stands for a flag of plan, deliver or notify, and fills it when
 // the flag isn't given. A flag given wins, then the repository's waas.yaml
-// (or --config), then the GitOps repository's, then the environment and the
-// flag's default.
+// (-f), then the GitOps repository's, then the environment and the flag's
+// default.
 package config
 
 import (
@@ -27,12 +27,36 @@ var Names = []string{"waas.yaml", "waas.yml", "waas.json"}
 
 // Config is a waas.yaml.
 type Config struct {
-	GitOps   *GitOps   `yaml:"gitops" json:"gitops,omitempty"`
-	Services *Services `yaml:"services" json:"services,omitempty"`
+	// Path is where the file was read from.
+	Path       string      `yaml:"-" json:"-"`
+	Repository *Repository `yaml:"repository" json:"repository,omitempty"`
+	GitOps     *GitOps     `yaml:"gitops" json:"gitops,omitempty"`
+	Services   *Services   `yaml:"services" json:"services,omitempty"`
 	// Registry is where images go, registry/path.
 	Registry string   `yaml:"registry" json:"registry,omitempty"`
 	Deliver  *Deliver `yaml:"deliver" json:"deliver,omitempty"`
 	Notify   *Notify  `yaml:"notify" json:"notify,omitempty"`
+	// Plan is the plan's file: plan writes it, deliver reads it.
+	Plan   string  `yaml:"plan" json:"plan,omitempty"`
+	GitLab *GitLab `yaml:"gitlab" json:"gitlab,omitempty"`
+}
+
+// Repository is the repository delivering.
+type Repository struct {
+	// Name is its name, looked up in the catalog.
+	Name string `yaml:"name" json:"name,omitempty"`
+	// Monorepo false: it delivers one service, Service.
+	Monorepo *bool  `yaml:"monorepo" json:"monorepo,omitempty"`
+	Service  string `yaml:"service" json:"service,omitempty"`
+}
+
+// GitLab is the child pipeline plan writes in GitLab CI/CD.
+type GitLab struct {
+	// Pipeline is the file it is written to.
+	Pipeline string `yaml:"pipeline" json:"pipeline,omitempty"`
+	// Include are the files it includes, defining .waas-deliver and
+	// .waas-notify: URLs, or GitLab include entries as JSON.
+	Include []string `yaml:"include" json:"include,omitempty"`
 }
 
 // GitOps is the GitOps repository, and how deliveries commit to it.
@@ -81,21 +105,39 @@ type Notify struct {
 }
 
 // setting is a field set, as the flag it fills: field is its path in the
-// file, for messages.
-type setting struct{ field, flag, value string }
+// file, for messages. A list sets the flag once per value.
+type setting struct {
+	field, flag string
+	values      []string
+}
 
 // settings are the fields c sets.
 func (c *Config) settings() []setting {
 	var out []setting
 	add := func(field, flag, value string) {
 		if value != "" {
-			out = append(out, setting{field, flag, value})
+			out = append(out, setting{field, flag, []string{value}})
+		}
+	}
+	addList := func(field, flag string, values []string) {
+		if len(values) > 0 {
+			out = append(out, setting{field, flag, values})
 		}
 	}
 	addBool := func(field, flag string, b *bool) {
 		if b != nil {
 			add(field, flag, strconv.FormatBool(*b))
 		}
+	}
+	if r := c.Repository; r != nil {
+		add("repository.name", "repository", r.Name)
+		addBool("repository.monorepo", "monorepo", r.Monorepo)
+		add("repository.service", "service", r.Service)
+	}
+	add("plan", "plan", c.Plan)
+	if g := c.GitLab; g != nil {
+		add("gitlab.pipeline", "gitlab-pipeline", g.Pipeline)
+		addList("gitlab.include", "gitlab-include", g.Include)
 	}
 	if g := c.GitOps; g != nil {
 		add("gitops.repo", "gitops-repo", g.Repo)
@@ -113,7 +155,7 @@ func (c *Config) settings() []setting {
 	if s := c.Services; s != nil {
 		add("services.from", "services-from", s.From)
 		add("services.dir", "services-dir", s.Dir)
-		add("services.file", "file", s.File)
+		add("services.file", "services-file", s.File)
 		add("services.catalog", "catalog", s.Catalog)
 	}
 	add("registry", "registry", c.Registry)
@@ -123,7 +165,7 @@ func (c *Config) settings() []setting {
 		add("deliver.dashboard_url", "dashboard-url", d.DashboardURL)
 		if p := d.Packages; p != nil {
 			addBool("deliver.packages.github", "github-packages", p.GitHub)
-			add("deliver.packages.nuget_sources", "nuget-source", strings.Join(p.NuGetSources, ","))
+			addList("deliver.packages.nuget_sources", "nuget-source", p.NuGetSources)
 			add("deliver.packages.user", "package-user", p.User)
 		}
 	}
@@ -134,27 +176,32 @@ func (c *Config) settings() []setting {
 	return out
 }
 
-// early are the fields used before the GitOps repository is read: where it
-// is, how to sign in to it, and whether the services file is in it; and
+// early are the fields used before the GitOps repository is read: the
+// repository delivering, the plan's file, where the GitOps repository is,
+// how to sign in to it, and whether the services file is in it; and
 // notify's, which reads the repository's file alone. Its own waas.yaml can't
 // set them.
-var early = []string{"gitops.repo", "gitops.host", "gitops.ref", "gitops.user", "services.from", "notify."}
+var early = []string{"repository.", "plan", "gitops.repo", "gitops.host", "gitops.ref", "gitops.user", "services.from", "notify."}
 
 // Apply fills each flag of fs that c sets and that isn't given. A flag
-// given empty isn't given. A flag the command doesn't have is left out.
-// The flags it fills count as given: a layer applied after doesn't change
-// them.
+// given empty isn't given. A flag the command doesn't have is left out, and
+// so are the repository's fields where the command doesn't take the
+// repository: deliver's --service is the planned service's name. The flags it
+// fills count as given: a layer applied after doesn't change them.
 func (c *Config) Apply(fs *pflag.FlagSet) error {
 	if c == nil {
 		return nil
 	}
+	takesRepository := fs.Lookup("repository") != nil
 	for _, s := range c.settings() {
 		f := fs.Lookup(s.flag)
-		if f == nil || given(f) {
+		if f == nil || given(f) || strings.HasPrefix(s.field, "repository.") && !takesRepository {
 			continue
 		}
-		if err := fs.Set(s.flag, s.value); err != nil {
-			return fmt.Errorf("%s: %w", s.field, err)
+		for _, v := range s.values {
+			if err := fs.Set(s.flag, v); err != nil {
+				return fmt.Errorf("%s: %w", s.field, err)
+			}
 		}
 	}
 	return nil
@@ -212,20 +259,50 @@ func Load(path string) (*Config, error) {
 	if problems := strict.Problems(raw, &c); len(problems) > 0 {
 		return nil, invalid(path, problems)
 	}
+	c.Path = path
 	return &c, nil
 }
 
-// Local is the repository's waas.yaml: path when it is given, else the one
-// in the working directory; nil when there is none.
+// Local is the repository's waas.yaml: path when it is given (a file, or a
+// directory holding one), else the one in the working directory; nil when
+// path isn't given and there is none.
 func Local(path string) (*Config, error) {
-	if path == "" {
-		found, err := Find(".")
-		if err != nil || found == "" {
+	dir := path
+	if dir == "" {
+		dir = "."
+	}
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		found, err := Find(dir)
+		if err != nil {
 			return nil, err
+		}
+		if found == "" {
+			if path != "" {
+				return nil, fmt.Errorf("-f %s: no %s there", path, strings.Join(Names, ", "))
+			}
+			return nil, nil
 		}
 		path = found
 	}
 	return Load(path)
+}
+
+// ServicesFile is the services file c names in the repository, from c's own
+// directory: its directory and file, else its catalog; "" when it names
+// neither, or the file is in the GitOps repository.
+func (c *Config) ServicesFile() string {
+	if c == nil || c.Services == nil || c.Services.From == "gitops" {
+		return ""
+	}
+	s := c.Services
+	name := s.File
+	if name == "" {
+		name = s.Catalog
+	}
+	if name == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(c.Path), s.Dir, name)
 }
 
 // FromGitOps is the GitOps repository's waas.yaml, in its checkout dir; nil

@@ -4,10 +4,10 @@ package pipeline
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -34,7 +34,12 @@ func GitLab(p services.Plan, includes []string) (string, error) {
 		return b.String(), nil
 	}
 	if len(includes) == 0 {
-		return "", errors.New("a GitLab pipeline needs the files defining .waas-deliver and .waas-notify to include")
+		if inc := env.Get(env.GitLabInclude, ""); inc != "" {
+			includes = []string{inc}
+		}
+	}
+	if len(includes) == 0 {
+		return "", fmt.Errorf("a GitLab pipeline needs the files defining .waas-deliver and .waas-notify to include: --gitlab-include, gitlab.include in waas.yaml, or $%s", env.GitLabInclude)
 	}
 	b.WriteString("include:\n")
 	for _, inc := range includes {

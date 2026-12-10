@@ -9,7 +9,7 @@ The smallest setup: a service repository calls WaaS's workflow, and one services
 
 ## gitlab
 
-[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) delivers `minimal`'s services file from GitLab CI/CD: it includes WaaS's [GitLab template](../gitlab/delivery.yml) and sets where the GitOps repository is and the registry sign-in. The rest is the services file's.
+[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) delivers `minimal`'s services file from GitLab CI/CD: it includes WaaS's [GitLab template](../gitlab/delivery.yml) and sets the registry sign-in; its [`waas.yaml`](gitlab/waas.yaml) says where the GitOps repository is. The rest is the services file's.
 
 ## plain
 

@@ -151,4 +151,3 @@ func (g GitHub) IDToken(ctx context.Context, audience string) (string, error) {
 	}
 	return body.Value, nil
 }
-

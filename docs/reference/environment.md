@@ -69,49 +69,31 @@ The recorded delivery's link goes in the run's summary: the WaaS UI's page for i
 
 ## GitHub workflow inputs
 
-The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. Its settings left empty are `waas.yaml`'s ([`waas.yaml`](waas-file.md)), else the CLI's defaults.
+The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What WaaS does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. The inputs left empty are that file's, else the CLI's defaults. A build reading GitHub Packages gets the job's token: grant `packages: read`.
 
 | Input | Default | What it is |
 |---|---|---|
-| `gitops_repo` | required | the GitOps repository, `owner/name` |
-| `git_ref` | `waas.yaml`'s, else `main` | the GitOps branch |
-| `services_from` | `gitops` | where the services file is: `gitops` or `repository` |
-| `services_dir` | `waas.yaml`'s, else the root | its directory there |
-| `services_file` | the repository's name | the repository's own file |
-| `services_catalog` | `waas.yaml`'s, else none | the catalog, in `services_dir`; name it in full (`services.yaml`) when both formats sit side by side |
-| `monorepo` | `true` | `false`: the repository delivers one service, `service` |
-| `service` | the repository's name | the service a polyrepo delivers as |
+| `file` | the repository's, at its root | WaaS's settings: a `waas.yaml`, or a directory holding one |
+| `gitops_repo` | `waas.yaml`'s | the GitOps repository, `owner/name` or a git URL |
+| `services_from` | `waas.yaml`'s, else `repository` | where the services file is: `gitops` or `repository` |
 | `registry` | none | the registry host docker signs in to, as `registry_username` (the actor) with `REGISTRY_PASSWORD`, else the job's token |
-| `promote` | `waas.yaml`'s, else `true` | `false` always builds |
 | `offline` | `false` | plan from the services file alone, every service delivering |
 | `dry-run` | `false` | plan, and deliver nothing |
-| `github_packages`, `nuget_sources` | `waas.yaml`'s, else `false` and none | read GitHub Packages with the job's token (grant `packages: read`) |
 | `jig_version` | latest | the jig release for `jig` tests |
-| `dashboard_url` | `waas.yaml`'s, else none | a link to the delivery in the GitOps controller; `{environment}` and `{app}` (the values file, `environment/<environment>/<app>.yaml`) are filled in |
 
 The workflow runs `plan`, a `deliver` job per service that changes (each in the GitHub environment the plan names), then `notify`. Its jobs use the actions in [`workflow-templates/workload/waas`](../../workflow-templates/workload/waas): `plan`, `deliver` and `notify`, each a call of the CLI, for a copy of the workflow of your own. `setup-waas` installs the CLI that goes with its ref: a release's own at `@v1.2.3`, the latest at `@v1`, built from its checkout at a branch.
 
 ## GitLab variables
 
-The variables of [`gitlab/delivery.yml`](../../gitlab/delivery.yml) and [`gitlab/deliver.yml`](../../gitlab/deliver.yml). Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. The settings left empty are `waas.yaml`'s, else the CLI's defaults.
+The variables of [`gitlab/delivery.yml`](../../gitlab/delivery.yml) and [`gitlab/deliver.yml`](../../gitlab/deliver.yml). They are how the jobs run; what WaaS does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
 
 | Variable | Default | What it is |
 |---|---|---|
-| `WAAS_GITOPS_REPO` | required | the GitOps repository: `owner/name` on `WAAS_GITOPS_HOST`, or a git URL |
-| `WAAS_GITOPS_HOST` | `$CI_SERVER_HOST` | the host of an `owner/name` repository |
-| `WAAS_GIT_REF` | `waas.yaml`'s, else `main` | the GitOps branch |
-| `WAAS_GIT_USER` | `oauth2` | the user `GIT_TOKEN` goes with: `oauth2` for GitLab, `x-access-token` for GitHub |
-| `WAAS_SERVICES_FROM` | `gitops` | where the services file is: `gitops` or `repository` |
-| `WAAS_SERVICES_DIR` | `waas.yaml`'s, else the root | its directory there |
-| `WAAS_SERVICES_CATALOG` | `waas.yaml`'s, else none | the catalog; the project's own file is named as the project |
-| `WAAS_MONOREPO` | `true` | the repository delivers several services |
-| `WAAS_PLAN_OFFLINE` | `false` | plan from the services file alone, every service delivering |
+| `WAAS_GITLAB_INCLUDE` | the template's `gitlab/deliver.yml` | the file the child pipeline includes, defining `.waas-deliver` and `.waas-notify`, unless `waas.yaml`'s `gitlab.include` names others |
 | `WAAS_REGISTRY_LOGIN` | none | shell run before the plan and each delivery: the registry sign-in. Set it with `expand: false`, so each job expands it itself; the deliveries' copy is otherwise expanded in the trigger job, which has no `CI_JOB_TOKEN` ([`examples/gitlab`](../../examples/gitlab/.gitlab-ci.yml)) |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | the audience of `WAAS_ID_TOKEN`, the job's OIDC token |
 | `WAAS_API_AUDIENCE` | `waas-ui` | the audience of `WAAS_API_ID_TOKEN`, for a record without `WAAS_API_KEY` |
 | `WAAS_DELIVER_IMAGE` | `docker:cli` | the delivery jobs' image; projects build in their toolchain's image on the `docker:dind` service |
-| `WAAS_DASHBOARD_URL` | none | a link to the delivery in the GitOps controller |
-| `WAAS_MENTION` | `@channel` | who the notice calls |
 | `WAAS_IMAGE` | `docker:cli` | the plan and notify jobs' image: `sh`, or `apk` to add curl, git and cosign |
 | `WAAS_VERSION` | `latest` | the waas release |
 | `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | where `install.sh` and `gitlab/deliver.yml` are read: a fork, or a pinned ref |

@@ -38,7 +38,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	var r services.Request
 	var branch, merged string
 	var o onlineFlags
-	var pipeline, from, dir string
+	var pipeline, from, dir, planFile string
 	var includes []string
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -55,6 +55,7 @@ and checks both take pushes before any delivery starts.`,
 				return err
 			}
 			c := getCI()
+			o.gitops.Host, o.gitops.User = ci.GitDefaults(c, o.gitops.Host, o.gitops.User)
 			if !r.Monorepo && r.Service == "" {
 				return errors.New("plan: a polyrepo (--monorepo=false) needs --service")
 			}
@@ -140,7 +141,10 @@ and checks both take pushes before any delivery starts.`,
 					return err
 				}
 			}
-			return cmdutil.PrintJSON(cmd.OutOrStdout(), p)
+			if planFile == "" {
+				return cmdutil.PrintJSON(cmd.OutOrStdout(), p)
+			}
+			return cmdutil.WriteJSON(planFile, p)
 		},
 	}
 	cmdutil.RequestFlags(cmd.Flags(), &r)
@@ -152,14 +156,15 @@ and checks both take pushes before any delivery starts.`,
 	fs.BoolVar(&o.offline, "offline", false, "plan from the services file alone: no GitOps repository, registry or credentials; every service delivers")
 	fs.StringVar(&o.registry, "registry", "", "where images go, registry/path: a service's image is <registry>/<name>-<domain> (default: $ARTIFACT_REGISTRY)")
 	fs.StringVar(&o.gitops.Repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
-	fs.StringVar(&o.gitops.Host, "gitops-host", "github.com", "the host of an owner/name --gitops-repo")
+	fs.StringVar(&o.gitops.Host, "gitops-host", "", "the host of an owner/name --gitops-repo (default: the CI's: GitLab's server in GitLab CI/CD, else github.com)")
 	fs.StringVar(&o.gitops.Dir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning one")
-	fs.StringVar(&o.gitops.User, "git-user", "x-access-token", "the user $GIT_TOKEN goes with: x-access-token for GitHub, oauth2 for GitLab")
+	fs.StringVar(&o.gitops.User, "git-user", "", "the user $GIT_TOKEN goes with (default: the CI's: oauth2 in GitLab CI/CD, else x-access-token)")
 	fs.StringVar(&o.gitops.Ref, "git-ref", "main", "the GitOps branch")
 	fs.StringVar(&o.tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>, as waas deliver makes it)")
 	fs.StringVar(&o.commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&o.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
 	fs.BoolVar(&o.insecure, "insecure", false, "allow plain HTTP, for a local registry")
+	fs.StringVar(&planFile, "plan", "", "write the plan to this file, for deliver --plan (default: stdout)")
 	fs.StringVar(&pipeline, "gitlab-pipeline", "", "also write a GitLab child pipeline delivering the plan to this file: a job per service that changes, then notify")
 	fs.StringArrayVar(&includes, "gitlab-include", nil, "a file the pipeline includes, defining .waas-deliver and .waas-notify: a URL, or a GitLab include entry as JSON; repeat for more")
 	return cmd

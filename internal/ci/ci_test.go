@@ -226,3 +226,17 @@ func TestEvent(t *testing.T) {
 		t.Errorf("gitlab %+v", e)
 	}
 }
+
+// The GitOps host and git user default to the CI's own forge's.
+func TestGitDefaults(t *testing.T) {
+	gl := GitLab{Getenv: vars(map[string]string{"CI_SERVER_HOST": "gitlab.example.com"})}
+	if h, u := GitDefaults(gl, "", ""); h != "gitlab.example.com" || u != "oauth2" {
+		t.Errorf("gitlab: %s, %s", h, u)
+	}
+	if h, u := GitDefaults(GitHub{Getenv: vars(nil)}, "", ""); h != "github.com" || u != "x-access-token" {
+		t.Errorf("github: %s, %s", h, u)
+	}
+	if h, u := GitDefaults(gl, "git.example", "bot"); h != "git.example" || u != "bot" {
+		t.Errorf("given: %s, %s", h, u)
+	}
+}

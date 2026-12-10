@@ -1,17 +1,12 @@
 # The jobs of WaaS's GitLab child pipeline, which waas plan --gitlab-pipeline
 # writes: each "deliver <name>" extends .waas-deliver, and "notify" extends
-# .waas-notify. The settings are gitlab/delivery.yml's variables, passed down;
-# these are the deliver's own.
+# .waas-notify. What they do is waas.yaml's; gitlab/delivery.yml's variables
+# are passed down, and these are the deliveries' own.
 
 variables:
   # The image a delivery runs in: docker's CLI. Projects build in their
   # toolchain's image, on the docker:dind service.
   WAAS_DELIVER_IMAGE: docker:cli
-  # A link to the delivery in the GitOps controller; {environment} and {app}
-  # are filled in.
-  WAAS_DASHBOARD_URL: ''
-  # Who the notice calls: @channel, @here, a Slack id, or empty.
-  WAAS_MENTION: '@channel'
 
 .waas-cli:
   before_script:
@@ -39,9 +34,7 @@ variables:
       aud: $WAAS_API_AUDIENCE
   script:
     - eval "$WAAS_REGISTRY_LOGIN"
-    - waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE" --gitops-repo "$WAAS_GITOPS_REPO"
-      --gitops-host "$WAAS_GITOPS_HOST" --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
-      --dashboard-url "$WAAS_DASHBOARD_URL" --result "waas-results/$WAAS_PLAN_SERVICE.json"
+    - waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE" --result "waas-results/$WAAS_PLAN_SERVICE.json"
   artifacts:
     when: always
     paths: [waas-results/]
@@ -54,4 +47,4 @@ variables:
   image: $WAAS_IMAGE
   when: always
   script:
-    - waas notify --kind workload --results waas-results --expect "$WAAS_EXPECT" --mention "$WAAS_MENTION"
+    - waas notify --kind workload --results waas-results --expect "$WAAS_EXPECT"
