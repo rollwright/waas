@@ -1,4 +1,4 @@
-package cli
+package plan
 
 import (
 	"bytes"
@@ -153,6 +153,9 @@ func TestPlan_ServicesFromGitOps(t *testing.T) {
 	out, err := plan()
 	if err != nil || !strings.Contains(out, `"api"`) || !strings.Contains(out, `"web"`) {
 		t.Errorf("from the catalog: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, `"source": "services/services.json"`) {
+		t.Errorf("the source is named in the GitOps repository, not the clone:\n%s", out)
 	}
 
 	t.Setenv("GIT_TOKEN", "")

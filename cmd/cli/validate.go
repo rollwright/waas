@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -19,7 +20,7 @@ func validateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "✅ %s: %s, %s\n", f.Path, count(len(f.Services), "service"), count(len(f.Environments), "environment"))
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "✅ %s: %s, %s\n", f.Path, cmdutil.Count(len(f.Services), "service"), cmdutil.Count(len(f.Environments), "environment"))
 			return err
 		},
 	}

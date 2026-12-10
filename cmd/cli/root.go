@@ -7,6 +7,7 @@ import (
 
 	"github.com/rollwright/waas/cmd/cli/deliver"
 	"github.com/rollwright/waas/cmd/cli/notify"
+	"github.com/rollwright/waas/cmd/cli/plan"
 	"github.com/rollwright/waas/internal/ci"
 )
 
@@ -36,6 +37,12 @@ func Command() *cobra.Command {
 	}
 	getCI := func() ci.Context { return a.ci }
 	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github, gitlab or plain (default: detected from GITHUB_ACTIONS and GITLAB_CI, else plain)")
-	cmd.AddCommand(validateCmd(), planCmd(a), deliver.Command(getCI), notify.Command(getCI), versionCmd())
+	cmd.AddCommand(
+		validateCmd(),
+		versionCmd(),
+		plan.Command(getCI),
+		deliver.Command(getCI),
+		notify.Command(getCI),
+	)
 	return cmd
 }

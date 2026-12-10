@@ -1,4 +1,4 @@
-package cli
+package plan
 
 import (
 	"encoding/json"
@@ -74,7 +74,7 @@ func planSummary(branch string, p *services.Plan) string {
 		{"Delivers on", p.Trigger},
 		{"Domain", "`" + p.Domain + "`"},
 		{"Build configuration", p.BuildConfiguration},
-		{count(len(p.Services), "service"), strings.Join(names, ", ")},
+		{cmdutil.Count(len(p.Services), "service"), strings.Join(names, ", ")},
 		{"Promotes from", promote},
 		{"Images", signing},
 		{"Services file", "`" + cmdutil.SourceOf(p.Matrix) + "`"},
@@ -220,14 +220,6 @@ func writes(t services.Target) string {
 // ."services"."api-staging" is services.api-staging.
 func dotted(yq string) string {
 	return strings.ReplaceAll(strings.Trim(strings.TrimPrefix(yq, "."), `"`), `"."`, ".")
-}
-
-// count is n and noun, plural unless n is 1: "1 service", "3 services".
-func count(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 func sortedKeys(m map[string]services.Entries) []string {

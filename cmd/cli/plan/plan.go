@@ -1,4 +1,5 @@
-package cli
+// Package plan is waas plan: what a push delivers.
+package plan
 
 import (
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
+	"github.com/rollwright/waas/internal/ci"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
@@ -32,7 +34,8 @@ type onlineFlags struct {
 	secrets           secrets.From
 }
 
-func planCmd(a *app) *cobra.Command {
+// Command is waas plan. getCI is the CI the run is in.
+func Command(getCI func() ci.Context) *cobra.Command {
 	var r services.Request
 	var branch, merged string
 	var o onlineFlags
@@ -41,60 +44,21 @@ func planCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
 		Short: "what a push delivers: its branch's environment, and what each service there will do",
-		Long: `Plans a push, as terraform plan does: the environment its branch delivers to,
-and for each service there what will happen before it does.
-
-Online (the default), it reads the GitOps repository and the commits: each
-service is unchanged (its values hold this run's image already), promoted
-(the environment before runs an image of this commit) or built. Only those
-that change are in the matrix. Their pushes are checked too, the registry
-for each image and the GitOps repository once, so a missing permission
-fails here, before any delivery starts; each entry then carries "preflight"
-and its delivery skips the check. Every check runs, and each failure is
-listed.
-
-The services file is -f (by default the repository's name) or else the
-repository's entries in --catalog, both in --services-dir, of this
-repository or, with --services-from gitops, of the GitOps repository: it is
-cloned with $GIT_TOKEN, once, for the online plan too. Without a token a
-polyrepo delivers by its name alone. Every problem with the file is
-listed, as waas validate does.
-
---offline plans from the services file alone, without credentials: every
-service is in the matrix, as it delivers.
-
---secrets-from loads $ARTIFACT_REGISTRY and $GIT_TOKEN first, from the
-environment, Vault or Google's Secret Manager, only when the push delivers
-and the plan is online. Without it the environment is read as it is.
-
-Either way the environment's deliver_on applies first: under "merged" (the
-default) a push that isn't a merged pull or merge request's delivers
-nowhere. It is a shorthand or an object of conditions, every one set to
-hold:
-
-  merged    {"merged": true}: only a merged pull or merge request's commit
-  push      {}: every push
-  {"merged": true, "message": {"contains": "[deliver]"}}
-            message also takes starts_with and matches (a regexp)
-
-Whether the commit is a merged request's is asked of the forge: GitHub's API
-with $WAAS_GITHUB_TOKEN, GitLab's with $WAAS_GITLAB_TOKEN. Without the token,
-or outside GitHub and GitLab, the commit's message is read: GitHub's "Merge
-pull request #N" and squashed "title (#N)", GitLab's "See merge request".
---merged (or $WAAS_MERGED) says so instead.
-
---gitlab-pipeline writes a GitLab child pipeline as well: a job per service
-that changes, "deliver <name>", extending .waas-deliver with WAAS_ENTRY set
-to its name, then "notify", extending .waas-notify. --gitlab-include names
-the files defining those two jobs.`,
+		Long: `Plans a push, as terraform plan does: the environment its branch delivers
+to, and what each service there will do: stay unchanged, be promoted or be
+built. Online (the default), it reads the GitOps repository and the registry,
+and checks both take pushes before any delivery starts.`,
+		Example: `  waas plan --services-from gitops --gitops-repo acme/gitops --catalog services > plan.json
+  waas plan --offline -f services`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			c := getCI()
 			if !r.Monorepo && r.Service == "" {
 				return errors.New("plan: a polyrepo (--monorepo=false) needs --service")
 			}
-			cmdutil.Fill(&r, a.ci)
+			cmdutil.Fill(&r, c)
 			if branch == "" {
-				branch = a.ci.Branch()
+				branch = c.Branch()
 			}
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
@@ -102,7 +66,7 @@ the files defining those two jobs.`,
 			switch from {
 			case services.FromRepository:
 			case services.FromGitOps:
-				if err := cmdutil.LoadSecrets(cmd, a.ci, o.secrets, nil); err != nil {
+				if err := cmdutil.LoadSecrets(cmd, c, o.secrets, nil); err != nil {
 					return err
 				}
 				loaded = true
@@ -118,11 +82,7 @@ the files defining those two jobs.`,
 			default:
 				return fmt.Errorf("--services-from %q: %s or %s", from, services.FromRepository, services.FromGitOps)
 			}
-			at, err := services.Dir(from, base, dir)
-			if err != nil {
-				return err
-			}
-			r, err = r.Reach(at, reachable)
+			r, err := r.Reach(from, base, dir, reachable)
 			if err != nil {
 				return err
 			}
@@ -133,16 +93,16 @@ the files defining those two jobs.`,
 			if err != nil {
 				return err
 			}
-			if err := p.Admit(commitOf(cmd, a, merged)); err != nil {
+			if err := p.Admit(commitOf(cmd, c, merged)); err != nil {
 				return err
 			}
 			if !o.offline && p.Deliver {
 				if !loaded {
-					if err := cmdutil.LoadSecrets(cmd, a.ci, o.secrets, nil); err != nil {
+					if err := cmdutil.LoadSecrets(cmd, c, o.secrets, nil); err != nil {
 						return err
 					}
 				}
-				if err := planOnline(cmd, a, p, o); err != nil {
+				if err := planOnline(cmd, c, p, o); err != nil {
 					return err
 				}
 			}
@@ -164,10 +124,10 @@ the files defining those two jobs.`,
 				[2]string{"promote_from_domain", from.Domain},
 			)
 			outs = append(outs, signingOutputs(p.Signing)...)
-			if err := a.ci.Output(outs...); err != nil {
+			if err := c.Output(outs...); err != nil {
 				return err
 			}
-			if err := a.ci.Summary(planSummary(branch, p)); err != nil {
+			if err := c.Summary(planSummary(branch, p)); err != nil {
 				return err
 			}
 			if p.Online {
@@ -209,7 +169,7 @@ the files defining those two jobs.`,
 }
 
 // planOnline wires o's systems and decides p's services with them.
-func planOnline(cmd *cobra.Command, a *app, p *services.Plan, o onlineFlags) error {
+func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, o onlineFlags) error {
 	if o.registry == "" {
 		o.registry = env.Get(env.ArtifactRegistry, "")
 	}
@@ -217,10 +177,10 @@ func planOnline(cmd *cobra.Command, a *app, p *services.Plan, o onlineFlags) err
 		return fmt.Errorf("plan: --registry, or $%s, or --offline", env.ArtifactRegistry)
 	}
 	if o.commit == "" {
-		o.commit = a.ci.Commit()
+		o.commit = c.Commit()
 	}
 	if o.tag == "" {
-		tag, err := dl.Tag(a.ci.Run(), o.commit)
+		tag, err := dl.Tag(c.Run(), o.commit)
 		if err != nil {
 			return fmt.Errorf("plan: %w", err)
 		}
@@ -234,7 +194,7 @@ func planOnline(cmd *cobra.Command, a *app, p *services.Plan, o onlineFlags) err
 	defer done()
 	d := dl.Deps{GitOpsDir: g.Dir, Git: g, Registry: registry.Remote{Insecure: o.insecure}}
 	if p.PromoteFrom != nil {
-		if d.Compare, err = source.For(a.ci, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
+		if d.Compare, err = source.For(c, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
 			return err
 		}
 	}
@@ -249,8 +209,8 @@ func mergedFlag(fs *pflag.FlagSet, merged *string) {
 
 // commitOf is the commit pushed, as the CI says: its message, and whether
 // it merged a request (flag when given).
-func commitOf(cmd *cobra.Command, a *app, flag string) services.Commit {
-	return services.Commit{Message: a.ci.Event().Message, Merged: func() (bool, error) {
+func commitOf(cmd *cobra.Command, c ci.Context, flag string) services.Commit {
+	return services.Commit{Message: c.Event().Message, Merged: func() (bool, error) {
 		if flag != "" {
 			ok, err := strconv.ParseBool(flag)
 			if err != nil {
@@ -258,6 +218,6 @@ func commitOf(cmd *cobra.Command, a *app, flag string) services.Commit {
 			}
 			return ok, nil
 		}
-		return a.ci.Merged(cmd.Context())
+		return c.Merged(cmd.Context())
 	}}
 }

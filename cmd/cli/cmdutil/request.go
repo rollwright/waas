@@ -4,6 +4,7 @@ package cmdutil
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 
 	"github.com/spf13/pflag"
@@ -44,4 +45,12 @@ func PrintJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+// Count is n and noun, plural unless n is 1: "1 service", "3 services".
+func Count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
