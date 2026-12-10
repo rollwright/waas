@@ -101,7 +101,7 @@ func TestDeliver_Unchanged(t *testing.T) {
 		rs[0] != (notify.Result{Service: "api-staging", Environment: "staging", Status: "failure", Tag: "build-12-sha-0bf6e22"}) {
 		t.Errorf("result: %+v %v", rs, rerr)
 	}
-	for _, args := range [][]string{{"--until", "later", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
+	for _, args := range [][]string{{"--gitops", "not json", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
 		if _, _, err := deliver(t, args...); err == nil {
 			t.Errorf("%v: no error", args)
 		}

@@ -1,9 +1,9 @@
 # The WaaS UI
 
-The WaaS UI shows every delivery WaaS records: what each environment runs now, deliveries per day, each service's history, and the recent deliveries with their commit, image and run. Pipelines write to it with `waas metrics record`; people read it in a browser.
+The WaaS UI shows every delivery WaaS records: what each environment runs now, deliveries per day, each service's history, and the recent deliveries with their commit, image and run. Each `waas deliver` records itself there; people read it in a browser.
 
 > [!TIP]
-> **You don't need the UI to have the data.** Already keep deliveries somewhere (a metrics store, a data warehouse, an internal portal)? Point `WAAS_METRICS_URL` at an endpoint of yours and every record is POSTed there instead; [Recording deliveries](notify-metrics.md#recording-deliveries) has the format.
+> **You don't need the UI to have the data.** Already keep deliveries somewhere (a metrics store, a data warehouse, an internal portal)? Point `WAAS_METRICS_URL` at an endpoint of yours and every record is POSTed there instead; [Recording deliveries](reference/environment.md#recording-deliveries) has the format.
 
 Run the WaaS UI when you want a page to look at with nothing to build.
 
@@ -159,7 +159,7 @@ issuers:
       namespace_path: [acme, acme/platform]
 ```
 
-- `audience` is the `aud` the token must carry; `waas metrics record` asks for `waas-ui` unless `WAAS_API_AUDIENCE` says otherwise.
+- `audience` is the `aud` the token must carry; `waas deliver` asks for `waas-ui` unless `WAAS_API_AUDIENCE` says otherwise.
 - `claims` is required: each claim listed must have one of its values. Without it, any repository on the issuer could record.
 - `identity` names the claim that says who wrote a record; by default `repository` (GitHub), then `project_path` (GitLab), then `sub`.
 
@@ -175,7 +175,7 @@ A key, when set, is sent instead of a token.
 
 | | |
 | --- | --- |
-| `POST /api/record` | Records a delivery, as `waas metrics record` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required. Write-only: the one path pipelines need, so it can skip the guard in front of reading (see the chart's `ingress.record`) |
+| `POST /api/record` | Records a delivery, as `waas deliver` sends it. `environment`, `service` and `status` (`success`, `failure` or `cancelled`) are required. Write-only: the one path pipelines need, so it can skip the guard in front of reading (see the chart's `ingress.record`) |
 | `GET /api/deliveries` | Deliveries, newest first. `environment`, `service`, `status`, `since` (`24h`, `7d`, `30d` by default, or `all`) and `limit` (500 by default) |
 | `GET /api/summary` | Counts, success rate, average duration, deliveries per day and per service, for the same filters |
 | `GET /api/current` | Each environment's latest successful delivery of each service |

@@ -118,7 +118,7 @@ func ApiToken(ctx context.Context, c Context, key, apiIdToken, audience string) 
 	}
 	t, err := c.IDToken(ctx, audience)
 	if err != nil {
-		return "", fmt.Errorf("metrics record: no API key, and %w", err)
+		return "", fmt.Errorf("recording the delivery: no API key, and %w", err)
 	}
 	return t, nil
 }

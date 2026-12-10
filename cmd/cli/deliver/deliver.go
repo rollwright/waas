@@ -80,8 +80,12 @@ $GIT_TOKEN, or --gitops-dir is a checkout of it.
 Outputs outcome (unchanged, promoted or built), status
 (success or failure), duration in seconds, image-tag, image and file;
 --result writes the service, environment, outcome, status, image, tag and
-duration to a file as well, failing too, for waas notify --results and waas
-metrics record --result.`,
+duration to a file as well, failing too, for waas notify --results.
+
+A delivery that changed something or failed records itself where
+$WAAS_API_URL (the WaaS UI) or $WAAS_METRICS_URL (an endpoint of your own)
+says, signed in with $WAAS_API_KEY or else an OIDC token; with neither set,
+nothing is recorded. A record that fails never fails the delivery.`,
 		Example: `  waas deliver --service api-staging --environment staging --gitops-repo acme/gitops \
     --type nx --nx-project api --dockerfile Dockerfile
   waas plan -f services/services.yaml --repository shop > plan.json
