@@ -19,7 +19,7 @@ The smallest setup: a service repository calls WaaS's workflow, and one services
 
 Acme runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one delivers the same way, and none of them carries delivery logic.
 
-**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its secrets in Vault, and its sign-in to Google's Artifact Registry with Workload Identity (variables, not secrets). It calls WaaS's actions. Changing how Acme delivers is a change in one place.
+**The GitOps repository owns the workflow.** `acme/gitops` keeps its own copy of WaaS's workflow, [`waas.yml`](acme/waas.yml), with the organization's defaults: its GitOps repository, its Argo CD link (`dashboard_url`, one Argo CD application per values file), its secrets, read from Vault into the jobs' environment with Vault's own action, and its sign-in to Google's Artifact Registry with Workload Identity (variables, not secrets). It calls WaaS's actions. Changing how Acme delivers is a change in one place.
 
 **Every service repository has the same few lines.** [`deliver.yml`](acme/deliver.yml) calls `acme/gitops`'s workflow at its `v1` tag and passes no inputs, since the catalog says what the repository delivers. The monorepo and the single-service repositories carry the identical file.
 

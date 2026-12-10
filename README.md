@@ -92,7 +92,7 @@ You need a GitOps repository, a GitOps controller watching it, and a container r
 
 **1. Write the services file** in the GitOps repository, at `services/services.yaml`: the environments, and what each repository delivers ([the reference](docs/reference/services-file.md); [`examples`](examples/) has complete files).
 
-**2. Give the service repository two secrets:** `GIT_TOKEN`, a token that reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). Or keep them in Vault or Google's Secret Manager: see [the environment reference](docs/reference/environment.md#secrets).
+**2. Give the service repository two secrets:** `GIT_TOKEN`, a token that reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). Kept in Vault or a cloud's secret manager, your CI reads them into the job's environment: see [the environment reference](docs/reference/environment.md#secrets).
 
 **3. Add the workflow** to the service repository:
 
@@ -108,7 +108,7 @@ jobs:
       gitops_repo: acme/gitops
       registry: ghcr.io              # docker signs in here with the job's token
     permissions:
-      id-token: write                # keyless signing, Vault, the WaaS UI
+      id-token: write                # keyless signing, the WaaS UI
       contents: read
       packages: write                # ghcr.io
       pull-requests: read            # deliver_on: merged asks which pull request a push merged
@@ -117,7 +117,7 @@ jobs:
 
 Merge a pull request into `dev`. The run's summary shows the plan, each delivery and the GitOps commit.
 
-**Many repositories?** Keep a copy of the workflow in your GitOps repository, with your organization's defaults and its own registry sign-in, and have every service repository call it, as at the top. [`examples/acme`](examples/acme/) is a complete setup: the copy, signing in to Google's Artifact Registry and reading Vault, the catalog for twelve repositories, and the caller.
+**Many repositories?** Keep a copy of the workflow in your GitOps repository, with your organization's defaults and its own registry sign-in, and have every service repository call it, as at the top. [`examples/acme`](examples/acme/) is a complete setup: the copy, signing in to Google's Artifact Registry and reading its secrets from Vault, the catalog for twelve repositories, and the caller.
 
 **GitLab CI/CD.** Include the template:
 
@@ -169,7 +169,6 @@ waas plan [--services-from gitops] [--gitops-repo OWNER/NAME] > plan.json
 | `--registry` | `$ARTIFACT_REGISTRY` | where images go, `registry/path` |
 | `--branch` | the CI's | the branch pushed |
 | `--offline` | | plan from the services file alone: no GitOps repository, registry or credentials; every service delivers |
-| `--secrets-from` | none | load `GIT_TOKEN` and `ARTIFACT_REGISTRY` first: `env`, `vault` or `gcp` ([Secrets](docs/reference/environment.md#secrets)) |
 | `--monorepo=false`, `--service` | | the repository delivers one service, by that name: its entry, or without a services file its name alone |
 | `--gitlab-pipeline` | | also write a GitLab child pipeline for the plan to this file |
 
@@ -187,7 +186,6 @@ waas deliver --plan plan.json --service NAME --gitops-repo OWNER/NAME [--result 
 | `--gitops-repo` | | the GitOps repository, as for `plan`; or `--gitops-dir` |
 | `--result` | | write how the delivery ended to this file, for `notify` |
 | `--promote` | `true` | `false` always builds |
-| `--secrets-from` | none | load the secrets first, and where deliveries are recorded when the source has it |
 | `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
 | `--dashboard-url` | | a link to the delivery in the GitOps controller, for the summary; `{environment}` and `{app}` are filled in |
 

@@ -19,7 +19,6 @@ import (
 	"github.com/rollwright/waas/internal/gitops"
 	pl "github.com/rollwright/waas/internal/pipeline"
 	"github.com/rollwright/waas/internal/registry"
-	"github.com/rollwright/waas/internal/secrets"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/source"
 )
@@ -32,7 +31,6 @@ type onlineFlags struct {
 	gitops            gitops.Source
 	tag, commit       string
 	compare           string
-	secrets           secrets.From
 }
 
 // Command is waas plan. getCI is the CI the run is in.
@@ -66,15 +64,11 @@ and checks both take pushes before any delivery starts.`,
 			}
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
-			loaded, base, reachable := false, ".", true
+			base, reachable := ".", true
 			var settings *config.Config
 			switch from {
 			case services.FromRepository:
 			case services.FromGitOps:
-				if err := cmdutil.LoadSecrets(cmd, c, o.secrets, nil); err != nil {
-					return err
-				}
-				loaded = true
 				o.gitops.Token = env.Get(env.GitToken, "")
 				if reachable = o.gitops.Dir != "" || o.gitops.Token != ""; reachable {
 					g, done, err := gitops.Checkout(cmd.Context(), o.gitops)
@@ -106,11 +100,6 @@ and checks both take pushes before any delivery starts.`,
 				return err
 			}
 			if !o.offline && p.Deliver {
-				if !loaded {
-					if err := cmdutil.LoadSecrets(cmd, c, o.secrets, nil); err != nil {
-						return err
-					}
-				}
 				if err := planOnline(cmd, c, p, &o); err != nil {
 					return err
 				}
@@ -173,7 +162,6 @@ and checks both take pushes before any delivery starts.`,
 	fs.BoolVar(&o.insecure, "insecure", false, "allow plain HTTP, for a local registry")
 	fs.StringVar(&pipeline, "gitlab-pipeline", "", "also write a GitLab child pipeline delivering the plan to this file: a job per service that changes, then notify")
 	fs.StringArrayVar(&includes, "gitlab-include", nil, "a file the pipeline includes, defining .waas-deliver and .waas-notify: a URL, or a GitLab include entry as JSON; repeat for more")
-	cmdutil.SecretsFlags(fs, &o.secrets)
 	return cmd
 }
 

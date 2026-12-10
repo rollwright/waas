@@ -123,6 +123,3 @@ func (p *Plain) IDToken(context.Context, string) (string, error) {
 	}
 	return "", fmt.Errorf("no OIDC token: set %s", env.IDToken)
 }
-
-// SetEnv can't: the caller hands the values over.
-func (p *Plain) SetEnv([][2]string, []string) (bool, error) { return false, nil }

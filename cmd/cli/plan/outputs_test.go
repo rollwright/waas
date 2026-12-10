@@ -108,9 +108,9 @@ func TestPlan_Outputs(t *testing.T) {
 	}
 }
 
-// --secrets-from loads only for an online plan of a push that delivers:
-// here the environment, missing $ARTIFACT_REGISTRY.
-func TestPlan_Secrets(t *testing.T) {
+// Only an online plan of a push that delivers reaches the GitOps
+// repository and the registry: here there are neither.
+func TestPlan_OnlineOnly(t *testing.T) {
 	t.Setenv("WAAS_MERGED", "true")
 	t.Setenv("ARTIFACT_REGISTRY", "")
 	t.Setenv("GIT_TOKEN", "t")
@@ -120,16 +120,16 @@ func TestPlan_Secrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := func(args ...string) error {
-		return run(append([]string{"plan", "--ci", "plain", "-f", file, "--secrets-from", "env"}, args...), io.Discard)
+		return run(append([]string{"plan", "--ci", "plain", "-f", file}, args...), io.Discard)
 	}
-	if err := plan("--branch", "main"); err == nil || err.Error() != "the environment has no ARTIFACT_REGISTRY" {
+	if err := plan("--branch", "main"); err == nil || !strings.Contains(err.Error(), "or --offline") {
 		t.Errorf("online: %v", err)
 	}
 	if err := plan("--branch", "main", "--offline"); err != nil {
-		t.Errorf("offline loads nothing: %v", err)
+		t.Errorf("offline reaches nothing: %v", err)
 	}
 	if err := plan("--branch", "feature"); err != nil {
-		t.Errorf("a push that delivers nowhere loads nothing: %v", err)
+		t.Errorf("a push that delivers nowhere reaches nothing: %v", err)
 	}
 }
 

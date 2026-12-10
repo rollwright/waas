@@ -105,6 +105,3 @@ func (g GitLab) IDToken(context.Context, string) (string, error) {
 	}
 	return "", fmt.Errorf("no OIDC token: set %s (GitLab: id_tokens)", env.IDToken)
 }
-
-// SetEnv can't: the caller hands the values over.
-func (g GitLab) SetEnv([][2]string, []string) (bool, error) { return false, nil }

@@ -14,8 +14,9 @@
 # is a variable below; set yours in .gitlab-ci.yml or the project's CI/CD
 # variables. Secrets (GIT_TOKEN, ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL,
 # WAAS_API_URL or WAAS_METRICS_URL, and WAAS_API_KEY unless the endpoint
-# trusts the jobs' OIDC tokens) are the project's CI/CD variables, or Vault
-# or Google's Secret Manager through WAAS_SECRETS.
+# trusts the jobs' OIDC tokens) are the project's CI/CD variables, or
+# GitLab's own secrets integration (Vault, a cloud's secret manager): WaaS
+# reads its environment.
 
 variables:
   # Where WaaS comes from: install.sh and gitlab/deliver.yml are read here.
@@ -43,12 +44,6 @@ variables:
   WAAS_MONOREPO: 'true'
   # 'true' plans from the services file alone, every service delivering.
   WAAS_PLAN_OFFLINE: 'false'
-  # Where GIT_TOKEN and ARTIFACT_REGISTRY are loaded from: "--secrets-from env"
-  # (CI/CD variables), "--secrets-from vault --vault-addr … --vault-path …
-  # --vault-role …" (signed in with WAAS_ID_TOKEN), or "--secrets-from gcp
-  # --gcp-project …". WAAS_API_URL, WAAS_METRICS_URL, WAAS_METRICS_LINK and
-  # WAAS_API_KEY are loaded too when the source holds them.
-  WAAS_SECRETS: --secrets-from env
   # Shell run before plan and each delivery: the registry sign-in. Set it
   # with expand: false, so each job expands it itself: the child pipeline's
   # variables are expanded in the trigger job, which has no CI_JOB_TOKEN.
@@ -87,7 +82,7 @@ waas-plan:
       aud: $WAAS_ID_TOKEN_AUDIENCE
   script:
     - eval "$WAAS_REGISTRY_LOGIN"
-    - waas plan $WAAS_SECRETS --services-from "$WAAS_SERVICES_FROM" --services-dir "$WAAS_SERVICES_DIR"
+    - waas plan --services-from "$WAAS_SERVICES_FROM" --services-dir "$WAAS_SERVICES_DIR"
       --catalog "$WAAS_SERVICES_CATALOG" --monorepo="$WAAS_MONOREPO" --offline="$WAAS_PLAN_OFFLINE"
       --gitops-repo "$WAAS_GITOPS_REPO" --gitops-host "$WAAS_GITOPS_HOST" --git-ref "$WAAS_GIT_REF"
       --git-user "$WAAS_GIT_USER" --gitlab-pipeline waas-deliveries.yml

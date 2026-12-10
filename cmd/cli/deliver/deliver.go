@@ -21,7 +21,6 @@ import (
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/notify"
 	"github.com/rollwright/waas/internal/registry"
-	"github.com/rollwright/waas/internal/secrets"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
 	"github.com/rollwright/waas/internal/source"
@@ -32,7 +31,6 @@ import (
 type flags struct {
 	r                                 dl.Request
 	project                           projectFlags
-	secrets                           secrets.From
 	promote                           bool
 	target, registry, testList, jig   string
 	repo, host, dir, user             string
@@ -170,7 +168,6 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
 	fs.StringVar(&f.result, "result", "", "write how the delivery ended to this file, as JSON, for waas notify --results")
 	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
-	cmdutil.SecretsFlags(fs, &f.secrets)
 }
 
 // run builds the request and its systems from f, and delivers.
@@ -183,9 +180,6 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		if err := fromPlan(cmd.Flags(), f.plan, f.planService); err != nil {
 			return dl.Result{}, err
 		}
-	}
-	if err := cmdutil.LoadSecrets(cmd, c, f.secrets, secrets.Report); err != nil {
-		return dl.Result{}, err
 	}
 	if f.registry == "" {
 		f.registry = env.Get(env.ArtifactRegistry, "")

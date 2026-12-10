@@ -20,6 +20,6 @@ jobs:
       contents: read
       actions: read
       pull-requests: read  # deliver_on: merged asks which pull request a push merged
-    # VAULT_ADDR, VAULT_ROLE and VAULT_SECRET_PATH (where the delivery's secrets
-    # are), and SLACK_WEBHOOK_URL for the run's notice.
+    # VAULT_ADDR and VAULT_ROLE, for the GitOps repository's workflow to read
+    # the delivery's secrets, and SLACK_WEBHOOK_URL for the run's notice.
     secrets: inherit

@@ -72,16 +72,6 @@ on:
         required: false
         type: string
         default: ''
-      secrets_from:
-        description: 'Where GIT_TOKEN and ARTIFACT_REGISTRY are loaded from: env, vault (VAULT_ADDR, VAULT_ROLE, VAULT_SECRET_PATH secrets) or gcp (gcp_project). Empty: the secrets passed in'
-        required: false
-        type: string
-        default: ''
-      gcp_project:
-        description: "The Google Cloud project whose Secret Manager holds the secrets, for secrets_from gcp"
-        required: false
-        type: string
-        default: ''
       github_packages:
         description: "'true': the restore and the image build read GitHub Packages with the job token (grant packages: read). Empty: waas.yaml's, else false"
         required: false
@@ -113,7 +103,7 @@ jobs:
     # Which pushes deliver is the services file's deliver_on.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    # Without secrets_from, the secrets come from the caller's (secrets: inherit).
+    # The secrets are the caller's (secrets: inherit).
     env:
       GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
       ARTIFACT_REGISTRY: ${{ secrets.ARTIFACT_REGISTRY }}
@@ -143,11 +133,6 @@ jobs:
           monorepo: ${{ inputs.monorepo }}
           service: ${{ inputs.service }}
           offline: ${{ inputs.offline }}
-          secrets_from: ${{ inputs.secrets_from }}
-          vault_addr: ${{ secrets.VAULT_ADDR }}
-          vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
-          gcp_project: ${{ inputs.gcp_project }}
 
   deliver:
     name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
@@ -186,11 +171,6 @@ jobs:
           github_packages: ${{ inputs.github_packages }}
           nuget_sources: ${{ inputs.nuget_sources }}
           jig_version: ${{ inputs.jig_version }}
-          secrets_from: ${{ inputs.secrets_from }}
-          vault_addr: ${{ secrets.VAULT_ADDR }}
-          vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
-          gcp_project: ${{ inputs.gcp_project }}
 
   # One notice for the run, from every service's result: sent when a delivery
   # changed something or failed.

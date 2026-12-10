@@ -29,7 +29,8 @@ const (
 	CommitMessage = "WAAS_COMMIT_MESSAGE"
 )
 
-// What a plan and a delivery are given: the secrets --secrets-from loads.
+// The secrets a plan and a delivery read, which the CI puts in their
+// environment.
 const (
 	// ArtifactRegistry is where images go, registry/path: the service's
 	// image is <it>/<service>.
@@ -58,10 +59,6 @@ const (
 	Merged = "WAAS_MERGED"
 	// PackageToken is the credential for private NuGet sources.
 	PackageToken = "WAAS_PACKAGE_TOKEN"
-	// VaultAddr is Vault's address; Vault's own name for it.
-	VaultAddr = "VAULT_ADDR"
-	// VaultToken signs in to Vault instead of a JWT login; Vault's own name.
-	VaultToken = "VAULT_TOKEN"
 	// APIURL is the WaaS UI deliveries are recorded to (its
 	// /api/record). Set it or MetricsURL, not both; neither: none are.
 	APIURL = "WAAS_API_URL"

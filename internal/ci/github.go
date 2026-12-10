@@ -7,11 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	neturl "net/url"
 	"os"
-	"slices"
 	"strings"
 )
 
@@ -23,10 +21,6 @@ const GitHubName = "github"
 // to GITHUB_STEP_SUMMARY. Either file unset, writing it does nothing.
 type GitHub struct {
 	Getenv func(string) string
-	// Commands gets the workflow commands (masks); nil is os.Stderr, which
-	// the runner reads them from too: stdout is a command's output, such as
-	// plan's JSON, and a mask there would carry the secret into it.
-	Commands io.Writer
 	// Client asks for the OIDC token; nil is http.DefaultClient.
 	Client *http.Client
 }
@@ -158,26 +152,3 @@ func (g GitHub) IDToken(ctx context.Context, audience string) (string, error) {
 	return body.Value, nil
 }
 
-// SetEnv masks every line of each value but those named in visible, then
-// appends them all to GITHUB_ENV.
-func (g GitHub) SetEnv(values [][2]string, visible []string) (bool, error) {
-	path := g.env("GITHUB_ENV")
-	if path == "" {
-		return false, nil
-	}
-	out := g.Commands
-	if out == nil {
-		out = os.Stderr
-	}
-	var b strings.Builder
-	for _, kv := range values {
-		for _, line := range strings.Split(kv[1], "\n") {
-			if strings.TrimSpace(line) != "" && !slices.Contains(visible, kv[0]) {
-				fmt.Fprintf(out, "::add-mask::%s\n", line)
-			}
-		}
-		delim := delimiter()
-		fmt.Fprintf(&b, "%s<<%s\n%s\n%s\n", kv[0], delim, kv[1], delim)
-	}
-	return true, appendTo(path, b.String())
-}
