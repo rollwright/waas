@@ -40,6 +40,11 @@ import (
 // Outcome is how a delivery ended.
 type Outcome string
 
+// Recorded says a delivery that ended so is recorded: one that changed
+// something or failed, not one that found the image there already or
+// stopped before the build as asked.
+func (o Outcome) Recorded() bool { return o != Unchanged && o != BuildNeeded }
+
 const (
 	// Unchanged: the values held this run's image already.
 	Unchanged Outcome = "unchanged"

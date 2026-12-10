@@ -20,6 +20,7 @@ import (
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
+	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/notify"
 	"github.com/rollwright/waas/internal/registry"
 	"github.com/rollwright/waas/internal/services"
@@ -105,12 +106,19 @@ metrics record --result.`,
 			if oerr := c.Output(outs...); oerr != nil {
 				err = errors.Join(err, oerr)
 			}
+			tag := res.Image.Tag
+			if tag == "" {
+				tag = f.r.Tag
+			}
+			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
+				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType}
 			if f.result != "" {
-				r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
-					Image: res.Shown, Tag: f.r.Tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType}
 				if werr := r.Write(f.result); werr != nil {
 					err = errors.Join(err, werr)
 				}
+			}
+			if res.Outcome.Recorded() {
+				record(cmd, c, r)
 			}
 			if err != nil {
 				return clibuild.Failure(c, "Deliver of "+f.r.Service, err)
@@ -124,6 +132,27 @@ metrics record --result.`,
 	}
 	f.bind(cmd)
 	return cmd
+}
+
+// record records the delivery where $WAAS_API_URL or $WAAS_METRICS_URL say,
+// when one is set; a record that fails is reported, never failing the
+// delivery.
+func record(cmd *cobra.Command, c ci.Context, r notify.Result) {
+	d := metrics.Delivery{ServiceType: "unknown"}
+	metrics.Fill(&d, r, func(string) bool { return false })
+	link, recorded, err := metrics.SettingsFromEnv().Record(cmd.Context(), c, d)
+	switch {
+	case err != nil:
+		fmt.Fprintf(cmd.ErrOrStderr(), "⚠️ The delivery was not recorded: %v\n", err)
+	case recorded:
+		fmt.Fprintf(cmd.OutOrStdout(), "📊 Recorded %s in %s: %s, %ds\n", d.Service, d.Environment, d.Status, d.Duration)
+		if link != "" {
+			fmt.Fprintf(cmd.OutOrStdout(), "🔗 %s\n", link)
+			if err := c.Summary(fmt.Sprintf("📊 [%s in %s](%s)", d.Service, d.Environment, link)); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "⚠️ The run's summary wasn't written: %v\n", err)
+			}
+		}
+	}
 }
 
 func (f *flags) bind(cmd *cobra.Command) {
