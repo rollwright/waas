@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // Test is one of a service's tests, declared under "tests" on the service
@@ -50,8 +49,6 @@ const (
 
 // Phases are the phases, in the order they run.
 var Phases = []Phase{PreBuild, PostBuild}
-
-var testKeys = []string{"name", "run", "jig", "phase", "directory", "image", "continue_on_error"}
 
 // ProjectImage is a test's image when it runs in the project's toolchain
 // image.
@@ -99,11 +96,6 @@ func parseTest(o object) (Test, bool) {
 		add(format, args...)
 	}
 	bad := func(format string, args ...any) { o.add(o.At+": "+format, args...) }
-	for _, k := range o.Keys() {
-		if !slices.Contains(testKeys, k) {
-			bad("unknown field %q (%s)", k, strings.Join(testKeys, ", "))
-		}
-	}
 	t := Test{
 		Name:            o.Text("name"),
 		Run:             o.Text("run"),
@@ -188,6 +180,10 @@ func ParseTests(raw string) ([]Test, error) {
 	var v any
 	if err := json.Unmarshal([]byte(raw), &v); err != nil {
 		return nil, fmt.Errorf("tests are not JSON: %w", err)
+	}
+	var shape []testSchema
+	if problems := strictProblems([]byte(raw), &shape); len(problems) > 0 {
+		return nil, &Invalid{Path: "tests", Problems: problems}
 	}
 	inv := &Invalid{Path: "tests"}
 	out := parseTestList("tests", v, inv.add)

@@ -65,7 +65,7 @@ func (o object) path(key string) string {
 }
 
 // Map is the object as written, for what WaaS passes on without reading
-// (a client's own fields).
+// (a team's extra).
 func (o object) Map() map[string]any { return o.m }
 
 // Has says key is set, and not null.
@@ -189,13 +189,4 @@ func (o object) Keys() []string {
 	}
 	slices.Sort(keys)
 	return keys
-}
-
-// Known reports each key not in known: "<At.key> is not <what>".
-func (o object) Known(what string, known ...string) {
-	for _, k := range o.Keys() {
-		if !slices.Contains(known, k) {
-			o.add("%s is not %s", o.path(k), what)
-		}
-	}
 }

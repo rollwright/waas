@@ -68,7 +68,7 @@ func TestEnvironmentsFor_RepositoryBranchesReplaceTheFiles(t *testing.T) {
 
 func TestEnvironments_Problems(t *testing.T) {
 	for name, tc := range map[string]struct{ doc, want string }{
-		"not a list":       {`{"metadata": {"environments": {}}, "services": []}`, "metadata.environments must be a list"},
+		"not a list":       {`{"metadata": {"environments": {}}, "services": []}`, "expected a list, got an object"},
 		"no name":          {`{"metadata": {"environments": [{"branch": "dev"}]}, "services": []}`, "[0] is missing its name"},
 		"name twice":       {`{"metadata": {"environments": [{"name": "a"}, {"name": "a"}]}, "services": []}`, "a is listed twice"},
 		"branch twice":     {`{"metadata": {"environments": [{"name": "a", "branch": "dev"}, {"name": "b", "branch": "dev"}]}, "services": []}`, "branch dev delivers to both a and b"},
@@ -76,7 +76,7 @@ func TestEnvironments_Problems(t *testing.T) {
 		"unknown env":      {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "b"}}}, "services": []}`, "b is not an environment"},
 		"two branches":     {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "a", "x": "a"}}}, "services": []}`, "both deliver to a"},
 		"no environments":  {`{"repositories": {"r": {"branches": {"dev": "a"}}}, "services": []}`, "needs metadata.environments"},
-		"branches not map": {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": ["dev"]}}, "services": []}`, "must be an object of branch"},
+		"branches not map": {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": ["dev"]}}, "services": []}`, "expected an object, got a list"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse("s.json", []byte(tc.doc))
@@ -231,10 +231,10 @@ func TestDeliverOn(t *testing.T) {
 		`{"metadata": {"deliver_on": "always"}, "services": []}`:                              `metadata.deliver_on is "always": it must be merged, push or an object`,
 		`{"metadata": {"deliver_on": 1}, "services": []}`:                                     `metadata.deliver_on must be merged, push or an object`,
 		`{"metadata": {"environments": [{"name": "a", "deliver_on": true}]}, "services": []}`: "metadata.environments[0].deliver_on must be",
-		`{"metadata": {"deliver_on": {"tag": "x"}}, "services": []}`:                          "metadata.deliver_on.tag is not a condition",
+		`{"metadata": {"deliver_on": {"tag": "x"}}, "services": []}`:                          "unknown field \"tag\"",
 		`{"metadata": {"deliver_on": {"message": {}}}, "services": []}`:                       "metadata.deliver_on.message needs contains, starts_with or matches",
 		`{"metadata": {"deliver_on": {"message": {"matches": "("}}}, "services": []}`:         "metadata.deliver_on.message.matches: error parsing regexp",
-		`{"metadata": {"deliver_on": {"message": {"has": "x"}}}, "services": []}`:             "metadata.deliver_on.message.has is not a message condition",
+		`{"metadata": {"deliver_on": {"message": {"has": "x"}}}, "services": []}`:             "unknown field \"has\"",
 	} {
 		if _, err := Parse("s.json", []byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want it to mention %q", doc, err, want)

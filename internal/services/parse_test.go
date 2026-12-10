@@ -25,7 +25,7 @@ services:
     environments: [staging]
   - repository: billing
     name: billing
-    replicas: 2
+    extra: { replicas: 2 }
   - name: loner
 `
 
@@ -64,7 +64,7 @@ func TestParse_YAMLNumbersPassThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Services[2]["replicas"]; got != json.Number("2") {
+	if got := f.Services[2]["extra"].(map[string]any)["replicas"]; got != json.Number("2") {
 		t.Errorf("replicas = %#v, want json.Number(\"2\")", got)
 	}
 }
@@ -76,7 +76,7 @@ func TestParse_DecodeProblems(t *testing.T) {
 		"JSON two values":      {"s.json", `{"services": []} {}`, "invalid JSON: more than one value"},
 		"JSON not an object":   {"s.json", `[]`, "invalid JSON"},
 		"YAML read as JSON":    {"s.json", catalogYAML, "invalid JSON"},
-		"YAML checks the same": {"s.yaml", "services: {}\n", `services must be a list`},
+		"YAML checks the same": {"s.yaml", "services: {}\n", `expected a list, got an object`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse(tc.path, []byte(tc.doc))

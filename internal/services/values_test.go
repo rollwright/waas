@@ -113,8 +113,8 @@ func TestParse_ValuesProblems(t *testing.T) {
 		return `{"metadata": {"environments": [{"name": "staging", "values": ` + values + `}]}, "services": []}`
 	}
 	for name, tc := range map[string]struct{ doc, want string }{
-		"not an object":       {doc(`"x"`), "values must be an object"},
-		"unknown field":       {doc(`{"file": "a.yaml"}`), "values.file is not a values field"},
+		"not an object":       {doc(`"x"`), "expected an object, got text"},
+		"unknown field":       {doc(`{"file": "a.yaml"}`), "unknown field \"file\""},
 		"path not text":       {doc(`{"path": 1}`), "values.path must be text"},
 		"absolute path":       {doc(`{"path": "/etc/values.yaml"}`), "is not a relative path"},
 		"path leaves":         {doc(`{"path": "../other/values.yaml"}`), "leaves the GitOps repository"},
@@ -122,7 +122,7 @@ func TestParse_ValuesProblems(t *testing.T) {
 		"unknown placeholder": {doc(`{"key": "services.{service}"}`), "{service} is not a placeholder"},
 		"key with a quote":    {doc(`{"key": "services.\"x\""}`), "is not a dotted path"},
 		"empty key segment":   {doc(`{"key": "services..x"}`), "is not a dotted path"},
-		"unknown image field": {doc(`{"image": {"name": "image.name"}}`), "image.name is not an image field"},
+		"unknown image field": {doc(`{"image": {"name": "image.name"}}`), "unknown field \"name\""},
 		"image field path":    {doc(`{"image": {"tag": "image tag"}}`), "is not a dotted path"},
 		"ref beside tag":      {doc(`{"image": {"ref": "image", "tag": "tag"}}`), "ref is the whole image"},
 		"repository alone":    {doc(`{"image": {"repository": "image.repository"}}`), "repository needs tag"},

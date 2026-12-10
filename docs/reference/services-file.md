@@ -27,7 +27,9 @@ services:
       - { name: smoke, jig: test/jig.yaml, phase: post_build }
 ```
 
-`waas validate` checks a file and lists every problem at once; `plan` and `deliver` check what they read the same way.
+`waas validate` checks a file and lists every problem at once: first its shape (a field the file doesn't declare, or a value of the wrong kind, each with the line it is on), then, once that is right, what it says. `plan` and `deliver` check what they read the same way.
+
+A field this page doesn't list is refused, so a misspelt one never goes unnoticed. A team's own fields go under `extra`, on an entry, a repository or the metadata ([Your own fields](#your-own-fields)).
 
 ## `metadata`
 
@@ -37,7 +39,8 @@ services:
 | `default_environments` | every environment | where an entry without `environments` delivers |
 | `deliver_on` | `merged` | which pushes deliver, for every environment that doesn't say ([Which pushes deliver](#which-pushes-deliver)) |
 | `signing` | none | how images are signed ([Signing](#signing)) |
-| `description`, `notes`, `maintainer` | | for the people who read the file; WaaS doesn't act on them |
+| `description`, `notes`, `maintainer`, `requires` | | for the people who read the file; WaaS doesn't act on them |
+| `extra` | | your own fields ([Your own fields](#your-own-fields)) |
 
 ## Environments
 
@@ -99,9 +102,27 @@ One entry per service:
 | `promote` | `true` | `false` always builds ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
 | `values` | the environment's | where its image is written |
-| `requires`, `notes` | | for the people who read the file |
+| `description`, `notes`, `maintainer`, `requires` | | for the people who read the file |
+| `extra` | | your own fields ([Your own fields](#your-own-fields)) |
 
-Fields WaaS doesn't read are kept in the plan as written.
+A repository's defaults take the same fields as an entry, `name` and `repository` aside, and `branches`.
+
+## Your own fields
+
+`extra` is an object of whatever a team wants to keep with a service: WaaS never reads it, and doesn't check what is in it.
+
+```yaml
+repositories:
+  shop: { extra: { team: storefront, tier: 2 } }
+services:
+  - repository: shop
+    name: web
+    extra: { tier: 1, oncall: "#shop-oncall" }
+```
+
+An entry's `extra` is laid over its repository's key by key, like `project`, and is carried in the plan with the rest of the entry, numbers as written (web's is `{team: storefront, tier: 1, oncall: "#shop-oncall"}`). The metadata's is for the file's readers alone.
+
+Two fields were retired, and the check names what replaced each: `project_type` is now `project: { type: … }`, and `version` is `project: { version: … }`.
 
 ## Projects
 

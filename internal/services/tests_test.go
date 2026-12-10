@@ -8,8 +8,8 @@ import (
 
 func TestParse_TestsProblems(t *testing.T) {
 	for name, tc := range map[string]struct{ tests, want string }{
-		"not a list":      {`{}`, "tests must be a list"},
-		"not an object":   {`["go test"]`, "tests[0] must be an object"},
+		"not a list":      {`{}`, "expected a list, got an object"},
+		"not an object":   {`["go test"]`, "expected an object, got text"},
 		"no name":         {`[{"run": "x"}]`, "tests[0]: missing its name"},
 		"bad name":        {`[{"name": "a b", "run": "x"}]`, `name "a b"`},
 		"nothing to run":  {`[{"name": "a"}]`, "set run (a command) or jig (a jig file)"},
@@ -88,6 +88,9 @@ func TestParseTests(t *testing.T) {
 	}
 	if _, err := ParseTests(`[{"name": "unit"}]`); err == nil || !strings.Contains(err.Error(), "set run") {
 		t.Errorf("invalid: %v", err)
+	}
+	if _, err := ParseTests(`[{"name": "unit", "run": "x", "dir": "a"}]`); err == nil || !strings.Contains(err.Error(), `unknown field "dir"`) {
+		t.Errorf("unknown field: err = %v", err)
 	}
 	if _, err := ParseTests(`[`); err == nil || !strings.Contains(err.Error(), "not JSON") {
 		t.Errorf("not JSON: %v", err)

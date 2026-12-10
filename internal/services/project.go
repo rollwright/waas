@@ -25,7 +25,6 @@ func parseProject(o object, key string) {
 		}
 		return
 	}
-	obj.Known("a project field (type, version, image)", projectKeys...)
 	for _, k := range projectKeys {
 		obj.Text(k)
 	}

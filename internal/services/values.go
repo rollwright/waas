@@ -82,7 +82,6 @@ func parseValues(o object, key string) *Values {
 	if !ok {
 		return nil
 	}
-	v.Known("a values field (path, key, image)", "path", "key", "image")
 	out := &Values{Path: v.Text("path"), Key: v.Text("key")}
 	checkTemplate(v.path("path"), out.Path, checkPath, v.add)
 	checkTemplate(v.path("key"), out.Key, checkDotted, v.add)
@@ -98,7 +97,6 @@ func parseImageFields(v object) *ImageFields {
 	if !ok {
 		return nil
 	}
-	img.Known("an image field (tag, repository, ref, digest)", "tag", "repository", "ref", "digest")
 	out := &ImageFields{Tag: img.Text("tag"), Repository: img.Text("repository"), Ref: img.Text("ref"), Digest: img.Text("digest")}
 	for _, f := range []struct{ key, s string }{{"tag", out.Tag}, {"repository", out.Repository}, {"ref", out.Ref}, {"digest", out.Digest}} {
 		if f.s == "" {

@@ -43,14 +43,14 @@ func TestSigning(t *testing.T) {
 
 func TestSigning_Problems(t *testing.T) {
 	for name, tc := range map[string]struct{ signing, want string }{
-		"not an object":      {`"yes"`, "must be an object"},
-		"unknown setting":    {`{"cert": "x"}`, "signing.cert is not a setting"},
+		"not an object":      {`"yes"`, "expected an object, got text"},
+		"unknown setting":    {`{"cert": "x"}`, "unknown field \"cert\""},
 		"empty key":          {`{"key": ""}`, "cosign key reference"},
 		"both":               {`{"key": "k", "keyless": {"enabled": true}}`, "exclusive"},
-		"keyless not object": {`{"keyless": true}`, `{"enabled": true}`},
+		"keyless not object": {`{"keyless": true}`, `expected an object, got true or false`},
 		"enabled not bool":   {`{"keyless": {"enabled": "yes"}}`, "true or false"},
 		"bad identity":       {`{"keyless": {"enabled": true, "identity": "("}}`, "regular expression"},
-		"unknown keyless":    {`{"keyless": {"enabled": true, "subject": "x"}}`, "keyless.subject is not a setting"},
+		"unknown keyless":    {`{"keyless": {"enabled": true, "subject": "x"}}`, "unknown field \"subject\""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := signingOf(t, tc.signing); err == nil || !strings.Contains(err.Error(), tc.want) {

@@ -8,9 +8,10 @@
 //	  "services": [ { "repository": "shop", "name": "web", "environments": ["staging"] } ]
 //	}
 //
-// An entry is kept as it is written: WaaS reads name, repository and
-// environments, and passes every other field through to the workflow that
-// builds and delivers it.
+// The file is read strictly: a field it doesn't declare is refused. A
+// team's own fields go under "extra", on an entry, a repository or the
+// metadata; an entry's is carried into the plan as written, over its
+// repository's key by key, and WaaS never reads it.
 //
 // The same file in YAML (.yaml or .yml):
 //

@@ -107,10 +107,8 @@ func parseDeliverOn(o object, key string) *DeliverOn {
 		o.add("%s is %q: it must be %s", o.path(key), text, want)
 		return nil
 	}
-	obj.Known("a condition (merged, message)", "merged", "message")
 	d := &DeliverOn{Merged: obj.Bool("merged")}
 	if m, ok := obj.Object("message", "an object of contains, starts_with and matches"); ok {
-		m.Known("a message condition (contains, starts_with, matches)", "contains", "starts_with", "matches")
 		r := &MessageRule{Contains: m.Text("contains"), StartsWith: m.Text("starts_with"), Matches: m.Text("matches")}
 		if r.Matches != "" {
 			re, err := regexp.Compile(r.Matches)

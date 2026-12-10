@@ -96,6 +96,9 @@ func Parse(path string, raw []byte) (*File, error) {
 	if err != nil {
 		return nil, &Invalid{Path: path, Problems: []string{err.Error()}}
 	}
+	if problems := checkSchema(raw); len(problems) > 0 {
+		return nil, &Invalid{Path: path, Problems: problems}
+	}
 
 	f := &File{Path: path, DefaultEnvironments: DefaultEnvironments, Repositories: map[string]Entry{}, DeliverOn: defaultDeliverOn()}
 	inv := &Invalid{Path: path}
