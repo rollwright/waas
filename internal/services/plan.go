@@ -155,7 +155,7 @@ func (p *Plan) Admit(c Commit) error {
 			return fmt.Errorf("asking whether this push merged a pull request: %w", err)
 		}
 		if !merged {
-			refuse("not a merged pull request")
+			refuse("not a merged pull or merge request")
 			return nil
 		}
 	}

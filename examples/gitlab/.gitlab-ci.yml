@@ -1,8 +1,8 @@
 # A service repository's .gitlab-ci.yml: the same services file as
-# examples/minimal, delivered from GitLab. GIT_TOKEN (a token that reads and
-# pushes the GitOps repository) and ARTIFACT_REGISTRY are the project's CI/CD
-# variables, masked; SLACK_WEBHOOK_URL, WAAS_API_URL (or WAAS_METRICS_URL)
-# and WAAS_API_KEY too, when wanted.
+# examples/minimal, delivered from GitLab to the project's own registry.
+# GIT_TOKEN (a token that reads and pushes the GitOps repository) is the
+# project's CI/CD variable, masked; SLACK_WEBHOOK_URL, WAAS_API_URL (or
+# WAAS_METRICS_URL) and WAAS_API_KEY too, when wanted.
 #
 # The file signs keyless and trusts GitHub's workflow identities: delivering
 # from GitLab, set metadata.signing.keyless's identity and issuer to GitLab's
@@ -14,5 +14,11 @@ variables:
   WAAS_GITOPS_REPO: acme/gitops
   # The services file sits beside services.json: name the catalog in full.
   WAAS_SERVICES_CATALOG: services.yaml
-  # The registry sign-in, before the plan and each delivery.
-  WAAS_REGISTRY_LOGIN: echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example
+  # The project's registry, signed in to with each job's own token.
+  ARTIFACT_REGISTRY: $CI_REGISTRY_IMAGE
+  # The registry sign-in, before the plan and each delivery: unexpanded, so
+  # each job expands it with its own token. Expanded, the deliveries would get
+  # the child pipeline trigger's, which has none.
+  WAAS_REGISTRY_LOGIN:
+    value: echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
+    expand: false

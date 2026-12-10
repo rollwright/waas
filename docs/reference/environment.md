@@ -116,7 +116,7 @@ The variables of [`gitlab/waas.yml`](../../gitlab/waas.yml) and [`gitlab/deliver
 | `WAAS_MONOREPO` | `true` | the repository delivers several services |
 | `WAAS_PLAN_OFFLINE` | `false` | plan from the services file alone, every service delivering |
 | `WAAS_SECRETS` | `--secrets-from env` | `--secrets-from` and its flags, for `plan` and `deliver` |
-| `WAAS_REGISTRY_LOGIN` | none | shell run before the plan and each delivery: the registry sign-in |
+| `WAAS_REGISTRY_LOGIN` | none | shell run before the plan and each delivery: the registry sign-in. Set it with `expand: false`, so each job expands it itself; the deliveries' copy is otherwise expanded in the trigger job, which has no `CI_JOB_TOKEN` ([`examples/gitlab`](../../examples/gitlab/.gitlab-ci.yml)) |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | the audience of `WAAS_ID_TOKEN`, for a Vault login |
 | `WAAS_API_AUDIENCE` | `waas-ui` | the audience of `WAAS_API_ID_TOKEN`, for a record without `WAAS_API_KEY` |
 | `WAAS_DELIVER_IMAGE` | `docker:cli` | the delivery jobs' image; projects build in their toolchain's image on the `docker:dind` service |

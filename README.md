@@ -30,7 +30,7 @@ waas notify --results results                                     # optional
   <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
 </p>
 
-- **Plan.** `waas plan` checks the services file, then reads which environment the pushed branch delivers to, and whether that environment's `deliver_on` takes this push (by default, only a merged pull request's). Like `terraform plan`, it shows what will happen before it does: for each service, the image it runs now and whether it is **unchanged** (its values hold this run's image already), **promoted** (the environment before runs an image of this commit) or **built**. It checks that the registry and the GitOps repository take the pushes, so a missing permission fails here, before anything delivers.
+- **Plan.** `waas plan` checks the services file, then reads which environment the pushed branch delivers to, and whether that environment's `deliver_on` takes this push (by default, only a merged pull or merge request's). Like `terraform plan`, it shows what will happen before it does: for each service, the image it runs now and whether it is **unchanged** (its values hold this run's image already), **promoted** (the environment before runs an image of this commit) or **built**. It checks that the registry and the GitOps repository take the pushes, so a missing permission fails here, before anything delivers.
 - **Deliver.** `waas deliver` carries out one entry of the plan; your CI runs one per service, in parallel. It promotes the environment before's image when it was built from the same code and its signature verifies. Otherwise it runs the `pre_build` tests, builds the project in its toolchain's image (nothing is installed on the runner), builds the image, runs the `post_build` tests on it, pushes and signs it. Then it writes the image into the service's values file in the GitOps repository: only those fields, comments and formatting kept, retried when someone else pushed first. If the GitOps repository changed since the plan, so the plan no longer holds, it fails instead of guessing. When you've set where deliveries are recorded, it records itself there.
 - **Notify.** `waas notify` posts one Slack notice for the whole run, a line per service, when something changed or failed. Without a webhook it does nothing.
 
@@ -143,7 +143,7 @@ waas notify --results results
 
 ## Signing in
 
-WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential helper, before `waas` runs. The plan's push check uses exactly the credentials the delivery pushes with. Each platform signs in its own way: `docker/login-action` with the job's token for `ghcr.io` (the workflow's `registry` input), `google-github-actions/auth` with `token_format: access_token` then `docker/login-action` for Google's Artifact Registry ([`examples/acme`](examples/acme/waas.yml)), `WAAS_REGISTRY_LOGIN` in GitLab.
+WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential helper, before `waas` runs. The plan's push check uses exactly the credentials the delivery pushes with. Each platform signs in its own way: `docker/login-action` with the job's token for `ghcr.io` (the workflow's `registry` input), `google-github-actions/auth` with `token_format: access_token` then `docker/login-action` for Google's Artifact Registry ([`examples/acme`](examples/acme/waas.yml)), `WAAS_REGISTRY_LOGIN` in GitLab, with `expand: false` ([`examples/gitlab`](examples/gitlab/.gitlab-ci.yml)).
 
 ## `waas validate`
 
