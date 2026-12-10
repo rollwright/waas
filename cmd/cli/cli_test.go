@@ -29,7 +29,7 @@ func TestPlain(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	cmd := Command()
-	cmd.SetArgs([]string{"plan", "--offline", "-f", file})
+	cmd.SetArgs([]string{"plan", "--offline", "--services-file", file})
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	if err := cmd.Execute(); err != nil {
@@ -41,7 +41,7 @@ func TestPlain(t *testing.T) {
 	if !strings.Contains(stderr.String(), "## Plan") {
 		t.Errorf("plain prints the summary:\n%s", stderr.String())
 	}
-	if err := run([]string{"plan", "--ci", "travis", "-f", file}, io.Discard); err == nil || !strings.Contains(err.Error(), `unknown CI "travis"`) {
+	if err := run([]string{"plan", "--ci", "travis", "--services-file", file}, io.Discard); err == nil || !strings.Contains(err.Error(), `unknown CI "travis"`) {
 		t.Errorf("--ci travis: %v", err)
 	}
 }
@@ -73,5 +73,36 @@ func TestTemplatesParse(t *testing.T) {
 	}
 	if n < 10 {
 		t.Fatalf("only %d files read", n)
+	}
+}
+
+// validate checks waas.yaml, and the services file it names; -f names a
+// waas.yaml elsewhere, --services-file a services file.
+func TestValidate(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"waas.yaml":             "services: { dir: services, catalog: catalog }\n",
+		"services/catalog.yaml": "services:\n  - name: a\n",
+		"other.yaml":            "services:\n  - name: b\n  - name: c\n",
+		"bad/waas.yaml":         "registrys: x\n",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := run([]string{"validate", "-f", dir}, &out); err != nil || !strings.Contains(out.String(), "1 service") {
+		t.Errorf("by waas.yaml: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := run([]string{"validate", "-f", dir, "--services-file", filepath.Join(dir, "other")}, &out); err != nil || !strings.Contains(out.String(), "2 services") {
+		t.Errorf("--services-file wins: %v\n%s", err, out.String())
+	}
+	if err := run([]string{"validate", "-f", filepath.Join(dir, "bad")}, io.Discard); err == nil || !strings.Contains(err.Error(), `unknown field "registrys"`) {
+		t.Errorf("a bad waas.yaml: %v", err)
 	}
 }

@@ -1,0 +1,8 @@
+# Acme's GitOps repository's waas.yaml: how WaaS runs, for all twelve
+# repositories. The catalog says what each delivers; the workflow
+# (delivery.yml) signs in to the registry and to Vault.
+services:
+  dir: services
+  catalog: services
+deliver:
+  dashboard_url: https://argocd.acme.dev/applications/argocd/{app}-{environment}

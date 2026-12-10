@@ -6,61 +6,22 @@ description: >-
   before this step.
 
 inputs:
-  gitops_repo:
-    description: 'The GitOps repository, owner/name or a git URL: where images are written, and the services file with services_from gitops'
-    required: true
-  git_ref:
-    description: 'The GitOps branch'
-    required: false
-    default: 'main'
-  services_from:
-    description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
-    required: false
-    default: 'gitops'
-  services_dir:
-    description: 'The directory the services file and the catalog are in'
-    required: false
-    default: 'services'
-  services_file:
-    description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
+  file:
+    description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
     required: false
     default: ''
-  catalog_file:
-    description: "The catalog a repository without its own services file is looked up in. Empty: none"
+  gitops_repo:
+    description: "The GitOps repository, owner/name or a git URL, over waas.yaml's: for a workflow many repositories share"
     required: false
-    default: 'services'
-  monorepo:
-    description: "'false': the repository delivers one service, named service"
+    default: ''
+  services_from:
+    description: "Where the services file is, over waas.yaml's: gitops (the GitOps repository) or repository (this one)"
     required: false
-    default: 'true'
-  service:
-    description: 'The service a polyrepo delivers as'
-    required: false
-    default: ${{ github.event.repository.name }}
+    default: ''
   offline:
     description: "'true': plan from the services file alone, every service delivering"
     required: false
     default: 'false'
-  secrets_from:
-    description: 'Load GIT_TOKEN and ARTIFACT_REGISTRY first: env, vault or gcp. Empty: the job environment as it is'
-    required: false
-    default: ''
-  vault_addr:
-    description: "Vault's address, for secrets_from vault"
-    required: false
-    default: ''
-  vault_role:
-    description: 'The Vault JWT role, signed in with the job OIDC token'
-    required: false
-    default: ''
-  vault_path:
-    description: 'The Vault secret holding the names as keys: secret/data/<name> for KV 2'
-    required: false
-    default: ''
-  gcp_project:
-    description: "The Google Cloud project whose Secret Manager holds the secrets, for secrets_from gcp"
-    required: false
-    default: ''
 
 outputs:
   deliver:
@@ -76,8 +37,9 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Checkout the services file
-      if: inputs.services_from == 'repository'
+    # The repository: its waas.yaml, and its services file with services_from
+    # repository.
+    - name: Checkout the repository
       uses: actions/checkout@v5
 
     - name: Set up the WaaS CLI
@@ -87,28 +49,15 @@ runs:
       id: plan
       shell: bash
       env:
+        FILE: ${{ inputs.file }}
         GITOPS_REPO: ${{ inputs.gitops_repo }}
-        GIT_REF: ${{ inputs.git_ref }}
         SERVICES_FROM: ${{ inputs.services_from }}
-        SERVICES_DIR: ${{ inputs.services_dir }}
-        SERVICES_FILE: ${{ inputs.services_file }}
-        CATALOG_FILE: ${{ inputs.catalog_file }}
-        MONOREPO: ${{ inputs.monorepo }}
-        SERVICE: ${{ inputs.service }}
         OFFLINE: ${{ inputs.offline }}
-        SECRETS_FROM: ${{ inputs.secrets_from }}
-        VAULT_ADDR: ${{ inputs.vault_addr }}
-        VAULT_ROLE: ${{ inputs.vault_role }}
-        VAULT_PATH: ${{ inputs.vault_path }}
-        GCP_PROJECT: ${{ inputs.gcp_project }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        waas plan --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" \
-          --services-from "$SERVICES_FROM" --services-dir "$SERVICES_DIR" -f "$SERVICES_FILE" --catalog "$CATALOG_FILE" \
-          --monorepo="$MONOREPO" --service "$SERVICE" --offline="$OFFLINE" \
-          --secrets-from "$SECRETS_FROM" --vault-addr "$VAULT_ADDR" --vault-role "$VAULT_ROLE" --vault-path "$VAULT_PATH" \
-          --gcp-project "$GCP_PROJECT" > "$RUNNER_TEMP/plan.json"
+        waas plan -f "$FILE" --gitops-repo "$GITOPS_REPO" --services-from "$SERVICES_FROM" --offline="$OFFLINE" \
+          --plan "$RUNNER_TEMP/plan.json"
 
     - name: Keep the plan
       uses: actions/upload-artifact@v4

@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/notify"
@@ -27,6 +28,9 @@ failed.`,
   waas notify --kind workload --results results/ --status "$DELIVER_RESULT" --mention @channel`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := cmdutil.ApplyConfig(cmd); err != nil {
+				return err
+			}
 			c := getCI()
 			out := cmd.OutOrStdout()
 			if m.Title == "" {

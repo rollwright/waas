@@ -1,0 +1,7 @@
+# The GitOps repository's waas.yaml: how WaaS runs, for every repository
+# delivering through it. The services file, services/services.yaml, says
+# what each delivers.
+services:
+  dir: services
+  # Named in full: services.json beside it holds the same, in JSON.
+  catalog: services.yaml

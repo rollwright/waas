@@ -13,9 +13,9 @@ inputs:
     required: false
     default: ''
   mention:
-    description: 'Who the notice calls: @channel, @here, a Slack user or group id, or empty'
+    description: "Who the notice calls: @channel, @here, a Slack user or group id. Empty: waas.yaml's notify.mention, else no one"
     required: false
-    default: '@channel'
+    default: ''
 
 runs:
   using: "composite"
@@ -25,6 +25,16 @@ runs:
       with:
         pattern: waas-result-*
         path: ${{ runner.temp }}/waas-results
+
+    # The repository's waas.yaml, for its notify settings.
+    - name: Checkout waas.yaml
+      uses: actions/checkout@v5
+      with:
+        sparse-checkout: |
+          waas.yaml
+          waas.yml
+          waas.json
+        sparse-checkout-cone-mode: false
 
     - name: Set up the WaaS CLI
       uses: rollwright/waas/workflow-templates/shared/setup-waas@main

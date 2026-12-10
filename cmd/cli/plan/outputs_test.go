@@ -86,7 +86,7 @@ func TestPlan_Outputs(t *testing.T) {
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := outputs(t, "plan", "--offline", "-f", file, "--branch", "main")
+	got := outputs(t, "plan", "--offline", "--services-file", file, "--branch", "main")
 	for k, want := range map[string]string{
 		"deliver": "true", "environment": "live", "domain": "l", "config": "Production",
 		"promote_from_environment": "staging", "promote_from_domain": "s",
@@ -103,14 +103,14 @@ func TestPlan_Outputs(t *testing.T) {
 	}
 	// The branch defaults to GITHUB_REF_NAME.
 	t.Setenv("GITHUB_REF_NAME", "dev")
-	if got := outputs(t, "plan", "--offline", "-f", file); got["environment"] != "staging" {
+	if got := outputs(t, "plan", "--offline", "--services-file", file); got["environment"] != "staging" {
 		t.Errorf("from GITHUB_REF_NAME: %v", got["environment"])
 	}
 }
 
-// --secrets-from loads only for an online plan of a push that delivers:
-// here the environment, missing $ARTIFACT_REGISTRY.
-func TestPlan_Secrets(t *testing.T) {
+// Only an online plan of a push that delivers reaches the GitOps
+// repository and the registry: here there are neither.
+func TestPlan_OnlineOnly(t *testing.T) {
 	t.Setenv("WAAS_MERGED", "true")
 	t.Setenv("ARTIFACT_REGISTRY", "")
 	t.Setenv("GIT_TOKEN", "t")
@@ -120,16 +120,16 @@ func TestPlan_Secrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := func(args ...string) error {
-		return run(append([]string{"plan", "--ci", "plain", "-f", file, "--secrets-from", "env"}, args...), io.Discard)
+		return run(append([]string{"plan", "--ci", "plain", "--services-file", file}, args...), io.Discard)
 	}
-	if err := plan("--branch", "main"); err == nil || err.Error() != "the environment has no ARTIFACT_REGISTRY" {
+	if err := plan("--branch", "main"); err == nil || !strings.Contains(err.Error(), "or --offline") {
 		t.Errorf("online: %v", err)
 	}
 	if err := plan("--branch", "main", "--offline"); err != nil {
-		t.Errorf("offline loads nothing: %v", err)
+		t.Errorf("offline reaches nothing: %v", err)
 	}
 	if err := plan("--branch", "feature"); err != nil {
-		t.Errorf("a push that delivers nowhere loads nothing: %v", err)
+		t.Errorf("a push that delivers nowhere reaches nothing: %v", err)
 	}
 }
 
@@ -148,7 +148,7 @@ func TestPlan_GitOpsSummary(t *testing.T) {
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_OUTPUT", filepath.Join(dir, "out"))
 	t.Setenv("GITHUB_STEP_SUMMARY", summary)
-	if err := run([]string{"plan", "--offline", "-f", file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"plan", "--offline", "--services-file", file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(summary)
@@ -175,15 +175,15 @@ func TestPlan_SigningOutputs(t *testing.T) {
 		}
 		return f
 	}
-	got := outputs(t, "plan", "--offline", "-f", write(`"signing": {"key": "gcpkms://k"}`), "--branch", "main")
+	got := outputs(t, "plan", "--offline", "--services-file", write(`"signing": {"key": "gcpkms://k"}`), "--branch", "main")
 	if got["signing_key"] != "gcpkms://k" || got["signing_keyless"] != "" {
 		t.Errorf("key: %v", got)
 	}
-	got = outputs(t, "plan", "--offline", "-f", write(`"signing": {"keyless": {"enabled": true}}`), "--branch", "main")
+	got = outputs(t, "plan", "--offline", "--services-file", write(`"signing": {"keyless": {"enabled": true}}`), "--branch", "main")
 	if got["signing_keyless"] != "true" || got["signing_identity"] != "^https://github.com/" || got["signing_issuer"] != "https://token.actions.githubusercontent.com" {
 		t.Errorf("keyless: %v", got)
 	}
-	got = outputs(t, "plan", "--offline", "-f", write(`"default_environments": ["staging", "production"]`), "--branch", "main")
+	got = outputs(t, "plan", "--offline", "--services-file", write(`"default_environments": ["staging", "production"]`), "--branch", "main")
 	if got["signing_key"] != "" || got["signing_keyless"] != "" {
 		t.Errorf("unsigned: %v", got)
 	}

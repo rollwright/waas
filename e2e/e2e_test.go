@@ -234,7 +234,7 @@ func (w *world) plan(branch string, run int) string {
 	w.t.Helper()
 	out, log, err := w.waasRun(w.shop, []string{"WAAS_RUN=" + strconv.Itoa(run)}, "plan", "--branch", branch, "--merged", "true",
 		"--services-from", "gitops", "--services-dir", "services", "--catalog", "services",
-		"--gitops-repo", w.gitops, "--insecure", "--secrets-from", "env")
+		"--gitops-repo", w.gitops, "--insecure")
 	if err != nil {
 		w.t.Fatalf("plan %s: %v\n%s", branch, err, log)
 	}
@@ -247,7 +247,7 @@ func (w *world) plan(branch string, run int) string {
 // It returns what waas printed.
 func (w *world) deliver(plan, service string, run int) (string, error) {
 	out, log, err := w.waasRun(w.shop, []string{"WAAS_RUN=" + strconv.Itoa(run)}, "deliver", "--plan", plan, "--service", service,
-		"--gitops-repo", w.gitops, "--insecure", "--secrets-from", "env",
+		"--gitops-repo", w.gitops, "--insecure",
 		"--result", filepath.Join(w.dir, "results", service+".json"))
 	if w.logs == nil {
 		w.logs = map[string]string{}

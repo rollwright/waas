@@ -33,7 +33,7 @@ sed -i -E \
   -e "s#(rollwright/waas/[^[:space:]@\"']*)@main#\1@$version#g" \
   -e "s#($raw)#raw.githubusercontent.com/rollwright/waas/$version#g" \
   $files
-sed -i -E "s#^(  WAAS_VERSION: )latest\$#\1$version#" gitlab/waas.yml
+sed -i -E "s#^(  WAAS_VERSION: )latest\$#\1$version#" gitlab/delivery.yml
 
 left=$(git grep -nE "$uses|$raw" -- ':!hack/release.sh' || true)
 [ -z "$left" ] || fail "references left at main:

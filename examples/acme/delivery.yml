@@ -1,7 +1,8 @@
 # Acme's copy of WaaS's workflow, in its GitOps repository
-# (.github/workflows/waas.yml): the organization's defaults, and its own
+# (.github/workflows/delivery.yml): the organization's defaults, and its own
 # registry sign-in. Every service repository calls it (deliver.yml) and
-# passes nothing; the catalog says what each one delivers.
+# passes nothing; the catalog says what each one delivers, and waas.yaml how
+# WaaS runs.
 name: WaaS
 
 on:
@@ -17,21 +18,6 @@ on:
         required: false
         type: boolean
         default: false
-      promote:
-        description: 'false: always build, never promote the image staging runs'
-        required: false
-        type: boolean
-        default: true
-      monorepo:
-        description: 'false: the repository delivers one service, named service'
-        required: false
-        type: boolean
-        default: true
-      service:
-        description: 'The service a polyrepo delivers as'
-        required: false
-        type: string
-        default: ${{ github.event.repository.name }}
 
 env:
   GITOPS_REPO: acme/gitops
@@ -72,19 +58,27 @@ jobs:
           username: oauth2accesstoken
           password: ${{ steps.google.outputs.access_token }}
 
+      # The secrets, from Vault into the job's environment, masked: WaaS
+      # reads its environment.
+      - name: Read the secrets
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          role: ${{ secrets.VAULT_ROLE }}
+          secrets: |
+            secret/data/deliver GIT_TOKEN ;
+            secret/data/deliver ARTIFACT_REGISTRY
+
       - name: Plan
         id: plan
         uses: rollwright/waas/workflow-templates/workload/waas/plan@main
         with:
           gitops_repo: ${{ env.GITOPS_REPO }}
-          services_dir: .github/workflows/services
-          monorepo: ${{ inputs.monorepo }}
-          service: ${{ inputs.service }}
+          # The rest is waas.yaml's: the GitOps repository's, and a
+          # repository's own (a polyrepo's repository: { monorepo: false }).
+          services_from: gitops
           offline: ${{ inputs.offline }}
-          secrets_from: vault
-          vault_addr: ${{ secrets.VAULT_ADDR }}
-          vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   deliver:
     name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
@@ -112,17 +106,23 @@ jobs:
           username: oauth2accesstoken
           password: ${{ steps.google.outputs.access_token }}
 
+      # The secrets, from Vault into the job's environment, masked: WaaS
+      # reads its environment.
+      - name: Read the secrets
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          role: ${{ secrets.VAULT_ROLE }}
+          secrets: |
+            secret/data/deliver GIT_TOKEN ;
+            secret/data/deliver ARTIFACT_REGISTRY
+
       - name: Deliver ${{ matrix.service.name }}
         uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
         with:
           service: ${{ matrix.service.name }}
           gitops_repo: ${{ env.GITOPS_REPO }}
-          promote: ${{ inputs.promote }}
-          dashboard_url: 'https://argocd.acme.dev/applications/argocd/{app}-{environment}'
-          secrets_from: vault
-          vault_addr: ${{ secrets.VAULT_ADDR }}
-          vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
 
   # One notice for the run, from every service's result: sent when a delivery
   # changed something or failed.

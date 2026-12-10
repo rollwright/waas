@@ -8,45 +8,21 @@ name: WaaS
 on:
   workflow_call:
     inputs:
-      gitops_repo:
-        description: 'The GitOps repository, owner/name: where images are written, and the services file with services_from gitops'
-        required: true
-        type: string
-      git_ref:
-        description: 'The GitOps branch'
-        required: false
-        type: string
-        default: 'main'
-      services_from:
-        description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
-        required: false
-        type: string
-        default: 'gitops'
-      services_dir:
-        description: 'The directory the services file and the catalog are in'
-        required: false
-        type: string
-        default: 'services'
-      services_file:
-        description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
+      file:
+        description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
         required: false
         type: string
         default: ''
-      services_catalog:
-        description: 'The catalog a repository without its own services file is looked up in, by its name. Empty: none'
+      gitops_repo:
+        description: "The GitOps repository, owner/name or a git URL, over waas.yaml's"
         required: false
         type: string
-        default: 'services'
-      monorepo:
-        description: "false: the repository delivers one service, named service"
-        required: false
-        type: boolean
-        default: true
-      service:
-        description: 'The service a polyrepo delivers as'
+        default: ''
+      services_from:
+        description: "Where the services file is, over waas.yaml's: gitops (the GitOps repository) or repository (this one)"
         required: false
         type: string
-        default: ${{ github.event.repository.name }}
+        default: ''
       dry-run:
         description: 'Plan only, as terraform plan does: the run shows what each service would do, and delivers nothing'
         required: false
@@ -57,11 +33,6 @@ on:
         required: false
         type: boolean
         default: false
-      promote:
-        description: 'false: always build, never promote the image the environment before runs'
-        required: false
-        type: boolean
-        default: true
       registry:
         description: 'The registry host docker signs in to, such as ghcr.io, as registry_username with the secret REGISTRY_PASSWORD (else the job token). Empty: no sign-in'
         required: false
@@ -72,33 +43,8 @@ on:
         required: false
         type: string
         default: ''
-      secrets_from:
-        description: 'Where GIT_TOKEN and ARTIFACT_REGISTRY are loaded from: env, vault (VAULT_ADDR, VAULT_ROLE, VAULT_SECRET_PATH secrets) or gcp (gcp_project). Empty: the secrets passed in'
-        required: false
-        type: string
-        default: ''
-      gcp_project:
-        description: "The Google Cloud project whose Secret Manager holds the secrets, for secrets_from gcp"
-        required: false
-        type: string
-        default: ''
-      github_packages:
-        description: 'true: the restore and the image build read GitHub Packages with the job token (grant packages: read)'
-        required: false
-        type: boolean
-        default: false
-      nuget_sources:
-        description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds, with github_packages'
-        required: false
-        type: string
-        default: ''
       jig_version:
         description: "The jig release for the services' jig tests, such as v0.1.0. Empty: the latest"
-        required: false
-        type: string
-        default: ''
-      dashboard_url:
-        description: "A link to the delivery in the GitOps controller, for the run's summary; {environment} and {app} are filled in"
         required: false
         type: string
         default: ''
@@ -113,7 +59,7 @@ jobs:
     # Which pushes deliver is the services file's deliver_on.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    # Without secrets_from, the secrets come from the caller's (secrets: inherit).
+    # The secrets are the caller's (secrets: inherit).
     env:
       GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
       ARTIFACT_REGISTRY: ${{ secrets.ARTIFACT_REGISTRY }}
@@ -134,20 +80,10 @@ jobs:
         id: plan
         uses: rollwright/waas/workflow-templates/workload/waas/plan@main
         with:
+          file: ${{ inputs.file }}
           gitops_repo: ${{ inputs.gitops_repo }}
-          git_ref: ${{ inputs.git_ref }}
           services_from: ${{ inputs.services_from }}
-          services_dir: ${{ inputs.services_dir }}
-          services_file: ${{ inputs.services_file }}
-          catalog_file: ${{ inputs.services_catalog }}
-          monorepo: ${{ inputs.monorepo }}
-          service: ${{ inputs.service }}
           offline: ${{ inputs.offline }}
-          secrets_from: ${{ inputs.secrets_from }}
-          vault_addr: ${{ secrets.VAULT_ADDR }}
-          vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
-          gcp_project: ${{ inputs.gcp_project }}
 
   deliver:
     name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
@@ -179,18 +115,9 @@ jobs:
         uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
         with:
           service: ${{ matrix.service.name }}
+          file: ${{ inputs.file }}
           gitops_repo: ${{ inputs.gitops_repo }}
-          git_ref: ${{ inputs.git_ref }}
-          promote: ${{ inputs.promote }}
-          dashboard_url: ${{ inputs.dashboard_url }}
-          github_packages: ${{ inputs.github_packages }}
-          nuget_sources: ${{ inputs.nuget_sources }}
           jig_version: ${{ inputs.jig_version }}
-          secrets_from: ${{ inputs.secrets_from }}
-          vault_addr: ${{ secrets.VAULT_ADDR }}
-          vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
-          gcp_project: ${{ inputs.gcp_project }}
 
   # One notice for the run, from every service's result: sent when a delivery
   # changed something or failed.

@@ -38,17 +38,12 @@ type Context interface {
 	// Summary adds markdown to the run's summary.
 	Summary(markdown string) error
 	// IDToken is the run's OIDC token for audience ("" is the CI's default
-	// audience), for signing in to Vault or a cloud without a stored secret.
+	// audience), for signing in without a stored secret.
 	IDToken(ctx context.Context, audience string) (string, error)
 	// Merged says whether the run's commit is the one a merged pull or
 	// merge request made: asked of the forge where it can be, else read
 	// from the commit's message.
 	Merged(ctx context.Context) (bool, error)
-	// SetEnv makes values environment variables for the steps after this
-	// one, each masked in the log but those named in visible: addresses,
-	// not secrets, shown where they're printed. set is false when this CI
-	// can't: the caller hands them over itself.
-	SetEnv(values [][2]string, visible []string) (set bool, err error)
 }
 
 // Event is who started a run and where to see it; a field "" is unknown.
@@ -121,4 +116,25 @@ func ApiToken(ctx context.Context, c Context, key, apiIdToken, audience string) 
 		return "", fmt.Errorf("recording the delivery: no API key, and %w", err)
 	}
 	return t, nil
+}
+
+// GitDefaults are host and user, each filled in when "" as c's own forge
+// has them: GitLab's server and oauth2 in GitLab CI/CD, github.com and
+// x-access-token anywhere else. host is the GitOps repository's, for an
+// owner/name; user is who $GIT_TOKEN goes with.
+func GitDefaults(c Context, host, user string) (string, string) {
+	defHost, defUser := "github.com", "x-access-token"
+	if g, ok := c.(GitLab); ok {
+		if h := g.env("CI_SERVER_HOST"); h != "" {
+			defHost = h
+		}
+		defUser = "oauth2"
+	}
+	if host == "" {
+		host = defHost
+	}
+	if user == "" {
+		user = defUser
+	}
+	return host, user
 }

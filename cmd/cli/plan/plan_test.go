@@ -62,7 +62,7 @@ func TestPlan_Online(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := func(tag string) (map[string]string, string) {
-		return inGitHub(t, "plan", "-f", file, "--branch", "dev", "--registry", host+"/shop", "--gitops-dir", clone,
+		return inGitHub(t, "plan", "--services-file", file, "--branch", "dev", "--registry", host+"/shop", "--gitops-dir", clone,
 			"--tag", tag, "--insecure")
 	}
 
@@ -97,7 +97,7 @@ func TestPlan_Online(t *testing.T) {
 	}
 
 	// Online without a registry says how to go on.
-	if err := run([]string{"plan", "-f", file, "--branch", "dev", "--gitops-dir", clone}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "--offline") {
+	if err := run([]string{"plan", "--services-file", file, "--branch", "dev", "--gitops-dir", clone}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "--offline") {
 		t.Errorf("no registry: %v", err)
 	}
 }
@@ -107,7 +107,7 @@ func TestPlan_DirectPushDeliversNowhere(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"services": [{"name": "a"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, summary := inGitHub(t, "plan", "--offline", "-f", file, "--branch", "main", "--merged=false")
+	got, summary := inGitHub(t, "plan", "--offline", "--services-file", file, "--branch", "main", "--merged=false")
 	if got["deliver"] != "false" || got["matrix"] != "[]" || got["trigger"] == "" {
 		t.Errorf("outputs: %v", got)
 	}
@@ -134,6 +134,7 @@ func TestPlan_ServicesFromGitOps(t *testing.T) {
 		command.Args("git", "init", "-q", "--bare", "-b", "main", origin),
 		command.Args("git", "clone", "-q", origin, clone),
 		{Shell: "mkdir -p services && printf '%s' '" + catalog + "' > services/services.json", Dir: clone},
+		{Shell: "printf 'services: { dir: services, catalog: services }\\ndeliver: { dashboard_url: \"https://cd.example/{app}\" }\\n' > waas.yaml", Dir: clone},
 		command.Args("git", "-C", clone, "add", "."),
 		command.Args("git", "-C", clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"),
 		command.Args("git", "-C", clone, "push", "-q", "origin", "HEAD:main"),
@@ -156,6 +157,15 @@ func TestPlan_ServicesFromGitOps(t *testing.T) {
 	}
 	if !strings.Contains(out, `"source": "services/services.json"`) {
 		t.Errorf("the source is named in the GitOps repository, not the clone:\n%s", out)
+	}
+
+	// The GitOps repository's waas.yaml says where the catalog is, and the
+	// plan carries its settings to the deliveries.
+	var viaConfig bytes.Buffer
+	err = run([]string{"plan", "--ci", "plain", "--offline", "--branch", "main", "--repository", "shop",
+		"--services-from", "gitops", "--services-dir", "", "--gitops-repo", origin}, &viaConfig)
+	if err != nil || !strings.Contains(viaConfig.String(), `"web"`) || !strings.Contains(viaConfig.String(), `"dashboard_url": "https://cd.example/{app}"`) {
+		t.Errorf("with the GitOps repository's waas.yaml: %v\n%s", err, viaConfig.String())
 	}
 
 	t.Setenv("GIT_TOKEN", "")
