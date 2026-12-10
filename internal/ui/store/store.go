@@ -30,9 +30,11 @@ type Filter struct {
 	Since time.Time
 	// Limit is the most records returned, newest first; 0 is no limit.
 	Limit int
+	// Offset is how many of the newest are skipped first: a page's start.
+	Offset int
 }
 
-// Match reports whether r passes f, ignoring Limit.
+// Match reports whether r passes f, ignoring Limit and Offset.
 func (f Filter) Match(r Record) bool {
 	return (f.Environment == "" || r.Environment == f.Environment) &&
 		(f.Service == "" || r.Service == f.Service) &&
@@ -82,6 +84,7 @@ func (m *Memory) List(_ context.Context, f Filter) ([]Record, error) {
 		}
 	}
 	newestFirst(out)
+	out = out[min(f.Offset, len(out)):]
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}

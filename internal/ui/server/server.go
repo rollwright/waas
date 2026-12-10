@@ -183,6 +183,14 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Limit = min(n, maxLimit)
 	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "offset is a number, 0 or more")
+			return
+		}
+		f.Offset = n
+	}
 	recs, err := s.Store.List(r.Context(), f)
 	if err != nil {
 		s.fail(w, err)

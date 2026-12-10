@@ -160,9 +160,12 @@ func TestList_Query(t *testing.T) {
 	assert.Equal(t, 2, count("?since=7d"))
 	assert.Equal(t, 3, count("?since=all"))
 	assert.Equal(t, 1, count("?since=all&limit=1"))
+	assert.Equal(t, 2, count("?since=all&offset=1"))
+	assert.Equal(t, 1, count("?since=all&limit=1&offset=2"))
+	assert.Equal(t, 0, count("?since=all&offset=3"))
 	assert.Equal(t, 0, count("?since=all&service=web"))
 
-	for _, q := range []string{"?since=soon", "?since=-1h", "?since=0d", "?limit=0", "?limit=x"} {
+	for _, q := range []string{"?since=soon", "?since=-1h", "?since=0d", "?limit=0", "?limit=x", "?offset=-1", "?offset=x"} {
 		code, _ := do(t, "GET", srv.URL+api.Deliveries+q, "", "")
 		assert.Equal(t, http.StatusBadRequest, code, q)
 	}

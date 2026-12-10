@@ -48,12 +48,15 @@ func contract(t *testing.T, s Store) {
 		f    Filter
 		want int
 	}{
-		"environment": {Filter{Environment: "staging"}, 3},
-		"service":     {Filter{Service: "api"}, 3},
-		"status":      {Filter{Status: "failure"}, 1},
-		"since":       {Filter{Since: t0.Add(-90 * time.Minute)}, 2},
-		"limit":       {Filter{Limit: 2}, 2},
-		"all of them": {Filter{Environment: "staging", Service: "api", Status: "success"}, 1},
+		"environment":  {Filter{Environment: "staging"}, 3},
+		"service":      {Filter{Service: "api"}, 3},
+		"status":       {Filter{Status: "failure"}, 1},
+		"since":        {Filter{Since: t0.Add(-90 * time.Minute)}, 2},
+		"limit":        {Filter{Limit: 2}, 2},
+		"offset":       {Filter{Offset: 3}, 1},
+		"a page":       {Filter{Limit: 2, Offset: 1}, 2},
+		"past the end": {Filter{Offset: 9}, 0},
+		"all of them":  {Filter{Environment: "staging", Service: "api", Status: "success"}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := s.List(ctx, tc.f)
@@ -61,6 +64,11 @@ func contract(t *testing.T, s Store) {
 			assert.Len(t, got, tc.want)
 		})
 	}
+
+	// A page starts where the one before it ended.
+	page, err := s.List(ctx, Filter{Limit: 2, Offset: 2})
+	require.NoError(t, err)
+	assert.Equal(t, all[2:], page)
 
 	// The failure after staging's api success doesn't replace it.
 	cur, err := s.Current(ctx)
