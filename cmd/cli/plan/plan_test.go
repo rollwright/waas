@@ -111,7 +111,7 @@ func TestPlan_DirectPushDeliversNowhere(t *testing.T) {
 	if got["deliver"] != "false" || got["matrix"] != "[]" || got["trigger"] == "" {
 		t.Errorf("outputs: %v", got)
 	}
-	if want := "`main` delivers nowhere: not a merged pull request"; !strings.Contains(summary, want) {
+	if want := "`main` delivers nowhere: not a merged pull or merge request"; !strings.Contains(summary, want) {
 		t.Errorf("summary lacks %q:\n%s", want, summary)
 	}
 }

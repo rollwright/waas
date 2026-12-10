@@ -274,7 +274,7 @@ func TestAdmit(t *testing.T) {
 		"push":                     {&DeliverOn{}, commit("x", false), true, 0, "production delivers on every push"},
 		"unset is merged":          {nil, commit("x", true), true, 1, "production delivers on merged: this push is one"},
 		"merged":                   {&DeliverOn{Merged: true}, commit("x", true), true, 1, "production delivers on merged: this push is one"},
-		"a direct push":            {&DeliverOn{Merged: true}, commit("x", false), false, 1, "not a merged pull request: production delivers on merged"},
+		"a direct push":            {&DeliverOn{Merged: true}, commit("x", false), false, 1, "not a merged pull or merge request: production delivers on merged"},
 		"every condition":          {tagged, commit("feat: x [deliver] #4", true), true, 1, `production delivers on merged, message contains "[deliver]", message starts with "feat", message matches "#\d+": this push is one`},
 		"message first, no asking": {tagged, commit("feat: x #4", true), false, 0, `its message doesn't contain "[deliver]": production delivers on merged, message contains "[deliver]", message starts with "feat", message matches "#\d+"`},
 		"starts with":              {tagged, commit("fix: [deliver] #4", true), false, 0, `its message doesn't start with "feat"`},
