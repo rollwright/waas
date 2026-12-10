@@ -43,28 +43,13 @@ type Delivery struct {
 	TriggeredBy string `json:"triggered_by"`
 }
 
-// Fill sets d from a delivery's result r (waas deliver --result), except the
-// fields given already says are set: "service", "environment", "status",
-// "image-tag", "duration" and "service-type". What the delivery did, its
-// Outcome, always comes from r; an empty service type in r changes nothing.
-func Fill(d *Delivery, r notify.Result, given func(field string) bool) {
-	if !given("service") {
-		d.Service = r.Service
-	}
-	if !given("environment") {
-		d.Environment = r.Environment
-	}
-	if !given("status") {
-		d.Status = r.Status
-	}
-	if !given("image-tag") {
-		d.ImageTag = r.Tag
-	}
-	if !given("duration") {
-		d.Duration = r.Duration
-	}
-	d.Outcome = r.Outcome
-	if !given("service-type") && r.ServiceType != "" {
+// Fill sets d from a delivery's result r (waas deliver --result): its
+// service, environment, status, image tag, duration and outcome, and its
+// service type when r has one.
+func Fill(d *Delivery, r notify.Result) {
+	d.Service, d.Environment, d.Status = r.Service, r.Environment, r.Status
+	d.ImageTag, d.Duration, d.Outcome = r.Tag, r.Duration, r.Outcome
+	if r.ServiceType != "" {
 		d.ServiceType = r.ServiceType
 	}
 }

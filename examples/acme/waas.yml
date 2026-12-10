@@ -115,7 +115,7 @@ jobs:
       - name: Deliver ${{ matrix.service.name }}
         uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
         with:
-          entry: ${{ matrix.service.name }}
+          service: ${{ matrix.service.name }}
           gitops_repo: ${{ env.GITOPS_REPO }}
           promote: ${{ inputs.promote }}
           dashboard_url: 'https://argocd.acme.dev/applications/argocd/{app}-{environment}'

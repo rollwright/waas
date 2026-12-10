@@ -40,7 +40,7 @@ func TestFromPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	for flag, want := range map[string]string{
-		"service": "web-shop", "environment": "production", "configuration": "Release", "type": "nx",
+		"deliver-as": "web-shop", "environment": "production", "configuration": "Release", "type": "nx",
 		"project-version": "20.x", "project-image": "mirror/node:20", "dockerfile": "web.Dockerfile", "docker-target": "serve",
 		"service-type": "frontend", "nx-project": "web", "directory": "given",
 		"gitops":               `{"key":".services.web-shop","path":"environment/production"}`,
@@ -75,7 +75,7 @@ func TestFromPlan(t *testing.T) {
 		t.Error("an unknown entry: no error")
 	}
 	if _, _, err := deliver(t, "--plan", file); err == nil {
-		t.Error("--plan without --entry: no error")
+		t.Error("--plan without --service: no error")
 	}
 }
 
@@ -93,7 +93,7 @@ func TestDeliver_FromPlan(t *testing.T) {
 	}}
 	cmd := Command(func() ci.Context { return gh })
 	result := filepath.Join(t.TempDir(), "r.json")
-	cmd.SetArgs([]string{"--plan", file, "--entry", "api", "--registry", "reg.example/p", "--gitops-repo", origin, "--result", result})
+	cmd.SetArgs([]string{"--plan", file, "--service", "api", "--registry", "reg.example/p", "--gitops-repo", origin, "--result", result})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	if err := cmd.Execute(); err != nil {

@@ -178,7 +178,7 @@ jobs:
       - name: Deliver ${{ matrix.service.name }}
         uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
         with:
-          entry: ${{ matrix.service.name }}
+          service: ${{ matrix.service.name }}
           gitops_repo: ${{ inputs.gitops_repo }}
           git_ref: ${{ inputs.git_ref }}
           promote: ${{ inputs.promote }}

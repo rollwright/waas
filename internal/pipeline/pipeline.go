@@ -12,7 +12,7 @@ import (
 )
 
 // GitLab is p's GitLab child pipeline: a job per service, "deliver <name>",
-// extending .waas-deliver with WAAS_ENTRY set to the service's name, then
+// extending .waas-deliver with WAAS_PLAN_SERVICE set to the service's name, then
 // "notify", extending .waas-notify, with each delivery's artifacts and
 // WAAS_EXPECT, the services' values keys. includes are the files defining
 // those two jobs, each a URL or a GitLab include entry as JSON. A plan that
@@ -41,7 +41,7 @@ func GitLab(p services.Plan, includes []string) (string, error) {
 		if strings.HasPrefix(strings.TrimSpace(inc), "{") {
 			var entry map[string]any
 			if err := json.Unmarshal([]byte(inc), &entry); err != nil {
-				return "", fmt.Errorf("--include %s: %w", inc, err)
+				return "", fmt.Errorf("--gitlab-include %s: %w", inc, err)
 			}
 			fmt.Fprintf(&b, "  - %s\n", inc)
 			continue
@@ -55,7 +55,7 @@ func GitLab(p services.Plan, includes []string) (string, error) {
 		job := "deliver " + name
 		jobs = append(jobs, job)
 		keys = append(keys, e.DeliveryName())
-		fmt.Fprintf(&b, "%s:\n  extends: .waas-deliver\n  variables:\n    WAAS_ENTRY: %s\n", q(job), q(name))
+		fmt.Fprintf(&b, "%s:\n  extends: .waas-deliver\n  variables:\n    WAAS_PLAN_SERVICE: %s\n", q(job), q(name))
 	}
 	b.WriteString("notify:\n  extends: .waas-notify\n  needs:\n")
 	for _, j := range jobs {

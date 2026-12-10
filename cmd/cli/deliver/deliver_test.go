@@ -65,7 +65,7 @@ func deliver(t *testing.T, args ...string) (string, string, error) {
 	}}
 	var log bytes.Buffer
 	cmd := Command(func() ci.Context { return gh })
-	cmd.SetArgs(append([]string{"--service", "api-staging", "--environment", "staging", "--registry", "reg.example/p"}, args...))
+	cmd.SetArgs(append([]string{"--deliver-as", "api-staging", "--environment", "staging", "--registry", "reg.example/p"}, args...))
 	cmd.SetOut(&log)
 	cmd.SetErr(&log)
 	err := cmd.Execute()

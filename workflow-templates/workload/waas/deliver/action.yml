@@ -2,11 +2,11 @@ name: 'WaaS Deliver'
 description: >-
   Runs waas deliver for one service of the plan (the artifact waas-plan): its tests, its build in the project's
   toolchain image, the push and signature, and the GitOps write, or the promotion of the image the environment
-  before runs. The result is kept as the artifact waas-result-<entry>, for the run's one notice. Sign in to the
+  before runs. The result is kept as the artifact waas-result-<service>, for the run's one notice. Sign in to the
   registry before this step.
 
 inputs:
-  entry:
+  service:
     description: "The service's name in the plan"
     required: true
   gitops_repo:
@@ -84,13 +84,13 @@ runs:
     - name: Set up jig
       shell: bash
       env:
-        ENTRY: ${{ inputs.entry }}
+        SERVICE: ${{ inputs.service }}
         JIG_VERSION: ${{ inputs.jig_version }}
         JIG_INSTALL_DIR: ${{ runner.temp }}/jig-bin
         JIG_REQUIRE_SIGNATURE: 'true'
       run: |
         set -euo pipefail
-        if jq -e --arg e "$ENTRY" '.services[] | select(.name == $e) | .tests[]? | select(.jig)' \
+        if jq -e --arg e "$SERVICE" '.services[] | select(.name == $e) | .tests[]? | select(.jig)' \
             "$RUNNER_TEMP/waas-plan/plan.json" > /dev/null; then
           curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
           echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
@@ -104,7 +104,7 @@ runs:
       id: deliver
       shell: bash
       env:
-        ENTRY: ${{ inputs.entry }}
+        SERVICE: ${{ inputs.service }}
         GITOPS_REPO: ${{ inputs.gitops_repo }}
         GIT_REF: ${{ inputs.git_ref }}
         PROMOTE: ${{ inputs.promote }}
@@ -120,7 +120,7 @@ runs:
         WAAS_PACKAGE_TOKEN: ${{ inputs.github_packages == 'true' && github.token || '' }}
       run: |
         set -euo pipefail
-        waas deliver --plan "$RUNNER_TEMP/waas-plan/plan.json" --entry "$ENTRY" \
+        waas deliver --plan "$RUNNER_TEMP/waas-plan/plan.json" --service "$SERVICE" \
           --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" --promote="$PROMOTE" --dashboard-url "$DASHBOARD_URL" \
           --github-packages="$GITHUB_PACKAGES" --nuget-source "$NUGET_SOURCES" \
           --secrets-from "$SECRETS_FROM" --vault-addr "$VAULT_ADDR" --vault-role "$VAULT_ROLE" --vault-path "$VAULT_PATH" \
@@ -130,7 +130,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: waas-result-${{ inputs.entry }}
+        name: waas-result-${{ inputs.service }}
         path: ${{ runner.temp }}/waas-result/result.json
         if-no-files-found: ignore
         retention-days: 1

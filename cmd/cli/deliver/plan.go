@@ -10,7 +10,7 @@ import (
 	"github.com/rollwright/waas/internal/services"
 )
 
-// fromPlan sets each delivery flag not given from entry's place in the plan
+// fromPlan sets each delivery flag not given from the service named entry in the plan
 // file (what waas plan prints): its values key (<name>-<domain>), its
 // environment and build configuration, its project, Dockerfile and stage, where its image is
 // written, its tests, the environment it promotes from (unless it sets
@@ -46,7 +46,7 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		return string(b)
 	}
 	set := [][2]string{
-		{"service", e.DeliveryName()},
+		{"deliver-as", e.DeliveryName()},
 		{"environment", p.Name},
 		{"configuration", p.BuildConfiguration},
 		{"type", e.Project().Type},

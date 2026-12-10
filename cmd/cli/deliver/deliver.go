@@ -44,7 +44,7 @@ type flags struct {
 	keyless, insecure                 bool
 	dashboardURL                      string
 	result                            string
-	plan, entry                       string
+	plan, planService                 string
 	serviceType                       string
 	preflight                         bool
 	planned                           string
@@ -56,41 +56,10 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deliver",
 		Short: "deliver one service: promote or build, sign, and write it to the GitOps repository",
-		Long: `Delivers one service, in this order:
-
-  1. promote the image --promote-from-environment runs, when it was built
-     from the code being delivered: verified, copied, signed, written
-  2. stop when the values already hold this run's image (a re-run)
-  3. preflight: the registry and the GitOps repository take pushes, unless
-     the plan checked it (--preflight=false)
-  4. the pre_build tests, then the project build (--type)
-  5. the image build, its post_build tests, the push
-  6. sign it, then write it to the GitOps repository
-
---plan and --entry take the service from a plan file (waas plan's output):
-its values key, environment, build configuration, project, GitOps target,
-tests, promotion and signing; a flag given wins. Any CI delivers a plan this
-way, one service per call.
-
-A promotion that can't complete builds instead. The project builds in its
-toolchain's image, .NET's SDK or Node of the project's version, so only
-Docker is needed. The GitOps repository is cloned from --gitops-repo with
-$GIT_TOKEN, or --gitops-dir is a checkout of it.
-
-Outputs outcome (unchanged, promoted or built), status
-(success or failure), duration in seconds, image-tag, image and file;
---result writes the service, environment, outcome, status, image, tag and
-duration to a file as well, failing too, for waas notify --results.
-
-A delivery that changed something or failed records itself where
-$WAAS_API_URL (the WaaS UI) or $WAAS_METRICS_URL (an endpoint of your own)
-says, signed in with $WAAS_API_KEY or else an OIDC token; with neither set,
-nothing is recorded. A record that fails never fails the delivery.`,
-		Example: `  waas deliver --service api-staging --environment staging --gitops-repo acme/gitops \
-    --type nx --nx-project api --dockerfile Dockerfile
-  waas plan -f services/services.yaml --repository shop > plan.json
-  waas deliver --plan plan.json --entry api --gitops-repo acme/gitops`,
-		Args: cobra.NoArgs,
+		Long: `Delivers one service of a plan: promotes or builds its image, tests it,
+pushes and signs it, then writes it to the GitOps repository.`,
+		Example: `  waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := getCI()
 			res, err := run(cmd, c, &f)
@@ -141,7 +110,7 @@ nothing is recorded. A record that fails never fails the delivery.`,
 // delivery.
 func record(cmd *cobra.Command, c ci.Context, r notify.Result) {
 	d := metrics.Delivery{ServiceType: "unknown"}
-	metrics.Fill(&d, r, func(string) bool { return false })
+	metrics.Fill(&d, r)
 	link, recorded, err := metrics.SettingsFromEnv().Record(cmd.Context(), c, d)
 	switch {
 	case err != nil:
@@ -160,9 +129,9 @@ func record(cmd *cobra.Command, c ci.Context, r notify.Result) {
 func (f *flags) bind(cmd *cobra.Command) {
 	f.project.Bind(cmd.Flags())
 	fs := cmd.Flags()
-	fs.StringVar(&f.r.Service, "service", "", "the service's values key, such as api-staging; also its image's name")
-	fs.StringVar(&f.target, "gitops", "", `where the image is written, as JSON, the "gitops" waas plan gives the service (default: the tag at services.<service>.tag under environment/<environment>)`)
-	fs.StringVar(&f.registry, "registry", "", "where images go, registry/path: the image is <registry>/<service> (default: $ARTIFACT_REGISTRY)")
+	fs.StringVar(&f.r.Service, "deliver-as", "", "what the service delivers as, such as api-staging: its values key and its image's name (default with --plan: the plan's)")
+	fs.StringVar(&f.target, "gitops", "", `where the image is written, as JSON, the "gitops" waas plan gives the service (default: the tag at services.<deliver-as>.tag under environment/<environment>)`)
+	fs.StringVar(&f.registry, "registry", "", "where images go, registry/path: the image is <registry>/<deliver-as> (default: $ARTIFACT_REGISTRY)")
 	fs.StringVar(&f.r.Tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>)")
 	fs.StringVar(&f.r.Commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&f.repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
@@ -193,8 +162,8 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the delivery for the summary; {environment} and {app} are filled in")
 	fs.BoolVar(&f.preflight, "preflight", true, "check the registry and the GitOps repository take pushes before building; false when the plan checked (a plan entry's \"preflight\")")
 	fs.StringVar(&f.planned, "planned", "", `what an online plan decided for the service, as JSON: its matrix entry, or any object with its "action", "current" and "next". The delivery does that, or fails when the plan is stale`)
-	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --entry, it gives every flag not given")
-	fs.StringVar(&f.entry, "entry", "", "the service's name in --plan")
+	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --service, it gives every flag not given")
+	fs.StringVar(&f.planService, "service", "", "the service's name in --plan")
 	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
 	fs.StringVar(&f.result, "result", "", "write how the delivery ended to this file, as JSON, for waas notify --results")
 	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
@@ -204,11 +173,11 @@ func (f *flags) bind(cmd *cobra.Command) {
 // run builds the request and its systems from f, and delivers.
 func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	ctx, out := cmd.Context(), cmd.OutOrStdout()
-	if (f.plan == "") != (f.entry == "") {
-		return dl.Result{}, errors.New("deliver: --plan and --entry go together")
+	if (f.plan == "") != (f.planService == "") {
+		return dl.Result{}, errors.New("deliver: --plan and --service go together")
 	}
 	if f.plan != "" {
-		if err := fromPlan(cmd.Flags(), f.plan, f.entry); err != nil {
+		if err := fromPlan(cmd.Flags(), f.plan, f.planService); err != nil {
 			return dl.Result{}, err
 		}
 	}
@@ -231,7 +200,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		}
 	}
 	if r.Service == "" || r.Environment == "" {
-		return dl.Result{}, errors.New("deliver: --service and --environment are needed")
+		return dl.Result{}, errors.New("deliver: --plan and --service, or --deliver-as and --environment")
 	}
 	if f.registry == "" {
 		return dl.Result{}, errors.New("deliver: --registry, or $ARTIFACT_REGISTRY")

@@ -39,9 +39,9 @@ variables:
       aud: $WAAS_API_AUDIENCE
   script:
     - eval "$WAAS_REGISTRY_LOGIN"
-    - waas deliver $WAAS_SECRETS --plan plan.json --entry "$WAAS_ENTRY" --gitops-repo "$WAAS_GITOPS_REPO"
+    - waas deliver $WAAS_SECRETS --plan plan.json --service "$WAAS_PLAN_SERVICE" --gitops-repo "$WAAS_GITOPS_REPO"
       --gitops-host "$WAAS_GITOPS_HOST" --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
-      --dashboard-url "$WAAS_DASHBOARD_URL" --result "waas-results/$WAAS_ENTRY.json"
+      --dashboard-url "$WAAS_DASHBOARD_URL" --result "waas-results/$WAAS_PLAN_SERVICE.json"
   artifacts:
     when: always
     paths: [waas-results/]

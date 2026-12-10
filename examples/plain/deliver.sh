@@ -40,10 +40,10 @@ waas plan $secrets --services-from gitops --services-dir services --catalog serv
 # One delivery per service that changes; each records itself and writes its
 # result, and a failure doesn't stop the others.
 status=0
-for entry in $(jq -r '.services[] | select(.action != "unchanged") | .name' "$work/plan.json"); do
+for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' "$work/plan.json"); do
   # shellcheck disable=SC2086
-  waas deliver $secrets --plan "$work/plan.json" --entry "$entry" --gitops-repo "$GITOPS_REPO" \
-    --gitops-host "$host" --git-user "$user" --result "$work/results/$entry.json" || status=1
+  waas deliver $secrets --plan "$work/plan.json" --service "$service" --gitops-repo "$GITOPS_REPO" \
+    --gitops-host "$host" --git-user "$user" --result "$work/results/$service.json" || status=1
 done
 
 # One notice for the run, when something changed or failed.

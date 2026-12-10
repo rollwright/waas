@@ -27,7 +27,7 @@ func TestGitLabPipeline(t *testing.T) {
 		t.Errorf("include %v", inc)
 	}
 	api := got["deliver api"].(map[string]any)
-	if api["extends"] != ".waas-deliver" || api["variables"].(map[string]any)["WAAS_ENTRY"] != "api" {
+	if api["extends"] != ".waas-deliver" || api["variables"].(map[string]any)["WAAS_PLAN_SERVICE"] != "api" {
 		t.Errorf("deliver api %v", api)
 	}
 	if _, ok := got["deliver storefront"]; !ok {

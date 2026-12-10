@@ -5,7 +5,7 @@
 //
 //	waas validate -f services
 //	waas plan --services-dir services --catalog services --gitops-repo acme/gitops > plan.json
-//	waas deliver --plan plan.json --entry api --gitops-repo acme/gitops --result results/api.json
+//	waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
 //	waas notify --results results
 //
 // A services file is YAML (.yaml, .yml) or JSON (.json), and a path may leave

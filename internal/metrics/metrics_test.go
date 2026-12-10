@@ -126,19 +126,19 @@ func TestLink(t *testing.T) {
 	}
 }
 
-// Fill takes a delivery's result, but not over the fields given.
+// Fill takes a delivery's result.
 func TestFill(t *testing.T) {
 	r := notify.Result{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure",
 		Tag: "build-3", Duration: 61, ServiceType: "backend"}
 	d := Delivery{Status: "success", ServiceType: "nx"}
-	Fill(&d, r, func(f string) bool { return f == "status" })
-	want := Delivery{Service: "api-shop", Environment: "production", Outcome: "built", Status: "success",
+	Fill(&d, r)
+	want := Delivery{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure",
 		ImageTag: "build-3", Duration: 61, ServiceType: "backend"}
 	if d != want {
 		t.Errorf("Fill:\n got %+v\nwant %+v", d, want)
 	}
 	d = Delivery{ServiceType: "nx"}
-	Fill(&d, notify.Result{}, func(string) bool { return false })
+	Fill(&d, notify.Result{})
 	if d.ServiceType != "nx" {
 		t.Errorf("an empty service type in the result changed it: %q", d.ServiceType)
 	}
