@@ -36,7 +36,8 @@ type Config struct {
 	Registry string   `yaml:"registry" json:"registry,omitempty"`
 	Deliver  *Deliver `yaml:"deliver" json:"deliver,omitempty"`
 	Notify   *Notify  `yaml:"notify" json:"notify,omitempty"`
-	// Plan is the plan's file: plan writes it, deliver reads it.
+	// Plan is the plan's file: plan writes it (--output), deliver reads it
+	// (--plan).
 	Plan   string  `yaml:"plan" json:"plan,omitempty"`
 	GitLab *GitLab `yaml:"gitlab" json:"gitlab,omitempty"`
 }
@@ -134,6 +135,8 @@ func (c *Config) settings() []setting {
 		addBool("repository.monorepo", "monorepo", r.Monorepo)
 		add("repository.service", "service", r.Service)
 	}
+	// The plan's file: plan writes it (--output), deliver reads it (--plan).
+	add("plan", "output", c.Plan)
 	add("plan", "plan", c.Plan)
 	if g := c.GitLab; g != nil {
 		add("gitlab.pipeline", "gitlab-pipeline", g.Pipeline)

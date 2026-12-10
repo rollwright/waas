@@ -33,7 +33,7 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `repository.name` | `--repository` | the CI's | the repository delivering, as the catalog names it |
 | `repository.monorepo` | `--monorepo` | `true` | `false`: the repository delivers one service, `repository.service` |
 | `repository.service` | `--service` | the repository's name | the service a polyrepo delivers as |
-| `plan` | `--plan` | stdout | the plan's file: `plan` writes it, `deliver` reads it |
+| `plan` | `plan --output`, `deliver --plan` | stdout | the plan's file: `plan` writes it, `deliver` reads it |
 | `gitlab.pipeline` | `--gitlab-pipeline` | | in GitLab CI/CD, the child pipeline `plan` writes |
 | `gitlab.include` | `--gitlab-include` | `$WAAS_GITLAB_INCLUDE` | the files it includes, defining `.waas-deliver` and `.waas-notify`: URLs, or GitLab include entries as JSON |
 | `gitops.repo` | `--gitops-repo` | | the GitOps repository: owner/name, or a git URL or path |

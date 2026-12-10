@@ -57,7 +57,7 @@ runs:
       run: |
         set -euo pipefail
         waas plan -f "$FILE" --gitops-repo "$GITOPS_REPO" --services-from "$SERVICES_FROM" --offline="$OFFLINE" \
-          --plan "$RUNNER_TEMP/plan.json"
+          --output "$RUNNER_TEMP/plan.json"
 
     - name: Keep the plan
       uses: actions/upload-artifact@v4
