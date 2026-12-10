@@ -121,6 +121,9 @@ jobs:
   # Step 1: Plan
   # -----------------------------
   plan:
+    # Only a push delivers: a pull request's run.
+    # Which pushes deliver is the services file's deliver_on.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       deliver: ${{ steps.plan.outputs.deliver }}
