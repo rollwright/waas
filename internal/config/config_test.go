@@ -149,7 +149,7 @@ func TestApply_RepositoryPlanGitLab(t *testing.T) {
 	fs.String("repository", "", "")
 	fs.Bool("monorepo", true, "")
 	fs.String("service", "", "")
-	fs.String("plan", "", "")
+	fs.String("output", "", "")
 	fs.String("gitlab-pipeline", "", "")
 	fs.StringArray("gitlab-include", nil, "")
 	f := false
@@ -159,7 +159,7 @@ func TestApply_RepositoryPlanGitLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"repository": "shop", "monorepo": "false", "service": "api", "plan": "plan.json", "gitlab-pipeline": "waas-deliveries.yml",
+		"repository": "shop", "monorepo": "false", "service": "api", "output": "plan.json", "gitlab-pipeline": "waas-deliveries.yml",
 	} {
 		if got := value(fs, name); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)

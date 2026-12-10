@@ -38,7 +38,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	var r services.Request
 	var branch, merged string
 	var o onlineFlags
-	var pipeline, from, dir, planFile string
+	var pipeline, from, dir, output string
 	var includes []string
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -141,10 +141,10 @@ and checks both take pushes before any delivery starts.`,
 					return err
 				}
 			}
-			if planFile == "" {
+			if output == "" {
 				return cmdutil.PrintJSON(cmd.OutOrStdout(), p)
 			}
-			return cmdutil.WriteJSON(planFile, p)
+			return cmdutil.WriteJSON(output, p)
 		},
 	}
 	cmdutil.RequestFlags(cmd.Flags(), &r)
@@ -164,7 +164,7 @@ and checks both take pushes before any delivery starts.`,
 	fs.StringVar(&o.commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&o.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
 	fs.BoolVar(&o.insecure, "insecure", false, "allow plain HTTP, for a local registry")
-	fs.StringVar(&planFile, "plan", "", "write the plan to this file, for deliver --plan (default: stdout)")
+	fs.StringVarP(&output, "output", "o", "", "write the plan to this file, for deliver --plan (default: stdout)")
 	fs.StringVar(&pipeline, "gitlab-pipeline", "", "also write a GitLab child pipeline delivering the plan to this file: a job per service that changes, then notify")
 	fs.StringArrayVar(&includes, "gitlab-include", nil, "a file the pipeline includes, defining .waas-deliver and .waas-notify: a URL, or a GitLab include entry as JSON; repeat for more")
 	return cmd

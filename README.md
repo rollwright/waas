@@ -151,7 +151,7 @@ A push runs `waas-plan`, then a child pipeline with a `deliver <name>` job per s
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
-waas plan --services-from gitops --gitops-repo acme/gitops --plan plan.json
+waas plan --services-from gitops --gitops-repo acme/gitops --output plan.json
 for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' plan.json); do
   waas deliver --plan plan.json --service "$service" --gitops-repo acme/gitops --result "results/$service.json"
 done
@@ -173,7 +173,7 @@ Checks a services file, and `waas.yaml` (`-f`, else the working directory's), an
 ## `waas plan`
 
 ```console
-waas plan [-f waas.yaml] [--gitops-repo OWNER/NAME] [--plan plan.json]
+waas plan [-f waas.yaml] [--gitops-repo OWNER/NAME] [-o plan.json]
 ```
 
 Every flag but the run's (`--branch`, `--offline`) can be a field of `waas.yaml` instead ([the reference](docs/reference/waas-file.md)).
@@ -190,10 +190,10 @@ Every flag but the run's (`--branch`, `--offline`) can be a field of `waas.yaml`
 | `--branch` | the CI's | the branch pushed |
 | `--offline` | | plan from the services file alone: no GitOps repository, registry or credentials; every service delivers |
 | `--monorepo=false`, `--service` | | the repository delivers one service, by that name: its entry, or without a services file its name alone |
-| `--plan` | stdout | write the plan to this file |
+| `-o`, `--output` | stdout | write the plan to this file, for `deliver --plan` |
 | `--gitlab-pipeline` | | also write a GitLab child pipeline for the plan to this file |
 
-It prints the plan as JSON, or writes it to `--plan`, and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. [Outputs](docs/reference/outputs.md) lists every one.
+It prints the plan as JSON, or writes it to `--output`, and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. [Outputs](docs/reference/outputs.md) lists every one.
 
 ## `waas deliver`
 
