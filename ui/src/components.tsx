@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import type { Delivery, ServiceSummary, Status, Summary } from "./api";
 import { ago, duration, firstLine, percent, when } from "./format";
 
@@ -51,11 +52,46 @@ function Run({ d }: { d: Delivery }) {
   );
 }
 
-// Current is what each environment runs: one column per environment.
+// Pager moves through total rows, size to a page; it shows nothing when they
+// fit on one.
+export function Pager({ page, size, total, onPage }: { page: number; size: number; total: number; onPage: (p: number) => void }) {
+  if (total <= size) return null;
+  const pages = Math.ceil(total / size);
+  return (
+    <nav className="pager" aria-label="Pages">
+      <span className="muted small">
+        {(page - 1) * size + 1}–{Math.min(page * size, total)} of {total}
+      </span>
+      <button className="link" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        ‹ Previous
+      </button>
+      <span className="muted small">
+        Page {page} of {pages}
+      </span>
+      <button className="link" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        Next ›
+      </button>
+    </nav>
+  );
+}
+
+// usePaged is rows a page at a time, paged here, and the Pager for them. A
+// page past the end, when rows shrink, is the last one.
+function usePaged<T>(rows: T[], size: number): [T[], ReactNode] {
+  const [page, setPage] = useState(1);
+  const shown = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
+  return [rows.slice((shown - 1) * size, shown * size), <Pager page={shown} size={size} total={rows.length} onPage={setPage} />];
+}
+
+// pageSize is how many rows a table shows at once.
+export const pageSize = { current: 10, services: 10, deliveries: 20 };
+
+// Current is what each environment runs: one column per environment, a row
+// per service.
 export function Current({ rows, onService }: { rows: Delivery[]; onService: (s: string) => void }) {
+  const [services, pager] = usePaged([...new Set(rows.map((r) => r.service))].sort(), pageSize.current);
   if (!rows.length) return <p className="empty">Nothing delivered yet.</p>;
   const envs = [...new Set(rows.map((r) => r.environment))].sort();
-  const services = [...new Set(rows.map((r) => r.service))].sort();
   const at = new Map(rows.map((r) => [r.environment + "\u0000" + r.service, r]));
   return (
     <div className="table-wrap">
@@ -97,11 +133,13 @@ export function Current({ rows, onService }: { rows: Delivery[]; onService: (s: 
           ))}
         </tbody>
       </table>
+      {pager}
     </div>
   );
 }
 
 export function Services({ rows, onService }: { rows: ServiceSummary[]; onService: (s: string) => void }) {
+  const [page, pager] = usePaged(rows, pageSize.services);
   if (!rows.length) return <p className="empty">No deliveries in this range.</p>;
   return (
     <div className="table-wrap">
@@ -117,7 +155,7 @@ export function Services({ rows, onService }: { rows: ServiceSummary[]; onServic
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {page.map((r) => (
             <tr key={r.environment + "/" + r.service}>
               <td>
                 <button className="link" onClick={() => onService(r.service)}>
@@ -138,11 +176,14 @@ export function Services({ rows, onService }: { rows: ServiceSummary[]; onServic
           ))}
         </tbody>
       </table>
+      {pager}
     </div>
   );
 }
 
-export function Deliveries({ rows, onService }: { rows: Delivery[]; onService: (s: string) => void }) {
+// Deliveries is a page of deliveries, paged by the API: pager moves through
+// them.
+export function Deliveries({ rows, pager, onService }: { rows: Delivery[]; pager: ReactNode; onService: (s: string) => void }) {
   if (!rows.length) return <p className="empty">No deliveries in this range.</p>;
   return (
     <div className="table-wrap">
@@ -189,6 +230,7 @@ export function Deliveries({ rows, onService }: { rows: Delivery[]; onService: (
           ))}
         </tbody>
       </table>
+      {pager}
     </div>
   );
 }

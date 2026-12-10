@@ -121,6 +121,19 @@ button.link:hover,
 a:hover {
   text-decoration: underline;
 }
+button.link:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+  text-decoration: none;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 10px 10px 2px;
+}
 a {
   color: var(--accent);
   text-decoration: none;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, SignInNeeded, type Delivery, type Filters, type Summary } from "./api";
-import { Current, Deliveries, Services, Stats } from "./components";
+import { Current, Deliveries, Pager, Services, Stats, pageSize } from "./components";
 import { DailyChart } from "./DailyChart";
 
 const ranges = [
@@ -46,14 +46,17 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  // page is the deliveries' page, from 1; a new filter starts it again.
+  const [page, setPage] = useState(1);
   const [current, setCurrent] = useState<Delivery[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async (f: Filters) => {
+  const load = useCallback(async (f: Filters, page: number) => {
     setLoading(true);
     try {
-      const [s, d, c] = await Promise.all([api.summary(f), api.deliveries(f), api.current()]);
+      const size = pageSize.deliveries;
+      const [s, d, c] = await Promise.all([api.summary(f), api.deliveries(f, (page - 1) * size, size), api.current()]);
       setSummary(s);
       setDeliveries(d);
       setCurrent(c);
@@ -68,12 +71,17 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
 
   useEffect(() => {
     writeFilters(filters);
-    load(filters);
-    const id = setInterval(() => load(filters), 30_000);
+    load(filters, page);
+    const id = setInterval(() => load(filters, page), 30_000);
     return () => clearInterval(id);
-  }, [filters, load]);
+  }, [filters, page, load]);
 
-  const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...patch }));
+    setPage(1);
+  };
+  // A table paged here starts again at its first page under new filters.
+  const filterKey = JSON.stringify(filters);
   const environments = [...new Set(current.map((d) => d.environment).concat(summary?.by_service.map((s) => s.environment) ?? []))].sort();
   const services = [...new Set(current.map((d) => d.service).concat(summary?.by_service.map((s) => s.service) ?? []))].sort();
   const currentShown = current.filter(
@@ -90,6 +98,7 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
           onClick={(e) => {
             e.preventDefault();
             setFilters(home);
+            setPage(1);
           }}
         >
           <img src="/favicon.svg" alt="" height="28" />
@@ -151,15 +160,19 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
           <section className="card">
             <h2>Running now</h2>
             <p className="muted small">Each environment's latest successful delivery of each service.</p>
-            <Current rows={currentShown} onService={(service) => set({ service })} />
+            <Current key={filterKey} rows={currentShown} onService={(service) => set({ service })} />
           </section>
           <section className="card">
             <h2>Services</h2>
-            <Services rows={summary.by_service} onService={(service) => set({ service })} />
+            <Services key={filterKey} rows={summary.by_service} onService={(service) => set({ service })} />
           </section>
           <section className="card">
             <h2>Recent deliveries</h2>
-            <Deliveries rows={deliveries} onService={(service) => set({ service })} />
+            <Deliveries
+              rows={deliveries}
+              pager={<Pager page={page} size={pageSize.deliveries} total={summary.total} onPage={setPage} />}
+              onService={(service) => set({ service })}
+            />
           </section>
         </main>
       )}
