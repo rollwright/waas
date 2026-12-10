@@ -1,0 +1,38 @@
+name: 'WaaS Notify'
+description: >-
+  Runs waas notify once after every delivery: one notice for the run, a line for each service, when something
+  changed or failed. Without a webhook, nothing is sent.
+
+inputs:
+  webhook_url:
+    description: 'The Slack incoming webhook. Empty: nothing is sent'
+    required: false
+    default: ''
+  status:
+    description: "How the deliveries ended: the deliver job's result"
+    required: false
+    default: ''
+  mention:
+    description: 'Who the notice calls: @channel, @here, a Slack user or group id, or empty'
+    required: false
+    default: '@channel'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Collect the deliveries' results
+      uses: actions/download-artifact@v4
+      with:
+        pattern: waas-result-*
+        path: ${{ runner.temp }}/waas-results
+
+    - name: Set up the WaaS CLI
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    - name: Notify
+      shell: bash
+      env:
+        SLACK_WEBHOOK_URL: ${{ inputs.webhook_url }}
+        STATUS: ${{ inputs.status }}
+        MENTION: ${{ inputs.mention }}
+      run: waas notify --kind workload --status "$STATUS" --mention "$MENTION" --results "$RUNNER_TEMP/waas-results"

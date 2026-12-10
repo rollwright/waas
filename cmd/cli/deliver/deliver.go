@@ -73,9 +73,9 @@ tests, promotion and signing; a flag given wins. Any CI delivers a plan this
 way, one service per call.
 
 A promotion that can't complete builds instead. The project builds in its
-toolchain's image (see waas build), so only Docker is needed. The GitOps
-repository is cloned from --gitops-repo with $GIT_TOKEN, or --gitops-dir is
-a checkout of it.
+toolchain's image, .NET's SDK or Node of the project's version, so only
+Docker is needed. The GitOps repository is cloned from --gitops-repo with
+$GIT_TOKEN, or --gitops-dir is a checkout of it.
 
 Outputs outcome (unchanged, promoted or built), status
 (success or failure), duration in seconds, image-tag, image and file;
@@ -315,7 +315,7 @@ func target(raw, service, environment string) (gitops.Target, error) {
 	return t, nil
 }
 
-// runner runs the tests as waas test does, reporting to the CI.
+// runner runs the tests, reporting to the CI.
 type runner struct {
 	root, jig, service string
 	toolchain          build.Toolchain

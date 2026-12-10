@@ -23,7 +23,7 @@ runs:
   using: "composite"
   steps:
     # Which waas goes with this action, and whether this job has it already:
-    # the secrets, notify and metrics actions set it up too, so a second call
+    # the plan, deliver and notify actions each set it up, so a second call
     # in the same job reuses the first one's binary (a release's, when its
     # version matches).
     - name: Find waas

@@ -17,7 +17,7 @@
 //	metadata:
 //	  default_environments: [staging, production]
 //	repositories:
-//	  shop: { project_type: nx }
+//	  shop: { project: { type: nx, version: "22" } }
 //	services:
 //	  - { repository: shop, name: web, environments: [staging] }
 package services

@@ -1,5 +1,5 @@
 // Command waas-ui is the WaaS UI: pipelines record their deliveries with
-// it (waas metrics record), and it shows them. See docs/ui.md.
+// it (waas deliver), and it shows them. See docs/ui.md.
 package main
 
 import (

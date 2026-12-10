@@ -1,4 +1,8 @@
-name: GitOps Workflow as a Service (Unified WaaS)
+# Acme's copy of WaaS's workflow, in its GitOps repository
+# (.github/workflows/waas.yml): the organization's defaults, and its own
+# registry sign-in. Every service repository calls it (deliver.yml) and
+# passes nothing; the catalog says what each one delivers.
+name: WaaS
 
 on:
   workflow_call:
@@ -9,117 +13,38 @@ on:
         type: boolean
         default: false
       offline:
-        description: "Plan from the services file alone, without reading the GitOps repository or checking the registry: every service delivers"
+        description: 'Plan from the services file alone, without reading the GitOps repository or checking the registry: every service delivers'
         required: false
         type: boolean
         default: false
-      project_type:
-        description: 'Project type (dotnet, nx, node, python, generic, etc). A service in the services file can set its own "project_type"'
-        required: false
-        type: string
-        default: 'generic'
-      dotnet_version:
-        description: '.Net version. A service in the services file can set its own in "version": {"dotnet": ...}'
-        required: false
-        type: string
-        default: '9.0.x'
-      node_version:
-        description: 'Node.js version. A service in the services file can set its own in "version": {"node": ...}'
-        required: false
-        type: string
-        default: '22.14.x'
-      service_type:
-        description: 'Service type (frontend or backend). A service in the services file can set its own "service_type"'
-        required: false
-        default: 'unknown'
-        type: string
-      services_file:
-        description: 'Services file (YAML or JSON). The extension may be left off: the one of .yaml, .yml or .json that exists is read'
-        required: false
-        type: string
-        default: '${{ github.event.repository.name }}'
-      services_catalog:
-        description: >-
-          Shared services file (YAML or JSON, the extension optional), in services_dir. A repository without its own services file is looked up here by its
-          name: one entry delivers as a polyrepo under the entry's "name", several as a monorepo, and each entry
-          carries its build options, so the calling workflow needs no inputs.
-        required: false
-        type: string
-        default: 'services'
-      services_dir:
-        description: 'Directory containing service files'
-        required: false
-        type: string
-        default: '.github/workflows/services'
-      load_default:
-        description: 'Decide to load from default service_dir or custom one'
-        required: false
-        type: boolean
-        default: true
-      gitops_repo:
-        description: 'GitOps repository URL'
-        required: false
-        type: string
-        default: 'acme/gitops.git'
-      git_ref:
-        description: 'The GitOps branch to use'
-        required: false
-        type: string
-        default: 'main'
-      dockerfile:
-        description: 'Dockerfile path for image building. A service in the services file can set its own "dockerfile"'
-        required: false
-        type: string
-        default: 'Dockerfile'
-      docker_target:
-        description: 'Dockerfile stage to build (--target). Empty builds the last stage. A service in the services file can set its own "docker_target"'
-        required: false
-        type: string
-        default: ''
-      github_packages:
-        description: >-
-          Give the restore and the image build read access to the organisation's GitHub Packages, with the caller's
-          GITHUB_TOKEN (grant "packages: read" in the calling job). The image build gets the build secrets
-          "github_token" and "nuget_auth" (NuGet's credential format).
-        required: false
-        type: boolean
-        default: false
-      nuget_sources:
-        description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds (with github_packages)'
-        required: false
-        type: string
-        default: ''
       promote:
-        description: >-
-          Production deliveries promote staging's image when it is the code being merged, instead of building it again.
-          A service in the services file can set "promote": false
+        description: 'false: always build, never promote the image staging runs'
         required: false
         type: boolean
         default: true
       monorepo:
-        description: 'Monorepo identifier'
+        description: 'false: the repository delivers one service, named service'
         required: false
         type: boolean
         default: true
       service:
-        description: 'Service name for a polyrepo: its entry in the services file, if it has one, and the name it delivers as'
+        description: 'The service a polyrepo delivers as'
         required: false
         type: string
         default: ${{ github.event.repository.name }}
-      dashboard_url:
-        description: "Link to a deployment in Argo CD, {environment} replaced; shown in the run's summary"
-        required: false
-        type: string
-        default: 'https://argocd.acme.dev/applications/argocd/{app}-{environment}'
+
+env:
+  GITOPS_REPO: acme/gitops
+  # Where the images go, and Google's Workload Identity: variables, not secrets.
+  REGISTRY: europe-docker.pkg.dev
+  WORKLOAD_IDENTITY_PROVIDER: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+  WORKLOAD_SA_EMAIL: ${{ vars.WORKLOAD_SA_EMAIL }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  # -----------------------------
-  # Step 1: Plan
-  # -----------------------------
   plan:
     # Only a push delivers: a pull request's run.
     # Which pushes deliver is the services file's deliver_on.
@@ -128,118 +53,86 @@ jobs:
     outputs:
       deliver: ${{ steps.plan.outputs.deliver }}
       environment: ${{ steps.plan.outputs.environment }}
-      domain: ${{ steps.plan.outputs.domain }}
-      config: ${{ steps.plan.outputs.config }}
       matrix: ${{ steps.plan.outputs.matrix }}
-      promote_from_environment: ${{ steps.plan.outputs.promote_from_environment }}
-      promote_from_domain: ${{ steps.plan.outputs.promote_from_domain }}
-      signing_key: ${{ steps.plan.outputs.signing_key }}
-      signing_keyless: ${{ steps.plan.outputs.signing_keyless }}
-      signing_identity: ${{ steps.plan.outputs.signing_identity }}
-      signing_issuer: ${{ steps.plan.outputs.signing_issuer }}
-    steps:      
+    steps:
+      # The plan checks the registry takes the pushes: it signs in as the
+      # deliveries do.
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.WORKLOAD_SA_EMAIL }}
+          token_format: access_token
+
+      - name: Sign in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.google.outputs.access_token }}
+
       - name: Plan
         id: plan
-        uses: rollwright/waas/workflow-templates/workload/waas/plan@v0
+        uses: rollwright/waas/workflow-templates/workload/waas/plan@main
         with:
+          gitops_repo: ${{ env.GITOPS_REPO }}
+          services_dir: .github/workflows/services
           monorepo: ${{ inputs.monorepo }}
           service: ${{ inputs.service }}
-          services_file: ${{ inputs.services_file }}
-          catalog_file: ${{ inputs.services_catalog }}
-          services_dir: ${{ inputs.services_dir }}
-          load_default: ${{ inputs.load_default }}
           offline: ${{ inputs.offline }}
-          gitops_repo: ${{ inputs.gitops_repo }}
-          git_ref: ${{ inputs.git_ref }}
-          project_type: ${{ inputs.project_type }}
+          secrets_from: vault
           vault_addr: ${{ secrets.VAULT_ADDR }}
           vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
+          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
 
-  # --------------------------
-  # Step 2: Dynamic Delivery
-  # --------------------------
   deliver:
     name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
     needs: [plan]
+    if: inputs.dry-run == false && needs.plan.outputs.deliver == 'true'
     environment: ${{ needs.plan.outputs.environment }}
     runs-on: ubuntu-latest
-    if: inputs.dry-run == false && needs.plan.outputs.deliver == 'true'
-    env:
-      PROJECT_TYPE: ${{ matrix.service.project_type || inputs.project_type }}
-      SERVICE_TYPE: ${{ matrix.service.service_type || inputs.service_type }}
-      DOTNET_VERSION: ${{ matrix.service.version.dotnet || inputs.dotnet_version }}
-      NODE_VERSION: ${{ matrix.service.version.node || inputs.node_version }}
-      CONFIG: ${{ needs.plan.outputs.config }}
-      DIRECTORY: ${{ matrix.service.directory }}
-      DOMAIN: ${{ needs.plan.outputs.domain }}
-      ENVIRONMENT: ${{ needs.plan.outputs.environment }}
-      SERVICE: ${{ matrix.service.name }}
-      NX_PROJECT: ${{ matrix.service.nx_project || matrix.service.name }}
     strategy:
       matrix:
         service: ${{ fromJson(needs.plan.outputs.matrix) }}
       fail-fast: false
-    outputs:
-      duration: ${{ steps.deliver.outputs.duration }}
-      no-changes: ${{ steps.deliver.outputs.no-changes }}
-      environment: ${{ env.ENVIRONMENT }}
-      service: ${{ env.SERVICE }}
     steps:
-      - name: Deliver ${{ env.SERVICE }} to ${{ env.ENVIRONMENT }}
-        id: deliver
-        uses: rollwright/waas/workflow-templates/workload/waas/deliver@v0
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@v2
         with:
-          build_configuration: ${{ env.CONFIG }}
-          environment: ${{ env.ENVIRONMENT }}
-          directory: ${{ env.DIRECTORY}}
-          dotnet_version: ${{ env.DOTNET_VERSION }}
-          node_version: ${{ env.NODE_VERSION }}
-          dockerfile: ${{ matrix.service.dockerfile || inputs.dockerfile }}
-          docker_target: ${{ matrix.service.docker_target || inputs.docker_target }}
-          nx_project: ${{ env.NX_PROJECT }}
-          gitops_repo: ${{ inputs.gitops_repo }}
-          git_ref: ${{ inputs.git_ref }}
-          project_type: ${{ env.PROJECT_TYPE }}
-          service: ${{ matrix.service.delivery_name }}
-          preflighted: ${{ matrix.service.preflight == true }}
-          planned: ${{ matrix.service.action && toJSON(matrix.service) || '' }}
-          service_type: ${{ env.SERVICE_TYPE }}
-          dashboard_url: ${{ inputs.dashboard_url }}
-          signing_key: ${{ needs.plan.outputs.signing_key }}
-          signing_keyless: ${{ needs.plan.outputs.signing_keyless }}
-          signing_identity: ${{ needs.plan.outputs.signing_identity }}
-          signing_issuer: ${{ needs.plan.outputs.signing_issuer }}
-          github_packages: ${{ inputs.github_packages }}
-          nuget_sources: ${{ inputs.nuget_sources }}
-          promote: ${{ inputs.promote && matrix.service.promote != false }}
-          promote_from_service: ${{ matrix.service.delivery_name_from || '' }}
-          promote_from_environment: ${{ needs.plan.outputs.promote_from_environment }}
-          gitops: ${{ matrix.service.gitops && toJSON(matrix.service.gitops) || '' }}
-          promote_from_gitops: ${{ matrix.service.gitops_from && toJSON(matrix.service.gitops_from) || '' }}
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.WORKLOAD_SA_EMAIL }}
+          token_format: access_token
+
+      - name: Sign in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.google.outputs.access_token }}
+
+      - name: Deliver ${{ matrix.service.name }}
+        uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
+        with:
+          entry: ${{ matrix.service.name }}
+          gitops_repo: ${{ env.GITOPS_REPO }}
+          promote: ${{ inputs.promote }}
+          dashboard_url: 'https://argocd.acme.dev/applications/argocd/{app}-{environment}'
+          secrets_from: vault
           vault_addr: ${{ secrets.VAULT_ADDR }}
           vault_role: ${{ secrets.VAULT_ROLE }}
-          vault_secret_path: ${{ secrets.VAULT_SECRET_PATH }}
+          vault_path: ${{ secrets.VAULT_SECRET_PATH }}
 
-  # ----------------------------
-  # Step 3: Slack Notification
-  # ----------------------------
+  # One notice for the run, from every service's result: sent when a delivery
+  # changed something or failed.
   notify:
     needs: [plan, deliver]
-    name: notify-slack
     runs-on: ubuntu-latest
-    if: >
-      always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' &&
-      github.event_name != 'pull_request' && 
-      needs.deliver.outputs.no-changes != 'true' 
+    if: always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' && needs.deliver.result != 'skipped'
     steps:
-      - name: Notify Slack
-        id: slack-notify
-        uses: rollwright/waas/workflow-templates/shared/slack-notify@v0
+      - name: Notify
+        uses: rollwright/waas/workflow-templates/workload/waas/notify@main
         with:
-          workflow_type: workload
-          service: ${{ github.event.repository.name }}
-          environment: ${{ needs.deliver.outputs.environment }}
-          status: ${{ needs.deliver.result }}
-          needs_result: ${{ needs.deliver.result }}
           webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          status: ${{ needs.deliver.result }}

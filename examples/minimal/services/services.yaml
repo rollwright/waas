@@ -15,15 +15,11 @@ metadata:
 
 repositories:
   shop-web:
-    project_type: nx
+    project: { type: nx, version: "22.x" }
     service_type: frontend
-    version:
-      node: "22.x"
   shop-api:
-    project_type: dotnet
+    project: { type: dotnet, version: "9.0.x" }
     service_type: backend
-    version:
-      dotnet: "9.0.x"
     branches:
       develop: staging
       main: production

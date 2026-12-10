@@ -1,5 +1,5 @@
 // Package store keeps the deliveries the WaaS UI shows: one Record per
-// service delivered, as waas metrics record sent it, with who wrote it.
+// service delivered, as waas deliver sent it, with who wrote it.
 package store
 
 import (

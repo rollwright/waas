@@ -1,344 +1,136 @@
 name: 'WaaS Deliver'
-description: 'Delivers workload to multiple configured environments'
+description: >-
+  Runs waas deliver for one service of the plan (the artifact waas-plan): its tests, its build in the project's
+  toolchain image, the push and signature, and the GitOps write, or the promotion of the image the environment
+  before runs. The result is kept as the artifact waas-result-<entry>, for the run's one notice. Sign in to the
+  registry before this step.
+
 inputs:
-  service:
-    description: 'Service name'
-    required: true
-  service_type:
-    description: 'Service type'
-    required: false
-    default: 'unknown'
-  directory:
-    description: 'Service directory to build'
-    required: true
-  dockerfile:
-    description: 'Path to Dockerfile'
-    required: false
-    default: 'Dockerfile'
-  docker_target:
-    description: 'Dockerfile stage to build (--target). Empty builds the last stage'
-    required: false
-    default: ''
-  project_type:
-    description: 'Project type'
-    required: false
-    default: 'generic'
-  project_list:
-    description: 'List of projects to build'
-    required: false
-    default: '("generic" "dotnet" ".net" "nx" "node" "python" "java")'
-  build_configuration:
-    description: 'Build Configuration to use for .NET project'
-    required: false
-    default: 'Release'
-  dotnet_version:
-    description: '.NET version'
-    required: false
-  nx_project:
-    description: 'Name of the Nx project to build (use "all" to build everything)'
-    required: false
-  node_version:
-    description: 'Node.js version'
-    required: false
-  environment:
-    description: 'Environment to update (development, staging, production)'
+  entry:
+    description: "The service's name in the plan"
     required: true
   gitops_repo:
-    description: 'GitOps repository URL'
-    required: false
-    default: 'rollwright/products.git'
+    description: 'The GitOps repository, owner/name or a git URL'
+    required: true
   git_ref:
-    description: 'The GitOps branch to use'
+    description: 'The GitOps branch'
     required: false
     default: 'main'
-  vault_addr:
-    description: 'Vault address. Empty: the secrets come from gcp_project, else from the job environment'
+  promote:
+    description: "'false': always build, never promote the image the environment before runs"
     required: false
-    default: ''
-  vault_role:
-    description: 'Vault role'
-    required: false
-    default: ''
-  vault_secret_path:
-    description: 'Vault secret path'
-    required: false
-    default: ''
-  gcp_project:
-    description: "A Google Cloud project whose Secret Manager holds the secrets, when vault_addr is empty"
-    required: false
-    default: ''
-  secret_names:
-    description: 'Comma-separated names the delivery loads. Empty: ARTIFACT_REGISTRY, GIT_TOKEN, the Workload Identity settings and the WaaS API'
+    default: 'true'
+  dashboard_url:
+    description: "A link to the delivery in the GitOps controller, for the run's summary; {environment} and {app} are filled in"
     required: false
     default: ''
   github_packages:
-    description: >-
-      Give the restore and the image build read access to GitHub Packages with the workflow's GITHUB_TOKEN
-      (the caller grants "packages: read"). The image build gets the build secrets "github_token" and "nuget_auth".
+    description: "'true': the restore and the image build read GitHub Packages with the job's token (grant packages: read)"
     required: false
     default: 'false'
   nuget_sources:
-    description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds (with github_packages)'
-    required: false
-    default: ''
-  promote:
-    description: >-
-      Promote the source environment's image (promote_from_service) instead of building, when it is the code being
-      delivered. On by default. Images must take their settings at runtime (the frontends generate theirs at start).
-    required: false
-    default: 'true'
-  promote_from_service:
-    description: "The service's values key in the source environment (e.g. api-staging). Empty: always build"
-    required: false
-    default: ''
-  promote_from_environment:
-    description: 'The source environment (e.g. staging)'
-    required: false
-    default: ''
-  gitops:
-    description: >-
-      Where the image is written in the GitOps repository, as JSON: the service's "gitops" from waas plan. Empty: the
-      tag alone at services.<service>.tag, in the one file under environment/<environment> that holds it
-    required: false
-    default: ''
-  promote_from_gitops:
-    description: "Where the image is read in promote_from_environment, as JSON: the service's \"gitops_from\" from waas plan. Empty: the default"
-    required: false
-    default: ''
-
-  dashboard_url:
-    description: "Link to the delivery in the GitOps controller (e.g. Argo CD); {environment} and {app} (the values file the service is in, environment/<environment>/<app>.yaml) are filled in. Empty: no link"
-    required: false
-    default: ''
-  tests:
-    description: >-
-      The service's tests as JSON, its plan entry's "tests". pre_build tests run before the build, post_build
-      tests on the built image before it is pushed. Empty: none
+    description: 'Comma-separated nuget.config source keys that are GitHub Packages feeds, with github_packages'
     required: false
     default: ''
   jig_version:
-    description: "The jig release for jig tests, such as v0.1.0. Empty: the latest"
+    description: "The jig release for the service's jig tests, such as v0.1.0. Empty: the latest"
     required: false
     default: ''
-  signing_key:
-    description: 'A cosign key reference to sign images with (gcpkms://...). Empty, and signing_keyless not true: not signed'
+  secrets_from:
+    description: 'Load GIT_TOKEN and ARTIFACT_REGISTRY (and where deliveries are recorded) first: env, vault or gcp. Empty: the job environment as it is'
     required: false
     default: ''
-  signing_keyless:
-    description: "'true': sign keyless with the workflow's GitHub identity"
+  vault_addr:
+    description: "Vault's address, for secrets_from vault"
     required: false
     default: ''
-  signing_identity:
-    description: "Keyless signing: a regular expression of the workflow identities trusted to sign"
+  vault_role:
+    description: 'The Vault JWT role, signed in with the job OIDC token'
     required: false
     default: ''
-  signing_issuer:
-    description: 'Keyless signing: the OIDC issuer'
-    required: false
-    default: 'https://token.actions.githubusercontent.com'
-  preflighted:
-    description: >-
-      'true' when the plan checked this service's pushes (its matrix entry's "preflight"): the delivery skips the
-      preflight. Empty: it checks them itself
+  vault_path:
+    description: 'The Vault secret holding the names as keys: secret/data/<name> for KV 2'
     required: false
     default: ''
-  planned:
-    description: >-
-      What an online plan decided for this service, as JSON: its matrix entry. The delivery does that, and fails when
-      the plan is stale (the values or the environment before changed since). Empty: it decides itself
+  gcp_project:
+    description: "The Google Cloud project whose Secret Manager holds the secrets, for secrets_from gcp"
     required: false
     default: ''
 
 outputs:
-  duration:
-    description: 'How long the delivery took, in seconds'
-    value: ${{ steps.deliver.outputs.duration || steps.decide.outputs.duration }}
-  no-changes:
-    description: "'true' when the values already held this run's image"
-    value: ${{ steps.decide.outputs.no-changes || 'false' }}
-  promoted:
-    description: "'true' when the source environment's image was promoted instead of built"
-    value: ${{ steps.decide.outputs.promoted || 'false' }}
-  build-status:
-    description: "'success' or 'failure'"
-    value: ${{ steps.deliver.outputs.status || steps.decide.outputs.status }}
+  outcome:
+    description: 'unchanged, promoted or built'
+    value: ${{ steps.deliver.outputs.outcome }}
   status:
     description: "'success' or 'failure'"
-    value: ${{ steps.deliver.outputs.status || steps.decide.outputs.status }}
+    value: ${{ steps.deliver.outputs.status }}
 
 runs:
   using: "composite"
   steps:
-    # From Vault, Secret Manager or the job environment: every name the
-    # deliver reads must be there, or it fails here listing them.
-    - name: Load secrets
-      id: secretdata
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
-      with:
-        names: ${{ inputs.secret_names }}
-        vault_addr: ${{ inputs.vault_addr }}
-        vault_role: ${{ inputs.vault_role }}
-        vault_secret_path: ${{ inputs.vault_secret_path }}
-        gcp_project: ${{ inputs.gcp_project }}
-
-    - name: Validate project type
-      shell: bash
-      env:
-        PROJECT_TYPE: ${{ inputs.project_type }}
-        SUPPORTED_TYPES: ${{ inputs.project_list }}
-      run: |
-        type=$(echo "$PROJECT_TYPE" | tr '[:upper:]' '[:lower:]')
-        eval "supported=${SUPPORTED_TYPES}"
-        if [[ ! " ${supported[*]} " =~ " ${type} " ]]; then
-          echo "::error::Unsupported project type: $PROJECT_TYPE (supported: ${supported[*]})"
-          echo "## ❌ Unsupported project type: $PROJECT_TYPE" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-        fi
-
-    # Checked out before signing in: checkout cleans the workspace, and the
-    # Google credentials file lives there. Done after, the build's registry
-    # login finds no credentials.
     - name: Checkout Repository
       uses: actions/checkout@v5
 
-    - name: Authenticate with Google Cloud
-      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
+    - name: Set up the WaaS CLI
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+
+    - name: Get the plan
+      uses: actions/download-artifact@v4
       with:
-        registry: ${{ env.ARTIFACT_REGISTRY }}
+        name: waas-plan
+        path: ${{ runner.temp }}/waas-plan
 
-    # waas deliver runs twice: this first call promotes, or stops when the
-    # values hold this run's image already, before any toolchain is set up.
-    # Its arguments are kept for the second call, which builds.
-    - name: Promote, or decide to build
-      id: decide
-      shell: bash
-      env:
-        SERVICE: ${{ inputs.service }}
-        ENVIRONMENT: ${{ inputs.environment }}
-        GITOPS: ${{ inputs.gitops }}
-        GITOPS_REPO: ${{ inputs.gitops_repo }}
-        GIT_REF: ${{ inputs.git_ref }}
-        PROMOTE: ${{ inputs.promote == 'true' && inputs.promote_from_service != '' && inputs.promote_from_environment != '' }}
-        FROM_SERVICE: ${{ inputs.promote_from_service }}
-        FROM_ENVIRONMENT: ${{ inputs.promote_from_environment }}
-        FROM_GITOPS: ${{ inputs.promote_from_gitops }}
-        PROJECT_TYPE: ${{ inputs.project_type }}
-        DIRECTORY: ${{ inputs.directory }}
-        NX_PROJECT: ${{ inputs.nx_project }}
-        BUILD_CONFIGURATION: ${{ inputs.build_configuration }}
-        DOCKERFILE: ${{ inputs.dockerfile }}
-        DOCKER_TARGET: ${{ inputs.docker_target }}
-        GITHUB_PACKAGES: ${{ inputs.github_packages }}
-        NUGET_SOURCES: ${{ inputs.nuget_sources }}
-        PACKAGE_USER: ${{ github.actor }}
-        TESTS: ${{ inputs.tests }}
-        SIGNING_KEY: ${{ inputs.signing_key }}
-        SIGNING_KEYLESS: ${{ inputs.signing_keyless == 'true' }}
-        SIGNING_IDENTITY: ${{ inputs.signing_identity }}
-        SIGNING_ISSUER: ${{ inputs.signing_issuer }}
-        DASHBOARD_URL: ${{ inputs.dashboard_url }}
-        PREFLIGHTED: ${{ inputs.preflighted == 'true' }}
-        PLANNED: ${{ inputs.planned }}
-        WAAS_GITHUB_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        args=(--service "$SERVICE" --environment "$ENVIRONMENT" --gitops "$GITOPS"
-          --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF"
-          --type "$PROJECT_TYPE" --directory "$DIRECTORY" --nx-project "$NX_PROJECT" --configuration "$BUILD_CONFIGURATION"
-          --dockerfile "$DOCKERFILE" --docker-target "$DOCKER_TARGET" --tests "$TESTS"
-          --signing-key "$SIGNING_KEY" --signing-keyless="$SIGNING_KEYLESS"
-          --signing-identity "$SIGNING_IDENTITY" --signing-issuer "$SIGNING_ISSUER"
-          --dashboard-url "$DASHBOARD_URL" --result "$RUNNER_TEMP/waas-result/result.json")
-        [[ "$PREFLIGHTED" == "true" ]] && args+=(--preflight=false)
-        [[ -n "$PLANNED" ]] && args+=(--planned "$PLANNED")
-        mkdir -p "$RUNNER_TEMP/waas-result"
-        if [[ "$PROMOTE" == "true" ]]; then
-          args+=(--promote-from-service "$FROM_SERVICE" --promote-from-environment "$FROM_ENVIRONMENT"
-            --promote-from-gitops "$FROM_GITOPS")
-        fi
-        # GitHub Packages: credentials for the NuGet sources and two build
-        # secrets, github_token and nuget_auth; never build arguments.
-        if [[ "$GITHUB_PACKAGES" == "true" ]]; then
-          args+=(--nuget-source "$NUGET_SOURCES" --package-user "$PACKAGE_USER"
-            --secret id=github_token,env=WAAS_PACKAGE_TOKEN --secret id=nuget_auth,env=NUGET_AUTH)
-        fi
-        printf '%s\0' "${args[@]}" > "$RUNNER_TEMP/waas-deliver-args"
-        waas deliver "${args[@]}" --until decide
-
-    # The toolchain the build needs, only when there is one to run.
-    - name: Setup .NET
-      if: steps.decide.outputs.needs-build == 'true' && (inputs.project_type == 'dotnet' || inputs.project_type == '.net')
-      uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: ${{ inputs.dotnet_version }}
-
-    - name: Setup Node.js
-      if: steps.decide.outputs.needs-build == 'true' && inputs.project_type == 'nx'
-      uses: actions/setup-node@v6.3.0
-      with:
-        node-version: ${{ inputs.node_version }}
-        cache: 'npm'
-
+    # jig runs the service's jig tests, when it has any.
     - name: Set up jig
-      if: steps.decide.outputs.needs-build == 'true' && join(fromJSON(inputs.tests || '[]').*.jig, '') != ''
       shell: bash
       env:
+        ENTRY: ${{ inputs.entry }}
         JIG_VERSION: ${{ inputs.jig_version }}
         JIG_INSTALL_DIR: ${{ runner.temp }}/jig-bin
         JIG_REQUIRE_SIGNATURE: 'true'
       run: |
         set -euo pipefail
-        curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
-        echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
+        if jq -e --arg e "$ENTRY" '.services[] | select(.name == $e) | .tests[]? | select(.jig)' \
+            "$RUNNER_TEMP/waas-plan/plan.json" > /dev/null; then
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
+          echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
+        fi
 
     - name: Set up Docker Buildx
-      if: steps.decide.outputs.needs-build == 'true'
       uses: docker/setup-buildx-action@v4.0.0
-      with:
-        driver-opts: |
-          image=moby/buildkit:buildx-stable-1
       continue-on-error: true   # without buildx, waas builds with docker build
 
-    # Preflight (unless the plan checked it), the pre_build tests, the project and image builds, the
-    # post_build tests, the push, signing, and the GitOps write.
-    - name: Build and deliver
+    - name: Deliver
       id: deliver
-      if: steps.decide.outputs.needs-build == 'true'
       shell: bash
       env:
+        ENTRY: ${{ inputs.entry }}
+        GITOPS_REPO: ${{ inputs.gitops_repo }}
+        GIT_REF: ${{ inputs.git_ref }}
+        PROMOTE: ${{ inputs.promote }}
+        DASHBOARD_URL: ${{ inputs.dashboard_url }}
+        GITHUB_PACKAGES: ${{ inputs.github_packages }}
+        NUGET_SOURCES: ${{ inputs.nuget_sources }}
+        SECRETS_FROM: ${{ inputs.secrets_from }}
+        VAULT_ADDR: ${{ inputs.vault_addr }}
+        VAULT_ROLE: ${{ inputs.vault_role }}
+        VAULT_PATH: ${{ inputs.vault_path }}
+        GCP_PROJECT: ${{ inputs.gcp_project }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
-        WAAS_PACKAGE_TOKEN: ${{ github.token }}
-        NUGET_AUTH: ${{ inputs.github_packages == 'true' && format('Username={0};Password={1}', github.actor, github.token) || '' }}
+        WAAS_PACKAGE_TOKEN: ${{ inputs.github_packages == 'true' && github.token || '' }}
       run: |
         set -euo pipefail
-        mapfile -d '' args < "$RUNNER_TEMP/waas-deliver-args"
-        waas deliver "${args[@]}"
+        waas deliver --plan "$RUNNER_TEMP/waas-plan/plan.json" --entry "$ENTRY" \
+          --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" --promote="$PROMOTE" --dashboard-url "$DASHBOARD_URL" \
+          --github-packages="$GITHUB_PACKAGES" --nuget-source "$NUGET_SOURCES" \
+          --secrets-from "$SECRETS_FROM" --vault-addr "$VAULT_ADDR" --vault-role "$VAULT_ROLE" --vault-path "$VAULT_PATH" \
+          --gcp-project "$GCP_PROJECT" --result "$RUNNER_TEMP/waas-result/result.json"
 
-    - name: Collect Metrics for ${{ inputs.service }}
-      id: collect-metrics
-      if: always() && steps.decide.outputs.no-changes != 'true' && steps.decide.outputs.outcome != ''
-      uses: rollwright/waas/workflow-templates/workload/utils/collect-metrics@main
-      with:
-        service: ${{ inputs.service }}
-        service_type: ${{ inputs.service_type }}
-        environment: ${{ inputs.environment }}
-        status: ${{ steps.deliver.outputs.status || steps.decide.outputs.status }}
-        duration: ${{ steps.deliver.outputs.duration || steps.decide.outputs.duration }}
-        image_tag: ${{ steps.deliver.outputs.image-tag || steps.decide.outputs.image-tag }}
-        waas_api_url: ${{ env.WAAS_API_URL }}
-        waas_metrics_url: ${{ env.WAAS_METRICS_URL }}
-        waas_metrics_link: ${{ env.WAAS_METRICS_LINK }}
-        waas_api_key: ${{ env.WAAS_API_KEY }}
-        result: ${{ runner.temp }}/waas-result/result.json
-      continue-on-error: true
-
-    # How this service's delivery ended, for the run's one notice (waas notify
-    # --results): the notify job downloads every waas-result-* artifact.
     - name: Keep the result
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: waas-result-${{ inputs.environment }}-${{ inputs.service }}
+        name: waas-result-${{ inputs.entry }}
         path: ${{ runner.temp }}/waas-result/result.json
         if-no-files-found: ignore
         retention-days: 1

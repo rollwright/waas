@@ -46,8 +46,9 @@ cat <<EOF
 
 The WaaS UI: http://localhost:$port
 Its key for this run: $key
-Record a delivery:
-  WAAS_API_URL=http://localhost:$port WAAS_API_KEY=$key waas metrics record --service api-staging --environment staging --status success
+Record a delivery, as waas deliver does:
+  curl -X POST -H "Authorization: Bearer $key" -H 'Content-Type: application/json' http://localhost:$port/api/record \\
+    -d '{"service":"api-staging","environment":"staging","status":"success"}'
 
 EOF
 wait "$ui"

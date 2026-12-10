@@ -29,7 +29,7 @@ const (
 	CommitMessage = "WAAS_COMMIT_MESSAGE"
 )
 
-// What a delivery is given: the secrets waas secrets load provides.
+// What a plan and a delivery are given: the secrets --secrets-from loads.
 const (
 	// ArtifactRegistry is where images go, registry/path: the service's
 	// image is <it>/<service>.
