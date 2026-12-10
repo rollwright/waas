@@ -176,7 +176,7 @@ runs:
     # The services file first: reading the GitOps one needs GIT_TOKEN alone.
     - name: Load the services file's token
       if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@v0.8.0
       with:
         names: GIT_TOKEN
         vault_addr: ${{ inputs.vault_addr }}
@@ -211,7 +211,7 @@ runs:
         echo "[INFO] - 📝 File: $SERVICES_FILE"
 
     - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/workflow-templates/shared/setup-waas@v0.8.0
 
     # Whether this push delivers at all, before anything costly: the branch's
     # environment and its deliver_on. See "waas trigger -h".
@@ -238,7 +238,7 @@ runs:
     # is missing.
     - name: Load secrets
       if: steps.trigger.outputs.deliver == 'true' && inputs.offline != 'true'
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
+      uses: rollwright/waas/workflow-templates/shared/secrets@v0.8.0
       with:
         names: ${{ inputs.secret_names }}
         vault_addr: ${{ inputs.vault_addr }}
@@ -249,7 +249,7 @@ runs:
     # After the checkouts, which clean the workspace the credentials are in.
     - name: Authenticate with Google Cloud
       if: steps.trigger.outputs.deliver == 'true' && inputs.offline != 'true'
-      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
+      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@v0.8.0
       with:
         registry: ${{ env.ARTIFACT_REGISTRY }}
 

@@ -20,9 +20,9 @@
 
 variables:
   # Where WaaS comes from: install.sh and gitlab/deliver.yml are read here.
-  WAAS_SOURCE: https://raw.githubusercontent.com/rollwright/waas/main
+  WAAS_SOURCE: https://raw.githubusercontent.com/rollwright/waas/v0.8.0
   # The waas release, such as v1.2.3.
-  WAAS_VERSION: latest
+  WAAS_VERSION: v0.8.0
   # The image the plan and notify jobs run in; it needs sh, or apk to add
   # curl, git and cosign.
   WAAS_IMAGE: docker:cli
