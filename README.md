@@ -21,7 +21,7 @@ It all runs in your CI, where the code lives: no servers to run, no access to yo
 WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
 
 ```console
-waas plan --services-from gitops --gitops-repo acme/gitops > plan.json
+waas plan --services-from gitops --gitops-repo acme/gitops -o plan.json
 waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
 waas notify --results results                                     # optional
 ```
