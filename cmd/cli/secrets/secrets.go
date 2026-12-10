@@ -3,7 +3,7 @@
 package secrets
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -55,19 +55,12 @@ Values are never logged.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := getCI()
-			var src secrets.Source
-			where := from
-			switch from {
-			case "env":
-				src, where = secrets.Env{}, "the environment"
-			case "vault":
-				v.Token = env.Get(env.VaultToken, "")
-				v.JWT = func(ctx context.Context) (string, error) { return c.IDToken(ctx, audience) }
-				src, where = v, "Vault's "+v.Path
-			case "gcp":
-				src, where = g, "Secret Manager in "+g.Project
-			default:
-				return fmt.Errorf("--from %q: use env, vault or gcp", from)
+			if from == "" {
+				return errors.New("--from \"\": use env, vault or gcp")
+			}
+			src, where, err := secrets.From{Kind: from, Vault: v, Audience: audience, GCP: g}.Source(c)
+			if err != nil {
+				return err
 			}
 			values, err := secrets.Load(cmd.Context(), src, where, names, optional)
 			if err != nil {

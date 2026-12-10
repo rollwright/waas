@@ -13,14 +13,12 @@ import (
 	"strings"
 )
 
-// Deliver are the names a delivery needs, unless the caller names others: where
-// images go, the GitOps token, and Google's Workload Identity.
+// Deliver are the names a plan and a delivery need, unless the caller names
+// others: where images go, and the GitOps token. Signing in to the registry
+// is the caller's, before WaaS runs.
 var Deliver = []string{
 	"ARTIFACT_REGISTRY",
 	"GIT_TOKEN",
-	"GKE_PROJECT",
-	"WORKLOAD_SA_EMAIL",
-	"WORKLOAD_IDENTITY_PROVIDER",
 }
 
 // Report are the names a delivery reads when they're there: where its record

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	clibuild "github.com/rollwright/waas/cmd/cli/build"
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/cmd/cli/promote"
 	"github.com/rollwright/waas/cmd/cli/test"
 	"github.com/rollwright/waas/internal/build"
@@ -23,6 +24,7 @@ import (
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/notify"
 	"github.com/rollwright/waas/internal/registry"
+	"github.com/rollwright/waas/internal/secrets"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
 	"github.com/rollwright/waas/internal/tests"
@@ -32,6 +34,7 @@ import (
 type flags struct {
 	r                                 dl.Request
 	project                           clibuild.Flags
+	secrets                           secrets.From
 	target, registry, testList, jig   string
 	repo, host, dir, user             string
 	author                            gitops.Author
@@ -160,7 +163,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs := cmd.Flags()
 	fs.StringVar(&f.r.Service, "service", "", "the service's values key, such as api-staging; also its image's name")
 	fs.StringVar(&f.target, "gitops", "", `where the image is written, as JSON, the "gitops" waas plan gives the service (default: the tag at services.<service>.tag under environment/<environment>)`)
-	fs.StringVar(&f.registry, "registry", env.Get(env.ArtifactRegistry, ""), "where images go, registry/path: the image is <registry>/<service> (default: $ARTIFACT_REGISTRY)")
+	fs.StringVar(&f.registry, "registry", "", "where images go, registry/path: the image is <registry>/<service> (default: $ARTIFACT_REGISTRY)")
 	fs.StringVar(&f.r.Tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>)")
 	fs.StringVar(&f.r.Commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&f.repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
@@ -196,6 +199,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
 	fs.StringVar(&f.result, "result", "", "write how the delivery ended to this file, as JSON, for waas notify --results")
 	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
+	cmdutil.SecretsFlags(fs, &f.secrets)
 }
 
 // run builds the request and its systems from f, and delivers.
@@ -208,6 +212,12 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		if err := fromPlan(cmd.Flags(), f.plan, f.entry); err != nil {
 			return dl.Result{}, err
 		}
+	}
+	if err := cmdutil.LoadSecrets(cmd, c, f.secrets, secrets.Report); err != nil {
+		return dl.Result{}, err
+	}
+	if f.registry == "" {
+		f.registry = env.Get(env.ArtifactRegistry, "")
 	}
 	r := &f.r
 	r.Environment = f.project.Environment()

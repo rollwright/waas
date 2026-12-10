@@ -81,6 +81,31 @@ func TestPlan_Outputs(t *testing.T) {
 	}
 }
 
+// --secrets-from loads only for an online plan of a push that delivers:
+// here the environment, missing $ARTIFACT_REGISTRY.
+func TestPlan_Secrets(t *testing.T) {
+	t.Setenv("WAAS_MERGED", "true")
+	t.Setenv("ARTIFACT_REGISTRY", "")
+	t.Setenv("GIT_TOKEN", "t")
+	file := filepath.Join(t.TempDir(), "s.json")
+	doc := `{"metadata": {"environments": [{"name": "live", "branch": "main", "domain": "l"}]}, "services": [{"name": "a"}]}`
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plan := func(args ...string) error {
+		return run(append([]string{"plan", "--ci", "plain", "-f", file, "--secrets-from", "env"}, args...), io.Discard)
+	}
+	if err := plan("--branch", "main"); err == nil || err.Error() != "the environment has no ARTIFACT_REGISTRY" {
+		t.Errorf("online: %v", err)
+	}
+	if err := plan("--branch", "main", "--offline"); err != nil {
+		t.Errorf("offline loads nothing: %v", err)
+	}
+	if err := plan("--branch", "feature"); err != nil {
+		t.Errorf("a push that delivers nowhere loads nothing: %v", err)
+	}
+}
+
 func TestPlan_GitOpsSummary(t *testing.T) {
 	// A merged pull request's push: what it plans is the test.
 	t.Setenv("WAAS_MERGED", "true")

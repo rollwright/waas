@@ -13,6 +13,7 @@ import (
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/registry"
+	"github.com/rollwright/waas/internal/secrets"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -24,6 +25,7 @@ type onlineFlags struct {
 	gitops            gitops.Source
 	tag, commit       string
 	compare           string
+	secrets           secrets.From
 }
 
 func planCmd(a *app) *cobra.Command {
@@ -48,6 +50,10 @@ listed.
 --offline plans from the services file alone, without credentials: every
 service is in the matrix, as it delivers.
 
+--secrets-from loads $ARTIFACT_REGISTRY and $GIT_TOKEN first, from the
+environment, Vault or Google's Secret Manager, only when the push delivers
+and the plan is online. Without it the environment is read as it is.
+
 Either way the environment's deliver_on applies first: under "merged" (the
 default) a push that isn't a merged pull or merge request's delivers
 nowhere. See waas trigger.`,
@@ -68,6 +74,9 @@ nowhere. See waas trigger.`,
 				return err
 			}
 			if !o.offline && p.Deliver {
+				if err := cmdutil.LoadSecrets(cmd, a.ci, o.secrets, nil); err != nil {
+					return err
+				}
 				if err := planOnline(cmd, a, p, o); err != nil {
 					return err
 				}
@@ -107,7 +116,7 @@ nowhere. See waas trigger.`,
 	fs.StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
 	mergedFlag(fs, &merged)
 	fs.BoolVar(&o.offline, "offline", false, "plan from the services file alone: no GitOps repository, registry or credentials; every service delivers")
-	fs.StringVar(&o.registry, "registry", env.Get(env.ArtifactRegistry, ""), "where images go, registry/path: a service's image is <registry>/<name>-<domain> (default: $ARTIFACT_REGISTRY)")
+	fs.StringVar(&o.registry, "registry", "", "where images go, registry/path: a service's image is <registry>/<name>-<domain> (default: $ARTIFACT_REGISTRY)")
 	fs.StringVar(&o.gitops.Repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
 	fs.StringVar(&o.gitops.Host, "gitops-host", "github.com", "the host of an owner/name --gitops-repo")
 	fs.StringVar(&o.gitops.Dir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning one")
@@ -117,11 +126,15 @@ nowhere. See waas trigger.`,
 	fs.StringVar(&o.commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&o.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
 	fs.BoolVar(&o.insecure, "insecure", false, "allow plain HTTP, for a local registry")
+	cmdutil.SecretsFlags(fs, &o.secrets)
 	return cmd
 }
 
 // planOnline wires o's systems and decides p's services with them.
 func planOnline(cmd *cobra.Command, a *app, p *services.Plan, o onlineFlags) error {
+	if o.registry == "" {
+		o.registry = env.Get(env.ArtifactRegistry, "")
+	}
 	if o.registry == "" {
 		return fmt.Errorf("plan: --registry, or $%s, or --offline", env.ArtifactRegistry)
 	}
