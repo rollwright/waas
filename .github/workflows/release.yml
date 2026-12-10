@@ -48,7 +48,7 @@ jobs:
             --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           sha256sum -c checksums.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: binaries
           path: dist/
@@ -98,7 +98,7 @@ jobs:
           helm push "dist/waas-ui-${VERSION#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
           echo "Chart \`oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/waas-ui\` ${VERSION#v}" >> "$GITHUB_STEP_SUMMARY"
       # The chart as one file for kubectl apply, attached to the release.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: manifest
           path: dist/waas-ui.yaml
