@@ -1,284 +1,118 @@
 name: 'WaaS Plan'
 description: >-
-  Plans a push, as terraform plan does: reads the services file and gives the environment the branch delivers to
-  (from the file's metadata.environments, else dev to staging and main to production) and the services that deliver
-  there. Online (the default), it reads the GitOps repository: each service is unchanged, promoted or built, only
-  those that change are in the matrix, and their pushes (the registry, the GitOps repository) are checked first.
-  waas trigger runs before any of it: a push the environment's deliver_on doesn't take (by default, one that
-  isn't a merged pull request's) stops there, without loading secrets or planning.
+  Runs waas plan: the environment the pushed branch delivers to, whether its deliver_on takes this push, and what
+  each service there will do (unchanged, promoted or built), with the registry and the GitOps repository checked
+  to take the pushes. The plan is kept as the artifact waas-plan, for each delivery. Sign in to the registry
+  before this step.
 
 inputs:
-  project_type:
-    description: 'Project type (dotnet, nx, node, python, etc)'
-    required: false
-  services_file:
-    description: 'Services file (YAML or JSON). The extension may be left off: the one of .yaml, .yml or .json that exists is read'
-    required: false
-  services_dir:
-    description: 'Directory containing service files'
-    required: false
-  catalog_file:
-    description: >-
-      Shared services file (YAML or JSON, the extension optional), in services_dir. A repository without its own services file is looked up here: its
-      entries are those whose "repository" is the repository's name (or, when none is, the entry whose "name" is
-      the service input). One entry delivers as a polyrepo under the entry's "name"; several deliver as a monorepo.
-      A service input naming one of the repository's entries picks that one.
-    required: false
-    default: 'services'
-  repository:
-    description: 'The repository name the catalog is searched by'
-    required: false
-    default: ${{ github.event.repository.name }}
-  branch:
-    description: "The branch pushed to; the services file's environments say where it delivers"
-    required: false
-    default: ${{ github.ref_name }}
-  load_default:
-    description: 'Decide to load from default service_dir or custom one'
-    required: false
-    type: boolean
   gitops_repo:
-    description: 'GitOps repository URL'
-    required: false
-    default: 'rollwright/products.git'
+    description: 'The GitOps repository, owner/name or a git URL: where images are written, and the services file with services_from gitops'
+    required: true
   git_ref:
-    description: 'The GitOps branch to use'
+    description: 'The GitOps branch'
     required: false
     default: 'main'
-  monorepo:
-    description: 'Monorepo identifier'
+  services_from:
+    description: 'Where the services file is: gitops (the GitOps repository) or repository (this one)'
     required: false
-    type: boolean
-    default: true
+    default: 'gitops'
+  services_dir:
+    description: 'The directory the services file and the catalog are in'
+    required: false
+    default: 'services'
+  services_file:
+    description: "The repository's services file, YAML or JSON, the extension optional. Empty: the repository's name"
+    required: false
+    default: ''
+  catalog_file:
+    description: "The catalog a repository without its own services file is looked up in. Empty: none"
+    required: false
+    default: 'services'
+  monorepo:
+    description: "'false': the repository delivers one service, named service"
+    required: false
+    default: 'true'
   service:
-    description: 'Service name. Required if monorepo is disabled'
+    description: 'The service a polyrepo delivers as'
     required: false
     default: ${{ github.event.repository.name }}
+  offline:
+    description: "'true': plan from the services file alone, every service delivering"
+    required: false
+    default: 'false'
+  secrets_from:
+    description: 'Load GIT_TOKEN and ARTIFACT_REGISTRY first: env, vault or gcp. Empty: the job environment as it is'
+    required: false
+    default: ''
   vault_addr:
-    description: 'Vault address, for the GIT_TOKEN that reads the GitOps services file (load_default). Empty: GIT_TOKEN from gcp_project, else the job environment'
+    description: "Vault's address, for secrets_from vault"
     required: false
     default: ''
   vault_role:
-    description: 'Vault role'
+    description: 'The Vault JWT role, signed in with the job OIDC token'
     required: false
     default: ''
-  vault_secret_path:
-    description: 'Vault secret path'
+  vault_path:
+    description: 'The Vault secret holding the names as keys: secret/data/<name> for KV 2'
     required: false
     default: ''
   gcp_project:
-    description: "A Google Cloud project whose Secret Manager holds the secrets, when vault_addr is empty"
-    required: false
-    default: ''
-  offline:
-    description: >-
-      Plan from the services file alone: no GitOps repository, registry or credentials beyond reading the services
-      file, and every service delivers. Default: online
-    required: false
-    default: 'false'
-  secret_names:
-    description: 'Comma-separated names an online plan loads. Empty: what a delivery reads (waas secrets load --help lists them)'
+    description: "The Google Cloud project whose Secret Manager holds the secrets, for secrets_from gcp"
     required: false
     default: ''
 
 outputs:
-  regular-service:
-    description: "Regular service name: the catalog entry's name when the repository has one entry there"
-    value: ${{ steps.plan.outputs.service || steps.process-repo-type.outputs.service }}
-  monorepo:
-    description: 'Whether the repository delivers as a monorepo: from its number of entries when found in the catalog'
-    value: ${{ steps.plan.outputs.monorepo || inputs.monorepo }}
-  all-services:
-    description: 'All services as JSON matrix'
-    value: ${{ steps.plan.outputs.all-services }}
-  staging-services:
-    description: 'Services filtered for staging delivery'
-    value: ${{ steps.plan.outputs.staging-services }}
-  production-services:
-    description: 'Services filtered for production delivery'
-    value: ${{ steps.plan.outputs.production-services }}
   deliver:
-    description: >-
-      Whether anything delivers: the branch delivers somewhere, its deliver_on takes this push, and a service there
-      changes
-    value: ${{ steps.plan.outputs.deliver || steps.trigger.outputs.deliver }}
-  trigger:
-    description: "Why the push delivers or doesn't: its environment's deliver_on (merged or push)"
-    value: ${{ steps.plan.outputs.trigger || steps.trigger.outputs.trigger }}
+    description: "'true' when something delivers: the branch delivers somewhere, deliver_on takes the push, and a service changes"
+    value: ${{ steps.plan.outputs.deliver }}
   environment:
     description: 'The environment the branch delivers to'
-    value: ${{ steps.plan.outputs.environment || steps.trigger.outputs.environment }}
-  domain:
-    description: "The environment's domain"
-    value: ${{ steps.plan.outputs.domain }}
-  config:
-    description: "The environment's build configuration"
-    value: ${{ steps.plan.outputs.config }}
+    value: ${{ steps.plan.outputs.environment }}
   matrix:
-    description: >-
-      The services that change in the environment, as a JSON list: online, each with its action, current and next
-      image, delivery_name (delivery_name_from where it promotes from), and preflight once checked; offline, every
-      service there
+    description: 'The services that change, as a JSON list: one delivery each, by its "name"'
     value: ${{ steps.plan.outputs.matrix }}
-  changes:
-    description: 'How many services change: the length of matrix'
-    value: ${{ steps.plan.outputs.changes }}
-  promote_from_environment:
-    description: 'The environment before this one, whose image this one can promote; empty for the first'
-    value: ${{ steps.plan.outputs.promote_from_environment }}
-  promote_from_domain:
-    description: "That environment's domain"
-    value: ${{ steps.plan.outputs.promote_from_domain }}
-  signing_key:
-    description: "The services file's signing key; empty when not signed with a key"
-    value: ${{ steps.plan.outputs.signing_key }}
-  signing_keyless:
-    description: "'true' when images are signed keyless"
-    value: ${{ steps.plan.outputs.signing_keyless }}
-  signing_identity:
-    description: 'Keyless signing: the workflow identities trusted to sign; empty when not keyless'
-    value: ${{ steps.plan.outputs.signing_identity }}
-  signing_issuer:
-    description: 'Keyless signing: the OIDC issuer'
-    value: ${{ steps.plan.outputs.signing_issuer }}
 
 runs:
   using: "composite"
   steps:
-    - name: Process Repository Type
-      id: process-repo-type
-      shell: bash
-      env:
-        MONOREPO: ${{ inputs.monorepo }}
-        LOAD_DEFAULT: ${{ inputs.load_default }}
-        SERVICE: ${{ inputs.service }}
-        HAS_SOURCE: ${{ inputs.vault_addr != '' || inputs.gcp_project != '' || env.GIT_TOKEN != '' }}
-      run: |
-        # load says whether a services file is read. A monorepo always reads
-        # one. A polyrepo reads its own when it can reach it: the caller's
-        # (load_default false), or the GitOps repo's with a GIT_TOKEN (from
-        # Vault, Secret Manager or the environment). Without either it
-        # delivers by its name alone, as before.
-        if [[ "$MONOREPO" == "true" ]]; then
-          echo "monorepo=true" >> "$GITHUB_OUTPUT"
-          echo "load=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "monorepo=false" >> "$GITHUB_OUTPUT"
-          echo "service=$SERVICE" >> "$GITHUB_OUTPUT"
-          if [[ "$LOAD_DEFAULT" != "true" || "$HAS_SOURCE" == "true" ]]; then
-            echo "load=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "[INFO] - No GIT_TOKEN source: delivering $SERVICE by name, without a services file"
-            echo "load=false" >> "$GITHUB_OUTPUT"
-          fi
-        fi
-
-    # The services file first: reading the GitOps one needs GIT_TOKEN alone.
-    - name: Load the services file's token
-      if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
-      with:
-        names: GIT_TOKEN
-        vault_addr: ${{ inputs.vault_addr }}
-        vault_role: ${{ inputs.vault_role }}
-        vault_secret_path: ${{ inputs.vault_secret_path }}
-        gcp_project: ${{ inputs.gcp_project }}
-
-    - name: Checkout GitOps Repository
+    - name: Checkout the services file
+      if: inputs.services_from == 'repository'
       uses: actions/checkout@v5
-      if: inputs.load_default == 'true' && steps.process-repo-type.outputs.load == 'true'
-      with:
-        repository: ${{ inputs.gitops_repo }}
-        token: ${{ env.GIT_TOKEN }}
-        ref: ${{ inputs.git_ref }}
-        sparse-checkout: ${{ inputs.services_dir }}
-        sparse-checkout-cone-mode: false
-        fetch-depth: 1
-
-    - name: Checkout Repository (the caller's repository)
-      if: inputs.load_default == 'false'
-      uses: actions/checkout@v5
-
-    - name: Skip Default GitOps Loading
-      if: inputs.load_default == 'false'
-      shell: bash
-      env:
-        SERVICES_DIR: "${{ inputs.services_dir }}"
-        SERVICES_FILE: "${{ inputs.services_file }}"
-      run: |
-        echo "[INFO] - Using the caller's services file, not the GitOps one."
-        echo "[INFO] - 📁 Directory: $SERVICES_DIR"
-        echo "[INFO] - 📝 File: $SERVICES_FILE"
 
     - name: Set up the WaaS CLI
       uses: rollwright/waas/workflow-templates/shared/setup-waas@main
 
-    # Whether this push delivers at all, before anything costly: the branch's
-    # environment and its deliver_on. See "waas trigger -h".
-    - name: Trigger
-      id: trigger
-      shell: bash
-      env:
-        SERVICES_FILE: "${{ inputs.services_dir }}/${{ inputs.services_file }}"
-        CATALOG_FILE: ${{ inputs.catalog_file && format('{0}/{1}', inputs.services_dir, inputs.catalog_file) || '' }}
-        REPOSITORY: ${{ inputs.repository }}
-        BRANCH: ${{ inputs.branch }}
-        MONOREPO: ${{ inputs.monorepo }}
-        LOAD: ${{ steps.process-repo-type.outputs.load }}
-        SERVICE: ${{ inputs.service }}
-        WAAS_GITHUB_TOKEN: ${{ github.token }}
-      run: |
-        args=(trigger -f "$SERVICES_FILE" --repository "$REPOSITORY" --branch "$BRANCH" --service "$SERVICE" --monorepo="$MONOREPO")
-        [[ -n "$CATALOG_FILE" ]] && args+=(--catalog "$CATALOG_FILE")
-        [[ "$LOAD" == "true" ]] || args+=(--by-name)
-        waas "${args[@]}" > /dev/null
-
-    # Online, the plan reads the GitOps repository and checks the registry,
-    # so it loads what a delivery does. It fails here, saying so, when a name
-    # is missing.
-    - name: Load secrets
-      if: steps.trigger.outputs.deliver == 'true' && inputs.offline != 'true'
-      uses: rollwright/waas/workflow-templates/shared/secrets@main
-      with:
-        names: ${{ inputs.secret_names }}
-        vault_addr: ${{ inputs.vault_addr }}
-        vault_role: ${{ inputs.vault_role }}
-        vault_secret_path: ${{ inputs.vault_secret_path }}
-        gcp_project: ${{ inputs.gcp_project }}
-
-    # After the checkouts, which clean the workspace the credentials are in.
-    - name: Authenticate with Google Cloud
-      if: steps.trigger.outputs.deliver == 'true' && inputs.offline != 'true'
-      uses: rollwright/waas/workflow-templates/shared/auth/gcloud@main
-      with:
-        registry: ${{ env.ARTIFACT_REGISTRY }}
-
     - name: Plan
       id: plan
-      if: steps.trigger.outputs.deliver == 'true'
       shell: bash
       env:
-        SERVICES_FILE: "${{ inputs.services_dir }}/${{ inputs.services_file }}"
-        CATALOG_FILE: ${{ inputs.catalog_file && format('{0}/{1}', inputs.services_dir, inputs.catalog_file) || '' }}
-        REPOSITORY: ${{ inputs.repository }}
-        BRANCH: ${{ inputs.branch }}
-        MONOREPO: ${{ inputs.monorepo }}
-        LOAD: ${{ steps.process-repo-type.outputs.load }}
-        SERVICE: ${{ inputs.service }}
-        OFFLINE: ${{ inputs.offline }}
         GITOPS_REPO: ${{ inputs.gitops_repo }}
         GIT_REF: ${{ inputs.git_ref }}
+        SERVICES_FROM: ${{ inputs.services_from }}
+        SERVICES_DIR: ${{ inputs.services_dir }}
+        SERVICES_FILE: ${{ inputs.services_file }}
+        CATALOG_FILE: ${{ inputs.catalog_file }}
+        MONOREPO: ${{ inputs.monorepo }}
+        SERVICE: ${{ inputs.service }}
+        OFFLINE: ${{ inputs.offline }}
+        SECRETS_FROM: ${{ inputs.secrets_from }}
+        VAULT_ADDR: ${{ inputs.vault_addr }}
+        VAULT_ROLE: ${{ inputs.vault_role }}
+        VAULT_PATH: ${{ inputs.vault_path }}
+        GCP_PROJECT: ${{ inputs.gcp_project }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
-        # What deliver needs: the environment the branch delivers to and,
-        # online, what each service there will do. See "waas plan -h".
-        args=(plan -f "$SERVICES_FILE" --repository "$REPOSITORY" --branch "$BRANCH" --service "$SERVICE" --monorepo="$MONOREPO")
-        [[ -n "$CATALOG_FILE" ]] && args+=(--catalog "$CATALOG_FILE")
-        if [[ "$OFFLINE" == "true" ]]; then
-          args+=(--offline)
-        else
-          args+=(--gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF")
-        fi
-        # A polyrepo that can't read a services file delivers by its name.
-        [[ "$LOAD" == "true" ]] || args+=(--by-name)
-        waas "${args[@]}"
+        set -euo pipefail
+        waas plan --gitops-repo "$GITOPS_REPO" --git-ref "$GIT_REF" \
+          --services-from "$SERVICES_FROM" --services-dir "$SERVICES_DIR" -f "$SERVICES_FILE" --catalog "$CATALOG_FILE" \
+          --monorepo="$MONOREPO" --service "$SERVICE" --offline="$OFFLINE" \
+          --secrets-from "$SECRETS_FROM" --vault-addr "$VAULT_ADDR" --vault-role "$VAULT_ROLE" --vault-path "$VAULT_PATH" \
+          --gcp-project "$GCP_PROJECT" > "$RUNNER_TEMP/plan.json"
+
+    - name: Keep the plan
+      uses: actions/upload-artifact@v4
+      with:
+        name: waas-plan
+        path: ${{ runner.temp }}/plan.json
+        retention-days: 1

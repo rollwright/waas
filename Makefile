@@ -14,7 +14,7 @@ PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
 UI_LDFLAGS := -X main.Version=$(GIT_VERSION)
 
-.PHONY: check fmt vet test build dist clean release ui ui-check build-ui run-ui image-ui chart-check chart-ui manifest-ui
+.PHONY: check fmt vet test e2e build dist clean release ui ui-check build-ui run-ui image-ui chart-check chart-ui manifest-ui
 
 # check is what a pull request must pass: formatted, vetted, tested.
 check: vet test
@@ -28,6 +28,12 @@ vet:
 
 test:
 	go test ./...
+
+# e2e delivers with the waas binary, as a CI does: plan, deliver, promote,
+# notify, against a registry and GitOps repository of its own. It needs git
+# and Docker; with jig installed, a test runs in its cluster too.
+e2e:
+	go test -tags e2e -count=1 ./e2e/
 
 # build puts waas for this machine in bin/.
 build:

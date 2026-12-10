@@ -14,8 +14,5 @@ variables:
   WAAS_GITOPS_REPO: acme/gitops
   # The services file sits beside services.json: name the catalog in full.
   WAAS_SERVICES_CATALOG: services.yaml
-  # The api is dotnet, the storefront nx: an image with docker's CLI and both
-  # toolchains.
-  WAAS_DELIVER_IMAGE: registry.example/ci/dotnet-node-docker:latest
-  # The registry login, for a registry docker doesn't sign in to already.
-  WAAS_BEFORE_DELIVER: echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example
+  # The registry sign-in, before the plan and each delivery.
+  WAAS_REGISTRY_LOGIN: echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example

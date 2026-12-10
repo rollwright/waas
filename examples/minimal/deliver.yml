@@ -8,12 +8,17 @@ jobs:
   deliver:
     uses: rollwright/waas/.github/workflows/waas.yml@v0
     with:
-      project_type: nx
-      # Where the services file lives, in the GitOps repository.
-      services_dir: services
+      # The GitOps repository: where images are written, and the services file,
+      # in its services directory.
+      gitops_repo: acme/gitops
       # The catalog, named in full: services.json beside it holds the same, in JSON.
       services_catalog: services.yaml
+      # GitHub's registry, signed in to with the job's token.
+      registry: ghcr.io
     permissions:
       id-token: write
       contents: read
+      packages: write
+      pull-requests: read  # deliver_on: merged asks which pull request a push merged
+    # GIT_TOKEN and ARTIFACT_REGISTRY (ghcr.io/acme), and SLACK_WEBHOOK_URL.
     secrets: inherit

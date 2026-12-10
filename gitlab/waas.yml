@@ -6,17 +6,16 @@
 #   variables:
 #     WAAS_GITOPS_REPO: acme/gitops
 #
-# waas-plan reads the services file and runs waas trigger, which says whether
-# the push delivers (its environment's deliver_on: by default only a merged
-# merge request's commit), then waas plan, which says what each service will
-# do (unchanged, promoted or built) and checks the pushes;
-# waas-deliver runs the child pipeline it writes: a job per service that
-# changes (waas deliver --plan), then one notice for the run. Every setting is a variable below; set yours in
-# .gitlab-ci.yml or the project's CI/CD variables. Secrets (GIT_TOKEN,
-# ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL, WAAS_API_URL or WAAS_METRICS_URL, and
-# WAAS_API_KEY unless the endpoint trusts the jobs' OIDC tokens) are the
-# project's CI/CD variables, or Vault or Google's Secret Manager through
-# WAAS_SECRETS.
+# waas-plan runs waas plan: whether the push delivers (its environment's
+# deliver_on: by default only a merged merge request's commit), and what each
+# service will do (unchanged, promoted or built), the pushes checked. It
+# writes the child pipeline waas-deliver runs: a job per service that
+# changes (waas deliver --plan), then one notice for the run. Every setting
+# is a variable below; set yours in .gitlab-ci.yml or the project's CI/CD
+# variables. Secrets (GIT_TOKEN, ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL,
+# WAAS_API_URL or WAAS_METRICS_URL, and WAAS_API_KEY unless the endpoint
+# trusts the jobs' OIDC tokens) are the project's CI/CD variables, or Vault
+# or Google's Secret Manager through WAAS_SECRETS.
 
 variables:
   # Where WaaS comes from: install.sh and gitlab/deliver.yml are read here.
@@ -32,29 +31,28 @@ variables:
   WAAS_GIT_REF: main
   # The user GIT_TOKEN goes with: oauth2 for GitLab, x-access-token for GitHub.
   WAAS_GIT_USER: oauth2
-  # Where the services file is: "gitops", WAAS_SERVICES_DIR in the GitOps
-  # repository, or "repository", WAAS_SERVICES_DIR in this one. The file is
-  # <dir>/<project name>, else the catalog <dir>/<WAAS_SERVICES_CATALOG>.
+  # Where the services file is: gitops (the GitOps repository) or repository
+  # (this one); in WAAS_SERVICES_DIR there, named as the project, else the
+  # project's entries in the catalog WAAS_SERVICES_CATALOG.
   WAAS_SERVICES_FROM: gitops
   WAAS_SERVICES_DIR: services
   WAAS_SERVICES_CATALOG: services
   # Whether the repository delivers several services.
   WAAS_MONOREPO: 'true'
   # 'true' plans from the services file alone, every service delivering.
-  # Online (the default), the plan reads the GitOps repository and checks the
-  # registry, as terraform plan does: only what changes delivers. It signs in
-  # as the deliveries do: the secrets, then WAAS_BEFORE_DELIVER (docker login).
   WAAS_PLAN_OFFLINE: 'false'
+  # Where GIT_TOKEN and ARTIFACT_REGISTRY are loaded from: "--secrets-from env"
+  # (CI/CD variables), "--secrets-from vault --vault-addr … --vault-path …
+  # --vault-role …" (signed in with WAAS_ID_TOKEN), or "--secrets-from gcp
+  # --gcp-project …". WAAS_API_URL, WAAS_METRICS_URL, WAAS_METRICS_LINK and
+  # WAAS_API_KEY are loaded too when the source holds them.
+  WAAS_SECRETS: --secrets-from env
+  # Shell run before plan and each delivery: the registry sign-in, such as
+  # echo "$REGISTRY_PASSWORD" | docker login -u ci --password-stdin registry.example
+  WAAS_REGISTRY_LOGIN: ''
   # deliver_on: merged asks GitLab's API which merge request a push merged,
   # with WAAS_GITLAB_TOKEN (a token that reads the project, as a CI/CD
   # variable); without it, the commit's message is read ("See merge request").
-  # waas secrets load's arguments, and the names it loads:
-  # "--from env", or "--from vault --vault-addr … --vault-path … --vault-role …"
-  # (signed in with WAAS_ID_TOKEN), or "--from gcp --gcp-project …".
-  WAAS_SECRETS: --from env
-  # WAAS_API_URL, WAAS_METRICS_URL, WAAS_METRICS_LINK and WAAS_API_KEY are
-  # loaded too when the source holds them, and never missing.
-  WAAS_SECRET_NAMES: ARTIFACT_REGISTRY,GIT_TOKEN
   # The audience of WAAS_ID_TOKEN, for a Vault JWT login.
   WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
   # The audience of WAAS_API_ID_TOKEN, the token a delivery records with when
@@ -82,28 +80,12 @@ waas-plan:
     WAAS_ID_TOKEN:
       aud: $WAAS_ID_TOKEN_AUDIENCE
   script:
-    - |
-      dir="$WAAS_SERVICES_DIR"
-      if [ "$WAAS_SERVICES_FROM" = gitops ]; then
-        eval "$(waas secrets load $WAAS_SECRETS --name GIT_TOKEN)"
-        waas gitops clone "$WAAS_GITOPS_REPO" .waas-gitops --gitops-host "$WAAS_GITOPS_HOST" \
-          --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
-        dir=".waas-gitops/$WAAS_SERVICES_DIR"
-      fi
-      # Whether this push delivers at all, before anything costly: the
-      # branch's environment and its deliver_on. Not delivering, the plan is
-      # offline: it delivers nowhere, and the child pipeline does nothing.
-      set -- --offline
-      if waas trigger -f "$dir/$CI_PROJECT_NAME" --catalog "$dir/$WAAS_SERVICES_CATALOG" \
-          --monorepo="$WAAS_MONOREPO" | grep -q '"deliver": true' && [ "$WAAS_PLAN_OFFLINE" != true ]; then
-        eval "$(waas secrets load $WAAS_SECRETS --name "$WAAS_SECRET_NAMES")"
-        eval "${WAAS_BEFORE_DELIVER:-}"
-        set -- --gitops-repo "$WAAS_GITOPS_REPO" --gitops-host "$WAAS_GITOPS_HOST" \
-          --git-ref "$WAAS_GIT_REF" --git-user "$WAAS_GIT_USER"
-      fi
-      waas plan -f "$dir/$CI_PROJECT_NAME" --catalog "$dir/$WAAS_SERVICES_CATALOG" \
-        --monorepo="$WAAS_MONOREPO" "$@" > plan.json
-    - waas pipeline gitlab --plan plan.json --include "$WAAS_SOURCE/gitlab/deliver.yml" > waas-deliveries.yml
+    - eval "$WAAS_REGISTRY_LOGIN"
+    - waas plan $WAAS_SECRETS --services-from "$WAAS_SERVICES_FROM" --services-dir "$WAAS_SERVICES_DIR"
+      --catalog "$WAAS_SERVICES_CATALOG" --monorepo="$WAAS_MONOREPO" --offline="$WAAS_PLAN_OFFLINE"
+      --gitops-repo "$WAAS_GITOPS_REPO" --gitops-host "$WAAS_GITOPS_HOST" --git-ref "$WAAS_GIT_REF"
+      --git-user "$WAAS_GIT_USER" --gitlab-pipeline waas-deliveries.yml
+      --gitlab-include "$WAAS_SOURCE/gitlab/deliver.yml" > plan.json
   artifacts:
     paths: [plan.json, waas-deliveries.yml]
     expire_in: 1 day

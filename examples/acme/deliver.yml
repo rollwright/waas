@@ -20,7 +20,6 @@ jobs:
       contents: read
       actions: read
       pull-requests: read  # deliver_on: merged asks which pull request a push merged
-      packages: read    # the GitHub Packages feeds the .NET restore reads
     # VAULT_ADDR, VAULT_ROLE and VAULT_SECRET_PATH (where the delivery's secrets
     # are), and SLACK_WEBHOOK_URL for the run's notice.
     secrets: inherit

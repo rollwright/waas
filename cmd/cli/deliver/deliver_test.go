@@ -3,6 +3,8 @@ package deliver
 import (
 	"bytes"
 	"context"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -63,7 +65,7 @@ func deliver(t *testing.T, args ...string) (string, string, error) {
 	}}
 	var log bytes.Buffer
 	cmd := Command(func() ci.Context { return gh })
-	cmd.SetArgs(append([]string{"--service", "api-staging", "--environment", "staging", "--registry", "reg.example/p"}, args...))
+	cmd.SetArgs(append([]string{"--deliver-as", "api-staging", "--environment", "staging", "--registry", "reg.example/p"}, args...))
 	cmd.SetOut(&log)
 	cmd.SetErr(&log)
 	err := cmd.Execute()
@@ -81,18 +83,13 @@ func output(raw, key string) string {
 	return ""
 }
 
-func TestDeliver_DecideAndUnchanged(t *testing.T) {
+func TestDeliver_Unchanged(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
 
 	// The values hold this run's tag: a re-run stops, unchanged.
-	out, log, err := deliver(t, "--gitops-repo", origin, "--until", "decide")
+	out, log, err := deliver(t, "--gitops-repo", origin)
 	if err != nil || output(out, "outcome") != "unchanged" || output(out, "no-changes") != "true" || output(out, "status") != "success" {
 		t.Errorf("re-run: %v\n%s\n%s", err, out, log)
-	}
-	// Another tag: a build is needed.
-	out, _, err = deliver(t, "--gitops-repo", origin, "--until", "decide", "--tag", "build-13-sha-1111111")
-	if err != nil || output(out, "outcome") != "build-needed" || output(out, "needs-build") != "true" {
-		t.Errorf("decide: %v\n%s", err, out)
 	}
 	// Failing, the outputs and the result still say so.
 	result := filepath.Join(t.TempDir(), "result.json")
@@ -104,10 +101,36 @@ func TestDeliver_DecideAndUnchanged(t *testing.T) {
 		rs[0] != (notify.Result{Service: "api-staging", Environment: "staging", Status: "failure", Tag: "build-12-sha-0bf6e22"}) {
 		t.Errorf("result: %+v %v", rs, rerr)
 	}
-	for _, args := range [][]string{{"--until", "later", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
+	for _, args := range [][]string{{"--gitops", "not json", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
 		if _, _, err := deliver(t, args...); err == nil {
 			t.Errorf("%v: no error", args)
 		}
+	}
+}
+
+// A delivery records itself where $WAAS_METRICS_URL says: a failure is
+// recorded, an unchanged run isn't.
+func TestDeliver_Records(t *testing.T) {
+	var posts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		posts = append(posts, r.Header.Get("Authorization")+" "+string(body))
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	t.Setenv("WAAS_METRICS_URL", srv.URL)
+	t.Setenv("WAAS_API_KEY", "k")
+
+	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
+	if _, log, err := deliver(t, "--gitops-repo", origin); err != nil || len(posts) != 0 {
+		t.Errorf("unchanged: %v, posts %q\n%s", err, posts, log)
+	}
+	if _, _, err := deliver(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git")); err == nil {
+		t.Fatal("no repository: no error")
+	}
+	if len(posts) != 1 || !strings.HasPrefix(posts[0], "Bearer k ") || !strings.Contains(posts[0], `"status":"failure"`) ||
+		!strings.Contains(posts[0], `"service":"api-staging"`) {
+		t.Errorf("a failure is recorded: %q", posts)
 	}
 }
 

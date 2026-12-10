@@ -17,7 +17,7 @@ const withEnvironments = `{
     ]
   },
   "repositories": {
-    "legacy": {"project_type": "dotnet", "branches": {"dev": "staging", "master": "production"}}
+    "legacy": {"project": "dotnet", "branches": {"dev": "staging", "master": "production"}}
   },
   "services": [
     {"repository": "shop", "name": "web"},

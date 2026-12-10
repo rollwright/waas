@@ -10,13 +10,35 @@
   </p>
 </div>
 
-WaaS is delivery for Kubernetes, driven by data. Which services a repository has, where each one delivers and how it's built and tested is written down once, in a services file in your GitOps repository. Every repository runs the same few lines of pipeline, and WaaS reads the file to know what to do. Its job ends at a commit to the GitOps repository: Argo CD or Flux takes it from there.
+Every organisation eventually builds the same delivery machinery: build the software, test and sign the image, update GitOps. **WaaS** is that machinery, written once and driven by policy.
 
-> Build where the code lives. Decide centrally. Deliver through CI. Reconcile through GitOps.
+Your repository doesn't own delivery. It authorises the platform to deliver. The platform team owns the rest: the services catalog, the defaults, the rules for which pushes deliver.
 
-## A service repository says almost nothing
+It all runs in your CI, where the code lives: no servers to run, no access to your cluster. **WaaS** gets it to GitOps and leaves it there, for Argo CD or Flux to roll out.
 
-Every service repository has the same workflow, and none of it is about delivery:
+## Plan, deliver, notify
+
+WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
+
+```console
+waas plan --services-from gitops --gitops-repo acme/gitops > plan.json
+waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
+waas notify --results results                                     # optional
+```
+
+<p align="center">
+  <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
+</p>
+
+- **Plan.** `waas plan` checks the services file, then reads which environment the pushed branch delivers to, and whether that environment's `deliver_on` takes this push (by default, only a merged pull request's). Like `terraform plan`, it shows what will happen before it does: for each service, the image it runs now and whether it is **unchanged** (its values hold this run's image already), **promoted** (the environment before runs an image of this commit) or **built**. It checks that the registry and the GitOps repository take the pushes, so a missing permission fails here, before anything delivers.
+- **Deliver.** `waas deliver` carries out one entry of the plan; your CI runs one per service, in parallel. It promotes the environment before's image when it was built from the same code and its signature verifies. Otherwise it runs the `pre_build` tests, builds the project in its toolchain's image (nothing is installed on the runner), builds the image, runs the `post_build` tests on it, pushes and signs it. Then it writes the image into the service's values file in the GitOps repository: only those fields, comments and formatting kept, retried when someone else pushed first. If the GitOps repository changed since the plan, so the plan no longer holds, it fails instead of guessing. When you've set where deliveries are recorded, it records itself there.
+- **Notify.** `waas notify` posts one Slack notice for the whole run, a line per service, when something changed or failed. Without a webhook it does nothing.
+
+A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
+
+## Your repository authorises
+
+Every service repository has the same workflow, calling those commands. It says when the platform is called and what it may do on the repository's behalf, and nothing about how delivery works:
 
 ```yaml
 on:
@@ -46,7 +68,7 @@ metadata:
     - { name: production, branch: main, domain: shop }
 
 repositories:
-  shop-api: { project_type: dotnet, version: { dotnet: "9.0.x" } }
+  shop-api: { project: { type: dotnet, version: "9.0.x" } }
 
 services:
   - repository: shop-api
@@ -54,23 +76,25 @@ services:
     directory: src/Api
 ```
 
-Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `api-shop-staging` in the GitOps repository. Merge a pull request into `main`, and production takes the image staging built from the same code rather than building again. To add a service, add an entry; to change how every service delivers, change the file once. [The services file](docs/services-file.md) has the rest: monorepos, tests, environments, which pushes deliver, where the image is written.
+Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `api-shop-staging` in the GitOps repository. Merge a pull request into `main`, and production takes the image staging built from the same code rather than building again. To add a service, add an entry; to change how every service delivers, change the file once. [The services file reference](docs/reference/services-file.md) has every field.
 
-## Plan, then deliver
+## Why not something you already have?
 
-<p align="center">
-  <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Report" width="720" />
-</p>
+**Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
 
-- **Plan.** `waas plan` reads the services file and the branch you pushed. Like `terraform plan`, it shows what will happen before it does: for each service, the image it runs now and whether it's built, promoted or unchanged. It also checks the registry and the GitOps repository take pushes, so a missing permission fails here, before anything delivers.
-- **Deliver.** `waas deliver` carries out one entry of the plan: builds the image, runs its tests, pushes and signs it, then writes its tag into the service's values file in the GitOps repository. If the GitOps repository changed since the plan, so that the plan no longer holds, it fails instead of guessing.
-- **Report.** `waas notify` posts one message for the whole run, and `waas metrics record` sends a record of each delivery to the [WaaS UI](docs/ui.md), or to a system of your own.
+**An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
 
-A plan is a decision. A delivery carries it out. The GitOps commit is the result.
+**A delivery platform.** WaaS adds no service to run (the [UI](docs/ui.md) is optional) and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
 
-## Use it
+## Quick start
 
-**GitHub Actions.** One workflow in the service repository ([Start](docs/start.md)):
+You need a GitOps repository, a GitOps controller watching it, and a container registry.
+
+**1. Write the services file** in the GitOps repository, at `services/services.yaml`: the environments, and what each repository delivers ([the reference](docs/reference/services-file.md); [`examples`](examples/) has complete files).
+
+**2. Give the service repository two secrets:** `GIT_TOKEN`, a token that reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). Or keep them in Vault or Google's Secret Manager: see [the environment reference](docs/reference/environment.md#secrets).
+
+**3. Add the workflow** to the service repository:
 
 ```yaml
 on:
@@ -81,17 +105,21 @@ jobs:
   deliver:
     uses: rollwright/waas/.github/workflows/waas.yml@v0
     with:
-      project_type: dotnet
+      gitops_repo: acme/gitops
+      registry: ghcr.io              # docker signs in here with the job's token
     permissions:
-      id-token: write
+      id-token: write                # keyless signing, Vault, the WaaS UI
       contents: read
-      pull-requests: read
+      packages: write                # ghcr.io
+      pull-requests: read            # deliver_on: merged asks which pull request a push merged
     secrets: inherit
 ```
 
-**Many repositories?** Keep one copy of the workflow in your GitOps repository, with your organization's defaults, and have every service repository call it, as above. The catalog knows what each one delivers, so the caller is the same everywhere. [`examples/acme`](examples/acme/) is a complete setup: the GitOps repository's workflow, the catalog for twelve repositories, and this caller.
+Merge a pull request into `dev`. The run's summary shows the plan, each delivery and the GitOps commit.
 
-**GitLab CI/CD.** Include the template ([GitLab](docs/gitlab.md)):
+**Many repositories?** Keep a copy of the workflow in your GitOps repository, with your organization's defaults and its own registry sign-in, and have every service repository call it, as at the top. [`examples/acme`](examples/acme/) is a complete setup: the copy, signing in to Google's Artifact Registry and reading Vault, the catalog for twelve repositories, and the caller.
+
+**GitLab CI/CD.** Include the template:
 
 ```yaml
 include:
@@ -100,48 +128,111 @@ variables:
   WAAS_GITOPS_REPO: acme/gitops
 ```
 
-**Anywhere else.** It's one CLI ([Anywhere else](docs/anywhere.md)):
+A push runs `waas-plan`, then a child pipeline with a `deliver <name>` job per service that changes and one `notify`. [`examples/gitlab`](examples/gitlab/.gitlab-ci.yml) is a complete file; every variable is in [the environment reference](docs/reference/environment.md#gitlab-variables).
+
+**Anywhere else.** It's one CLI, so any CI or a laptop delivers the same way ([`examples/plain`](examples/plain/deliver.sh)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
-waas plan -f services/shop --catalog services/services --gitops-repo acme/gitops > plan.json
-waas deliver --plan plan.json --entry api --gitops-repo acme/gitops
+waas plan --services-from gitops --catalog services --gitops-repo acme/gitops > plan.json
+for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' plan.json); do
+  waas deliver --plan plan.json --service "$service" --gitops-repo acme/gitops --result "results/$service.json"
+done
+waas notify --results results
 ```
 
-You need a GitOps repository, a GitOps controller watching it, and a container registry.
+## Signing in
 
-## On your machine
+WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential helper, before `waas` runs. The plan's push check uses exactly the credentials the delivery pushes with. Each platform signs in its own way: `docker/login-action` with the job's token for `ghcr.io` (the workflow's `registry` input), `google-github-actions/auth` with `token_format: access_token` then `docker/login-action` for Google's Artifact Registry ([`examples/acme`](examples/acme/waas.yml)), `WAAS_REGISTRY_LOGIN` in GitLab.
 
-The pipelines only call `waas`, so you can run the same steps yourself:
+## `waas validate`
 
 ```console
-waas validate -f services/services                                  # everything wrong with the file, at once
-waas trigger --branch main -f services/shop --merged=false          # would a direct push to main deliver?
-waas plan --branch dev -f services/shop --gitops-dir ../gitops      # what a push to dev would change
-waas plan --branch dev -f services/shop --offline                   # the same from the file alone
-waas deliver --plan plan.json --entry api --gitops-dir ../gitops    # against a local checkout
+waas validate -f services/services
 ```
 
-## Why not something you already have?
+Checks a services file and lists everything wrong with it at once. `plan` and `deliver` check what they read too.
 
-**Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
+## `waas plan`
 
-**An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
+```console
+waas plan [--services-from gitops] [--gitops-repo OWNER/NAME] > plan.json
+```
 
-**A delivery platform.** WaaS adds no service to run (the [UI](docs/ui.md) is optional) and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
+| Flag | Default | What it is |
+|---|---|---|
+| `-f` | the repository's name | the repository's own services file, YAML or JSON, the extension optional |
+| `--catalog` | none | the shared file a repository without its own is looked up in, by its name |
+| `--services-from` | `repository` | where those files are: `repository` (this one) or `gitops` (the GitOps repository, cloned once with `$GIT_TOKEN`) |
+| `--services-dir` | none | the directory `-f` and `--catalog` are in, there: relative to the GitOps repository's root, or from this repository a path of any kind |
+| `--gitops-repo` | | the GitOps repository: `owner/name` on `--gitops-host`, or a git URL; `--gitops-dir` is a checkout instead |
+| `--registry` | `$ARTIFACT_REGISTRY` | where images go, `registry/path` |
+| `--branch` | the CI's | the branch pushed |
+| `--offline` | | plan from the services file alone: no GitOps repository, registry or credentials; every service delivers |
+| `--secrets-from` | none | load `GIT_TOKEN` and `ARTIFACT_REGISTRY` first: `env`, `vault` or `gcp` ([Secrets](docs/reference/environment.md#secrets)) |
+| `--monorepo=false`, `--service` | | the repository delivers one service, by that name: its entry, or without a services file its name alone |
+| `--gitlab-pipeline` | | also write a GitLab child pipeline for the plan to this file |
+
+It prints the plan as JSON and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. [Outputs](docs/reference/outputs.md) lists every one.
+
+## `waas deliver`
+
+```console
+waas deliver --plan plan.json --service NAME --gitops-repo OWNER/NAME [--result FILE]
+```
+
+| Flag | Default | What it is |
+|---|---|---|
+| `--plan`, `--service` | | the plan file and the service's name in it: everything about the service comes from there, a flag given winning |
+| `--gitops-repo` | | the GitOps repository, as for `plan`; or `--gitops-dir` |
+| `--result` | | write how the delivery ended to this file, for `notify` |
+| `--promote` | `true` | `false` always builds |
+| `--secrets-from` | none | load the secrets first, and where deliveries are recorded when the source has it |
+| `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
+| `--dashboard-url` | | a link to the delivery in the GitOps controller, for the summary; `{environment}` and `{app}` are filled in |
+
+It outputs `outcome` (`unchanged`, `promoted` or `built`) and `status`, among [others](docs/reference/outputs.md#waas-deliver). Recording a delivery is the environment's to set: `WAAS_API_URL` (the [WaaS UI](docs/ui.md)) or `WAAS_METRICS_URL` (an endpoint of your own) ([Recording deliveries](docs/reference/environment.md#recording-deliveries)). A record that fails never fails the delivery.
+
+## `waas notify`
+
+```console
+waas notify --results DIR [--expect SERVICES]
+```
+
+Reads every result in `DIR` and posts one notice to `$SLACK_WEBHOOK_URL`, only when something changed or failed. Without a webhook it posts nothing.
+
+| Flag | Default | What it is |
+|---|---|---|
+| `--results` | | the directory of `deliver --result` files: one notice for the whole run |
+| `--status` | | the delivery jobs' own result: `failure` fails the run whatever the results say |
+| `--expect` | | the services that deliver: one without a result failed, for a CI that can't say a job failed |
+| `--always` | `false` | notify even when nothing changed and nothing failed |
+| `--mention` | | who the notice calls: `@channel`, `@here`, or a Slack user or group id |
+| `--webhook` | `$SLACK_WEBHOOK_URL` | the Slack incoming webhook |
+| `--kind`, `--title` | | the notice's title; without `--results`, `--status`, `--service` and `--environment` say what it is about |
 
 ## What WaaS won't do
 
 - **Roll out.** Argo CD or Flux does that; WaaS writes the tag they read.
 - **Validate your pull requests.** That's each repository's own CI.
 - **Touch the rest of your values.** Only the service's image fields change, in the one file that holds them.
+- **Sign in for you.** Your platform signs in to its registry, as it checks out code.
 - **Run your releases.** Approvals, schedules, rollbacks and health checks belong to your forge, your controller and your cluster. WaaS stays narrow: it delivers to GitOps and stops.
 
-## Docs
+## The CLI on your machine
 
-[The docs](docs/index.md) walk through the services file, the GitOps repository, promotion, signing, notices and the WaaS UI, each CI, and the reference: every input, variable and command. [`examples`](examples/) has complete setups. 
+The pipelines only call `waas`, so you can run the same steps yourself:
 
-WaaS is before 1.0: inputs and fields may still change between minor versions, and the release notes list every breaking change. Pin `@v0`, or an exact version.
+```console
+waas validate -f services/services                                     # everything wrong with the file, at once
+waas plan --branch main --merged=false -f services/shop --offline      # would a direct push to main deliver?
+waas plan --branch dev -f services/shop --gitops-dir ../gitops         # what a push to dev would change
+waas deliver --plan plan.json --service api --gitops-dir ../gitops       # against a local checkout
+```
+
+Install it with `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh` (verified; it needs curl and cosign), or download it from the [releases](https://github.com/rollwright/waas/releases).
+
+WaaS is before 1.0: fields and flags may still change between minor versions, and the release notes list every breaking change. Pin `@v0`, or an exact version.
 
 ## Contributing
 

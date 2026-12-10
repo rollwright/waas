@@ -175,16 +175,10 @@ func TestBuilt(t *testing.T) {
 	}
 }
 
-func TestUnchangedAndDecide(t *testing.T) {
+func TestUnchanged(t *testing.T) {
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
-	r.Until = UntilDecide
-	res, err := Run(context.Background(), r, d)
-	if err != nil || res.Outcome != BuildNeeded || len(f.log) != 0 {
-		t.Errorf("decide: %v, %+v, did %v", err, res, f.log)
-	}
 	r.Tag = "build-1-sha-aaaaaaa" // what production holds
-	r.Until = ""
-	res, err = Run(context.Background(), r, d)
+	res, err := Run(context.Background(), r, d)
 	if err != nil || res.Outcome != Unchanged || len(f.log) != 0 {
 		t.Errorf("re-run: %v, %+v, did %v", err, res, f.log)
 	}
@@ -235,9 +229,10 @@ func TestPromotion_FallsBackToBuild(t *testing.T) {
 			d.Signer = signer{f}
 		}
 		tc(f)
-		r.Until = UntilDecide
 		res, err := Run(context.Background(), r, d)
-		if err != nil || res.Outcome != BuildNeeded || !strings.Contains(res.Reason, "building") {
+		// A copy the signer refused fails to sign the build too.
+		built := err == nil && res.Outcome == Built
+		if !strings.Contains(res.Reason, "building") || (name != "copy not signed") != built {
 			t.Errorf("%s: %v, %+v", name, err, res)
 		}
 	}
@@ -245,8 +240,7 @@ func TestPromotion_FallsBackToBuild(t *testing.T) {
 	r, d, _ := setup(t, "x")
 	r.Promote = &Source{Service: "web-staging", Environment: "staging"}
 	r.Promote.Target, _ = gitops.DefaultTarget("web-staging", "staging")
-	r.Until = UntilDecide
-	if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != BuildNeeded {
+	if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != Built {
 		t.Errorf("no source: %v, %+v", err, res)
 	}
 }

@@ -20,17 +20,9 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notify",
 		Short: "tell a Slack channel how a run went",
-		Long: `Posts how a run went to the Slack incoming webhook --webhook (default:
-$SLACK_WEBHOOK_URL): its --title (or the title of its --kind), --status
-(success, failure, cancelled; anything else is skipped), the service and
-environment, who started the run, and links to the commit and the run.
-
-With --results, a directory of the results waas deliver --result wrote (the
-files of a run's deliveries, in subdirectories too), the notice is the run's:
-a line for each service, failed when any delivery failed or --status (the
-delivery job's own result) is failure, and sent only when something changed or
-failed, unless --always. Outputs notification_sent. No webhook: nothing is
-sent.`,
+		Long: `Posts how a run went to a Slack incoming webhook. With --results, the notice
+is the run's: a line for each delivery, sent only when something changed or
+failed.`,
 		Example: `  waas notify --kind image-security-scan --status failure
   waas notify --kind workload --results results/ --status "$DELIVER_RESULT" --mention @channel`,
 		Args: cobra.NoArgs,

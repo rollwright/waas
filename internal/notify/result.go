@@ -16,7 +16,7 @@ import (
 type Result struct {
 	Service     string `json:"service"`
 	Environment string `json:"environment"`
-	// Outcome is unchanged, promoted, built or build-needed; "" when the
+	// Outcome is unchanged, promoted or built; "" when the
 	// deliver failed before it knew.
 	Outcome string `json:"outcome"`
 	// Status is success or failure.
@@ -59,10 +59,13 @@ func (r Result) Line() string {
 	return r.Service + ": " + r.Outcome
 }
 
-// Write writes r to file as JSON.
+// Write writes r to file as JSON, its directory made when missing.
 func (r Result) Write(file string) error {
 	raw, err := json.Marshal(r)
 	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(file, append(raw, '\n'), 0o644)

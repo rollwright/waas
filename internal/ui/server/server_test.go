@@ -77,7 +77,7 @@ func delivery(svc, env, status, stamp string) string {
 	return string(b)
 }
 
-// What waas metrics record sends is stored with who sent it, and read back.
+// What waas deliver sends is stored with who sent it, and read back.
 func TestRecordAndRead(t *testing.T) {
 	srv := newServer(t, nil, nil)
 	code, body := do(t, "POST", srv.URL+api.Record, "good", delivery("api", "staging", "success", "2026-12-09T11:00:00.000000"))

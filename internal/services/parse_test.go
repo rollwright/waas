@@ -15,12 +15,11 @@ metadata:
   default_environments: [staging, production]
 repositories:
   shop:
-    project_type: nx
-    version: { node: "24.x", pnpm: "9" }
+    project: { type: nx, version: "24.x", image: mirror/node }
 services:
   - repository: shop
     name: web
-    version: { node: "22.x" }
+    project: { version: "22.x" }
   - repository: shop
     name: admin
     environments: [staging]

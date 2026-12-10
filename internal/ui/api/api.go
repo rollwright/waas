@@ -1,5 +1,5 @@
 // Package api is the WaaS UI's API, as paths: what the server serves and
-// what clients (waas metrics record) send to.
+// what clients (waas deliver) send to.
 package api
 
 const (

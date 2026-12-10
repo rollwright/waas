@@ -6,8 +6,8 @@
       "One entry for a repository delivers as a polyrepo under the entry's \"name\"; several deliver as a monorepo",
       "\"name\" is what a service delivers as (the <name>-<domain> values key and image)",
       "requires and notes are optional, for the people reading this file: WaaS doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
-      "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"version\" merges key by key",
-      "Build options per entry or repository: project_type, service_type, version {dotnet, node}, directory, nx_project (defaults to name), dockerfile, docker_target, environments"
+      "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"project\" merges key by key",
+      "Build options per entry or repository: project {type, version, image}, service_type, directory, nx_project (defaults to name), dockerfile, docker_target, environments"
     ],
     "maintainer": "platform-team",
     "default_environments": [
@@ -34,21 +34,21 @@
   },
   "repositories": {
     "acme-backend": {
-      "project_type": ".net",
-      "service_type": "backend",
-      "version": {
-        "dotnet": "10.0.x"
+      "project": {
+        "type": "dotnet",
+        "version": "10.0.x"
       },
+      "service_type": "backend",
       "requires": [
         "mongodb"
       ]
     },
     "acme-frontend": {
-      "project_type": "nx",
-      "service_type": "frontend",
-      "version": {
-        "node": "24.18.x"
-      }
+      "project": {
+        "type": "nx",
+        "version": "24.18.x"
+      },
+      "service_type": "frontend"
     }
   },
   "services": [
@@ -110,16 +110,16 @@
         "mongodb",
         "gcs"
       ],
-      "project_type": ".net",
-      "version": {
-        "dotnet": "10.0.x"
+      "project": {
+        "type": "dotnet",
+        "version": "10.0.x"
       }
     },
     {
       "repository": "acme-search",
       "name": "search",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "docker_target": "api",
       "requires": [
         "postgres",
@@ -131,7 +131,7 @@
       "repository": "acme-gateway",
       "name": "gateway",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "requires": [],
       "notes": "The reverse proxy in front of the APIs, on its own host gateway.acme.dev"
     },
@@ -139,7 +139,7 @@
       "repository": "acme-admin",
       "name": "adminapi",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "requires": [
         "postgres",
         "rabbitmq",
@@ -151,7 +151,7 @@
       "repository": "acme-payments",
       "name": "payments",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "requires": [
         "mongodb"
       ],
@@ -161,7 +161,7 @@
       "repository": "acme-orders",
       "name": "orders",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "requires": [
         "postgres"
       ],
@@ -171,7 +171,7 @@
       "repository": "acme-promotions",
       "name": "promotions",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "requires": [
         "mongodb"
       ],
@@ -181,7 +181,7 @@
       "repository": "acme-inventory",
       "name": "inventory",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "notes": "orders' /inventory/v1 (sandbox in staging); one replica: reservations are in memory"
     },
     {
@@ -189,9 +189,9 @@
       "name": "partner-api",
       "service_type": "backend",
       "directory": "Acme.PartnerApi",
-      "project_type": ".net",
-      "version": {
-        "dotnet": "10.0.x"
+      "project": {
+        "type": "dotnet",
+        "version": "10.0.x"
       },
       "notes": "The partners' entry point: api.<domain>/orders, forwarded to orders after identity checks the key"
     },
@@ -199,7 +199,7 @@
       "repository": "acme-ledger",
       "name": "ledger",
       "service_type": "backend",
-      "project_type": "generic",
+      "project": "generic",
       "requires": [
         "postgres",
         "rabbitmq",

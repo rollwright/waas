@@ -25,6 +25,9 @@ type Request struct {
 	// Environments are the environments to list the services of. Empty: the
 	// file's metadata.environments, else DefaultEnvironments.
 	Environments []string
+	// Root is the repository the files are read from, when not this one:
+	// the plan and its errors name them relative to it.
+	Root string
 }
 
 // Matrix is what a repository delivers.
@@ -73,13 +76,13 @@ func Resolve(r Request) (*Matrix, error) {
 		case !r.Monorepo:
 			return byName(r), nil
 		default:
-			return nil, fmt.Errorf("services file %s not found, and %s is not in the catalog %s", r.File, r.Repository, r.Catalog)
+			return nil, fmt.Errorf("services file %s not found, and %s is not in the catalog %s", r.shown(r.File), r.Repository, r.shown(r.Catalog))
 		}
 	} else if err != nil {
 		return nil, err
 	}
 
-	m := &Matrix{Monorepo: r.Monorepo, Service: r.Service, Source: f.Path, File: f}
+	m := &Matrix{Monorepo: r.Monorepo, Service: r.Service, Source: r.shown(f.Path), File: f}
 	picked := f.Services
 	switch {
 	case fromCatalog:

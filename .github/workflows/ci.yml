@@ -57,3 +57,26 @@ jobs:
           WAAS_VERSION: v0.1.0
           WAAS_INSTALL_DIR: ${{ runner.temp }}/waas-bin
         run: sh install.sh && "$WAAS_INSTALL_DIR/waas" version
+
+  # The waas binary delivers as a CI does: plan, deliver (a .NET project in
+  # its SDK's image, tests before and after the build, one in jig's cluster),
+  # promote, a failed test, notify; against a registry and GitOps repository
+  # of its own.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # jig, its release's signature checked, for the test in a cluster
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Set up jig
+        env:
+          JIG_INSTALL_DIR: ${{ runner.temp }}/jig-bin
+          JIG_REQUIRE_SIGNATURE: 'true'
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
+          echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
+      - name: Deliver end to end
+        run: make e2e

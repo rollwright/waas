@@ -130,7 +130,11 @@ func TestRun(t *testing.T) {
 		}
 		return command.Result{}
 	})()
-	err := Run(context.Background(), p, io.Discard)
+	var out strings.Builder
+	err := Run(context.Background(), p, &out)
+	if !strings.HasPrefix(out.String(), "▶ build (in node:22): npm install --legacy-peer-deps\n") {
+		t.Errorf("each command announced:\n%s", out.String())
+	}
 	var failed *Failed
 	if !errors.As(err, &failed) || len(ran) != 2 || !strings.Contains(failed.Output, "Cannot find module") {
 		t.Fatalf("failed build: %v after %v", err, ran)
@@ -209,5 +213,18 @@ func TestImageBuild(t *testing.T) {
 		if ok, err := (registry.Remote{Insecure: true}).Exists(ctx, ref); err != nil || !ok {
 			t.Errorf("buildx %t: pushed? %v, %v", buildx, ok, err)
 		}
+	}
+}
+
+func TestGitHubPackages(t *testing.T) {
+	t.Setenv("WAAS_PACKAGE_TOKEN", "")
+	if _, err := GitHubPackages("dev"); err == nil {
+		t.Error("no token: no error")
+	}
+	t.Setenv("WAAS_PACKAGE_TOKEN", "tok")
+	t.Setenv(NuGetAuth, "")
+	got, err := GitHubPackages("dev")
+	if err != nil || len(got) != 2 || got[1] != "id=nuget_auth,env=NUGET_AUTH" || os.Getenv(NuGetAuth) != "Username=dev;Password=tok" {
+		t.Errorf("%v, %v, %q", got, err, os.Getenv(NuGetAuth))
 	}
 }

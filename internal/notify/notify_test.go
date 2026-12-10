@@ -146,3 +146,13 @@ func TestReadWrite(t *testing.T) {
 		t.Fatal("a bad file is an error")
 	}
 }
+
+func TestResult_WriteMakesTheDirectory(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "results", "api.json")
+	if err := (Result{Service: "api"}).Write(file); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := ReadOne(file); err != nil || r.Service != "api" {
+		t.Errorf("%+v, %v", r, err)
+	}
+}
