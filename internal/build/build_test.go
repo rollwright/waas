@@ -215,3 +215,16 @@ func TestImageBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHubPackages(t *testing.T) {
+	t.Setenv("WAAS_PACKAGE_TOKEN", "")
+	if _, err := GitHubPackages("dev"); err == nil {
+		t.Error("no token: no error")
+	}
+	t.Setenv("WAAS_PACKAGE_TOKEN", "tok")
+	t.Setenv(NuGetAuth, "")
+	got, err := GitHubPackages("dev")
+	if err != nil || len(got) != 2 || got[1] != "id=nuget_auth,env=NUGET_AUTH" || os.Getenv(NuGetAuth) != "Username=dev;Password=tok" {
+		t.Errorf("%v, %v, %q", got, err, os.Getenv(NuGetAuth))
+	}
+}

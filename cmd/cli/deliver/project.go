@@ -13,8 +13,9 @@ import (
 
 // projectFlags say which project to build, and how.
 type projectFlags struct {
-	typ string
-	s   build.Settings
+	typ            string
+	s              build.Settings
+	githubPackages bool
 }
 
 // Bind adds the flags to f.
@@ -29,6 +30,7 @@ func (p *projectFlags) Bind(f *pflag.FlagSet) {
 	f.StringVar(&p.s.NxProject, "nx-project", "", `nx: the Nx project; "all" builds every one`)
 	f.StringVar(&p.s.ArtifactDir, "artifact-dir", "dist", "nx: where the builds are written")
 	f.StringSliceVar(&p.s.NuGetSources, "nuget-source", nil, "dotnet: a nuget.config source key given the package credentials; repeat or comma-separate")
+	f.BoolVar(&p.githubPackages, "github-packages", false, "read GitHub Packages with $WAAS_PACKAGE_TOKEN: the --nuget-source feeds, and the build secrets github_token and nuget_auth")
 	f.StringVar(&p.s.PackageUser, "package-user", "", "dotnet: the user for the NuGet sources (default github); the token is $WAAS_PACKAGE_TOKEN")
 }
 

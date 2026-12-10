@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -35,7 +36,7 @@ func planCmd(a *app) *cobra.Command {
 	var r services.Request
 	var branch, merged string
 	var o onlineFlags
-	var pipeline string
+	var pipeline, from, dir string
 	var includes []string
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -51,6 +52,13 @@ for each image and the GitOps repository once, so a missing permission
 fails here, before any delivery starts; each entry then carries "preflight"
 and its delivery skips the check. Every check runs, and each failure is
 listed.
+
+The services file is -f (by default the repository's name) or else the
+repository's entries in --catalog, both in --services-dir, of this
+repository or, with --services-from gitops, of the GitOps repository: it is
+cloned with $GIT_TOKEN, once, for the online plan too. Without a token a
+polyrepo delivers by its name alone. Every problem with the file is
+listed, as waas validate does.
 
 --offline plans from the services file alone, without credentials: every
 service is in the matrix, as it delivers.
@@ -81,12 +89,45 @@ to its name, then "notify", extending .waas-notify. --gitlab-include names
 the files defining those two jobs.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := cmdutil.CheckRequest("plan", r); err != nil {
-				return err
+			if !r.Monorepo && r.Service == "" {
+				return errors.New("plan: a polyrepo (--monorepo=false) needs --service")
 			}
 			cmdutil.Fill(&r, a.ci)
 			if branch == "" {
 				branch = a.ci.Branch()
+			}
+			// The services file: in this repository, or in the GitOps
+			// repository, cloned once for the plan to read too.
+			loaded, base, reachable := false, ".", true
+			switch from {
+			case services.FromRepository:
+			case services.FromGitOps:
+				if err := cmdutil.LoadSecrets(cmd, a.ci, o.secrets, nil); err != nil {
+					return err
+				}
+				loaded = true
+				o.gitops.Token = env.Get(env.GitToken, "")
+				if reachable = o.gitops.Dir != "" || o.gitops.Token != ""; reachable {
+					g, done, err := gitops.Checkout(cmd.Context(), o.gitops)
+					if err != nil {
+						return fmt.Errorf("plan: the services file: %w", err)
+					}
+					defer done()
+					o.gitops.Dir, base = g.Dir, g.Dir
+				}
+			default:
+				return fmt.Errorf("--services-from %q: %s or %s", from, services.FromRepository, services.FromGitOps)
+			}
+			at, err := services.Dir(from, base, dir)
+			if err != nil {
+				return err
+			}
+			r, err = r.Reach(at, reachable)
+			if err != nil {
+				return err
+			}
+			if r.ByName {
+				fmt.Fprintf(cmd.ErrOrStderr(), "ℹ️ No services file to read: delivering %s by its name\n", r.Service)
 			}
 			p, err := services.PlanPush(r, branch)
 			if err != nil {
@@ -96,8 +137,10 @@ the files defining those two jobs.`,
 				return err
 			}
 			if !o.offline && p.Deliver {
-				if err := cmdutil.LoadSecrets(cmd, a.ci, o.secrets, nil); err != nil {
-					return err
+				if !loaded {
+					if err := cmdutil.LoadSecrets(cmd, a.ci, o.secrets, nil); err != nil {
+						return err
+					}
 				}
 				if err := planOnline(cmd, a, p, o); err != nil {
 					return err
@@ -144,6 +187,8 @@ the files defining those two jobs.`,
 	}
 	cmdutil.RequestFlags(cmd.Flags(), &r)
 	fs := cmd.Flags()
+	fs.StringVar(&from, "services-from", services.FromRepository, "where the services file is: repository (this one) or gitops (the GitOps repository, cloned with $GIT_TOKEN)")
+	fs.StringVar(&dir, "services-dir", "", "the directory -f and --catalog are in, there")
 	fs.StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
 	mergedFlag(fs, &merged)
 	fs.BoolVar(&o.offline, "offline", false, "plan from the services file alone: no GitOps repository, registry or credentials; every service delivers")

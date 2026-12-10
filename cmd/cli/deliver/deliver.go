@@ -33,6 +33,7 @@ type flags struct {
 	r                                 dl.Request
 	project                           projectFlags
 	secrets                           secrets.From
+	promote                           bool
 	target, registry, testList, jig   string
 	repo, host, dir, user             string
 	author                            gitops.Author
@@ -168,6 +169,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.IntVar(&f.r.Attempts, "attempts", 3, "how many times to try the push")
 	fs.StringVar(&f.author.Name, "author-name", "waas", "the GitOps commit's author")
 	fs.StringVar(&f.author.Email, "author-email", "waas@users.noreply.github.com", "the GitOps commit author's email")
+	fs.BoolVar(&f.promote, "promote", true, "false: always build, never promote")
 	fs.StringVar(&f.fromService, "promote-from-service", "", "the service whose image may be promoted, such as api-staging")
 	fs.StringVar(&f.fromEnv, "promote-from-environment", "", "the environment it runs in; both set, promotion is on")
 	fs.StringVar(&f.fromTarget, "promote-from-gitops", "", `where that image is read, as JSON, the "gitops_from" waas plan gives (default: its default target)`)
@@ -245,6 +247,16 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	if r.Target, err = target(f.target, r.Service, r.Environment); err != nil {
 		return dl.Result{}, err
 	}
+	if f.project.githubPackages {
+		if f.project.s.PackageUser == "" {
+			f.project.s.PackageUser = c.Event().Actor
+		}
+		added, err := build.GitHubPackages(f.project.s.PackageUser)
+		if err != nil {
+			return dl.Result{}, err
+		}
+		r.Image.Secrets = append(r.Image.Secrets, added...)
+	}
 	if r.Project, err = f.project.Project(); err != nil {
 		return dl.Result{}, err
 	}
@@ -267,7 +279,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	if d.Signer, d.Verifier, err = sign.From(f.signKey, f.keyless, f.identity, f.issuer, f.ghRepo); err != nil {
 		return dl.Result{}, err
 	}
-	if f.fromService != "" && f.fromEnv != "" {
+	if f.fromService != "" && f.fromEnv != "" && f.promote {
 		src := &dl.Source{Service: f.fromService, Environment: f.fromEnv, Repository: strings.TrimSuffix(f.registry, "/") + "/" + f.fromService}
 		if src.Target, err = target(f.fromTarget, f.fromService, f.fromEnv); err != nil {
 			return dl.Result{}, err

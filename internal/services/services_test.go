@@ -220,3 +220,36 @@ func TestProject(t *testing.T) {
 		t.Errorf("none: %+v", got)
 	}
 }
+
+func TestRequest_Reach(t *testing.T) {
+	r := Request{Repository: "shop", Catalog: "services", Monorepo: true}
+	got, err := r.Reach("gitops/services", true)
+	if err != nil || got.File != "gitops/services/shop" || got.Catalog != "gitops/services/services" {
+		t.Errorf("reached: %+v, %v", got, err)
+	}
+	if got, _ := (Request{File: "/abs/s.yaml"}).Reach("d", true); got.File != "/abs/s.yaml" || got.Catalog != "" {
+		t.Errorf("absolute: %+v", got)
+	}
+	if _, err := r.Reach("", false); err == nil {
+		t.Error("an unreachable monorepo: no error")
+	}
+	if got, err := (Request{Repository: "api", Service: "api"}).Reach("", false); err != nil || !got.ByName {
+		t.Errorf("an unreachable polyrepo delivers by name: %+v, %v", got, err)
+	}
+}
+
+func TestDir(t *testing.T) {
+	for _, c := range []struct{ from, base, dir, want string }{
+		{FromRepository, ".", "services", "services"},
+		{FromRepository, ".", "/abs/services", "/abs/services"},
+		{FromGitOps, "/clone", "services", "/clone/services"},
+		{FromGitOps, "/clone", "", "/clone"},
+	} {
+		if got, err := Dir(c.from, c.base, c.dir); err != nil || got != c.want {
+			t.Errorf("Dir(%q, %q, %q) = %q, %v; want %q", c.from, c.base, c.dir, got, err, c.want)
+		}
+	}
+	if _, err := Dir(FromGitOps, "/clone", "/abs/services"); err == nil {
+		t.Error("an absolute directory in the GitOps repository: no error")
+	}
+}

@@ -14,7 +14,7 @@ const plan = `{
   "deliver": true, "name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release", "tag": "build-9-sha-0bf6e22",
   "promote_from": {"name": "staging", "branch": "dev", "domain": "shop-staging"},
   "services": [
-    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "service_type": "frontend",
+    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "service_type": "frontend", "dockerfile": "web.Dockerfile", "docker_target": "serve",
      "delivery_name": "web-shop", "delivery_name_from": "web-shop-staging",
      "action": "build", "current": "build-8-sha-1111111", "next": "build-9-sha-0bf6e22",
      "gitops": {"path": "environment/production", "key": ".services.web-shop"},
@@ -41,7 +41,7 @@ func TestFromPlan(t *testing.T) {
 	}
 	for flag, want := range map[string]string{
 		"service": "web-shop", "environment": "production", "configuration": "Release", "type": "nx",
-		"project-version": "20.x", "project-image": "mirror/node:20",
+		"project-version": "20.x", "project-image": "mirror/node:20", "dockerfile": "web.Dockerfile", "docker-target": "serve",
 		"service-type": "frontend", "nx-project": "web", "directory": "given",
 		"gitops":               `{"key":".services.web-shop","path":"environment/production"}`,
 		"promote-from-service": "web-shop-staging", "promote-from-environment": "staging",

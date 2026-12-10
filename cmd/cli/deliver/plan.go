@@ -12,7 +12,7 @@ import (
 
 // fromPlan sets each delivery flag not given from entry's place in the plan
 // file (what waas plan prints): its values key (<name>-<domain>), its
-// environment and build configuration, its project, where its image is
+// environment and build configuration, its project, Dockerfile and stage, where its image is
 // written, its tests, the environment it promotes from (unless it sets
 // "promote": false), the signing, and, when an online plan checked its
 // pushes, no preflight. A flag given wins.
@@ -54,6 +54,8 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		{"project-image", e.Project().Image},
 		{"service-type", e.Text("service_type")},
 		{"directory", e.Text("directory")},
+		{"dockerfile", e.Text("dockerfile")},
+		{"docker-target", e.Text("docker_target")},
 		{"gitops", asJSON("gitops")},
 		{"tests", asJSON("tests")},
 	}

@@ -115,3 +115,51 @@ func TestPlan_DirectPushDeliversNowhere(t *testing.T) {
 		t.Errorf("summary lacks %q:\n%s", want, summary)
 	}
 }
+
+// --services-from gitops reads the services file from a clone of the GitOps
+// repository: the repository's own, else its entries in the catalog.
+// Without a token, a polyrepo delivers by its name.
+func TestPlan_ServicesFromGitOps(t *testing.T) {
+	ctx := context.Background()
+	if !command.Succeeds(ctx, command.Args("git", "--version")) {
+		t.Skip("git not installed")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("WAAS_MERGED", "true")
+	dir := t.TempDir()
+	origin, clone := filepath.Join(dir, "origin.git"), filepath.Join(dir, "clone")
+	catalog := `{"services": [{"repository": "shop", "name": "api"}, {"repository": "shop", "name": "web"}]}`
+	for _, c := range []command.Command{
+		command.Args("git", "init", "-q", "--bare", "-b", "main", origin),
+		command.Args("git", "clone", "-q", origin, clone),
+		{Shell: "mkdir -p services && printf '%s' '" + catalog + "' > services/services.json", Dir: clone},
+		command.Args("git", "-C", clone, "add", "."),
+		command.Args("git", "-C", clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"),
+		command.Args("git", "-C", clone, "push", "-q", "origin", "HEAD:main"),
+	} {
+		if err := command.Exec(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		err := run(append([]string{"plan", "--ci", "plain", "--offline", "--branch", "main", "--repository", "shop",
+			"--services-from", "gitops", "--services-dir", "services", "--catalog", "services", "--gitops-repo", origin}, args...), &out)
+		return out.String(), err
+	}
+
+	t.Setenv("GIT_TOKEN", "t")
+	out, err := plan()
+	if err != nil || !strings.Contains(out, `"api"`) || !strings.Contains(out, `"web"`) {
+		t.Errorf("from the catalog: %v\n%s", err, out)
+	}
+
+	t.Setenv("GIT_TOKEN", "")
+	if _, err := plan(); err == nil || !strings.Contains(err.Error(), "no token") {
+		t.Errorf("a monorepo without a token: %v", err)
+	}
+	if out, err := plan("--monorepo=false", "--service", "api"); err != nil || !strings.Contains(out, `"api"`) {
+		t.Errorf("a polyrepo without a token, by name: %v\n%s", err, out)
+	}
+}
