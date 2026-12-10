@@ -3,18 +3,21 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
-	"github.com/rollwright/waas/cmd/cli/promote"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
+	pl "github.com/rollwright/waas/internal/pipeline"
 	"github.com/rollwright/waas/internal/registry"
 	"github.com/rollwright/waas/internal/secrets"
 	"github.com/rollwright/waas/internal/services"
+	"github.com/rollwright/waas/internal/source"
 )
 
 // onlineFlags are what an online plan reaches: the GitOps repository, the
@@ -32,6 +35,8 @@ func planCmd(a *app) *cobra.Command {
 	var r services.Request
 	var branch, merged string
 	var o onlineFlags
+	var pipeline string
+	var includes []string
 	cmd := &cobra.Command{
 		Use:   "plan",
 		Short: "what a push delivers: its branch's environment, and what each service there will do",
@@ -56,7 +61,24 @@ and the plan is online. Without it the environment is read as it is.
 
 Either way the environment's deliver_on applies first: under "merged" (the
 default) a push that isn't a merged pull or merge request's delivers
-nowhere. See waas trigger.`,
+nowhere. It is a shorthand or an object of conditions, every one set to
+hold:
+
+  merged    {"merged": true}: only a merged pull or merge request's commit
+  push      {}: every push
+  {"merged": true, "message": {"contains": "[deliver]"}}
+            message also takes starts_with and matches (a regexp)
+
+Whether the commit is a merged request's is asked of the forge: GitHub's API
+with $WAAS_GITHUB_TOKEN, GitLab's with $WAAS_GITLAB_TOKEN. Without the token,
+or outside GitHub and GitLab, the commit's message is read: GitHub's "Merge
+pull request #N" and squashed "title (#N)", GitLab's "See merge request".
+--merged (or $WAAS_MERGED) says so instead.
+
+--gitlab-pipeline writes a GitLab child pipeline as well: a job per service
+that changes, "deliver <name>", extending .waas-deliver with WAAS_ENTRY set
+to its name, then "notify", extending .waas-notify. --gitlab-include names
+the files defining those two jobs.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := cmdutil.CheckRequest("plan", r); err != nil {
@@ -108,6 +130,15 @@ nowhere. See waas trigger.`,
 			if p.Online {
 				fmt.Fprint(cmd.ErrOrStderr(), planChanges(p))
 			}
+			if pipeline != "" {
+				out, err := pl.GitLab(*p, includes)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(pipeline, []byte(out), 0o644); err != nil {
+					return err
+				}
+			}
 			return cmdutil.PrintJSON(cmd.OutOrStdout(), p)
 		},
 	}
@@ -126,6 +157,8 @@ nowhere. See waas trigger.`,
 	fs.StringVar(&o.commit, "commit", "", "the commit delivered (default: the CI's)")
 	fs.StringVar(&o.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
 	fs.BoolVar(&o.insecure, "insecure", false, "allow plain HTTP, for a local registry")
+	fs.StringVar(&pipeline, "gitlab-pipeline", "", "also write a GitLab child pipeline delivering the plan to this file: a job per service that changes, then notify")
+	fs.StringArrayVar(&includes, "gitlab-include", nil, "a file the pipeline includes, defining .waas-deliver and .waas-notify: a URL, or a GitLab include entry as JSON; repeat for more")
 	cmdutil.SecretsFlags(fs, &o.secrets)
 	return cmd
 }
@@ -156,9 +189,30 @@ func planOnline(cmd *cobra.Command, a *app, p *services.Plan, o onlineFlags) err
 	defer done()
 	d := dl.Deps{GitOpsDir: g.Dir, Git: g, Registry: registry.Remote{Insecure: o.insecure}}
 	if p.PromoteFrom != nil {
-		if d.Compare, err = promote.Comparer(a.ci, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
+		if d.Compare, err = source.For(a.ci, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
 			return err
 		}
 	}
 	return dl.PlanOnline(cmd.Context(), p, dl.Online{Registry: o.registry, Tag: o.tag, Commit: o.commit, Deps: d})
+}
+
+// mergedFlag is --merged, defaulted from $WAAS_MERGED.
+func mergedFlag(fs *pflag.FlagSet, merged *string) {
+	fs.StringVar(merged, "merged", env.Get(env.Merged, ""),
+		"true or false: whether the push is a merged pull or merge request's, instead of asking the CI (default: $WAAS_MERGED)")
+}
+
+// commitOf is the commit pushed, as the CI says: its message, and whether
+// it merged a request (flag when given).
+func commitOf(cmd *cobra.Command, a *app, flag string) services.Commit {
+	return services.Commit{Message: a.ci.Event().Message, Merged: func() (bool, error) {
+		if flag != "" {
+			ok, err := strconv.ParseBool(flag)
+			if err != nil {
+				return false, fmt.Errorf("--merged %q: true or false", flag)
+			}
+			return ok, nil
+		}
+		return a.ci.Merged(cmd.Context())
+	}}
 }

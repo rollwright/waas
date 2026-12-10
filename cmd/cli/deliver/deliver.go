@@ -12,10 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	clibuild "github.com/rollwright/waas/cmd/cli/build"
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
-	"github.com/rollwright/waas/cmd/cli/promote"
-	"github.com/rollwright/waas/cmd/cli/test"
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/ci"
 	dl "github.com/rollwright/waas/internal/deliver"
@@ -27,13 +24,14 @@ import (
 	"github.com/rollwright/waas/internal/secrets"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
+	"github.com/rollwright/waas/internal/source"
 	"github.com/rollwright/waas/internal/tests"
 )
 
 // flags are waas deliver's settings.
 type flags struct {
 	r                                 dl.Request
-	project                           clibuild.Flags
+	project                           projectFlags
 	secrets                           secrets.From
 	target, registry, testList, jig   string
 	repo, host, dir, user             string
@@ -123,7 +121,7 @@ metrics record --result.`,
 				record(cmd, c, r)
 			}
 			if err != nil {
-				return clibuild.Failure(c, "Deliver of "+f.r.Service, err)
+				return failure(c, "Deliver of "+f.r.Service, err)
 			}
 			return c.Summary(dl.Summary(dl.Row{Service: f.r.Service, Environment: f.r.Environment, Image: res.Shown,
 				Commit: f.r.Commit, Result: res.How, File: res.File, DashboardURL: f.dashboardURL}))
@@ -275,7 +273,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 			return dl.Result{}, err
 		}
 		r.Promote = src
-		if d.Compare, err = promote.Comparer(c, f.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
+		if d.Compare, err = source.For(c, f.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
 			return dl.Result{}, err
 		}
 	}
@@ -320,6 +318,6 @@ func (t runner) Check(all []services.Test) error {
 }
 
 func (t runner) Run(ctx context.Context, ts []services.Test, p services.Phase, image string) error {
-	return test.Run(ctx, t.c, ts, tests.Options{Root: t.root, Phase: p, Service: t.service, Image: image,
+	return runTests(ctx, t.c, ts, tests.Options{Root: t.root, Phase: p, Service: t.service, Image: image,
 		Toolchain: t.toolchain, Jig: t.jig, Out: t.out})
 }

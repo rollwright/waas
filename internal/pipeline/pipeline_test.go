@@ -1,4 +1,4 @@
-package cli
+package pipeline
 
 import (
 	"strings"
@@ -14,7 +14,7 @@ func TestGitLabPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := gitlabPipeline(*p, []string{"https://example.com/deliver.yml", `{"project": "acme/ci", "file": "waas.yml"}`})
+	out, err := GitLab(*p, []string{"https://example.com/deliver.yml", `{"project": "acme/ci", "file": "waas.yml"}`})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +38,11 @@ func TestGitLabPipeline(t *testing.T) {
 		t.Errorf("notify %v", notify)
 	}
 
-	none, err := gitlabPipeline(services.Plan{Route: services.Route{}}, nil)
+	none, err := GitLab(services.Plan{Route: services.Route{}}, nil)
 	if err != nil || yaml.Unmarshal([]byte(none), &got) != nil {
 		t.Fatalf("%v\n%s", err, none)
 	}
-	if _, err := gitlabPipeline(*p, nil); err == nil {
+	if _, err := GitLab(*p, nil); err == nil {
 		t.Error("no include: no error")
 	}
 }
@@ -57,7 +57,7 @@ func TestGitLabPipeline_Changes(t *testing.T) {
 	p.Online = true
 	p.Services[0].SetChange(services.Change{Action: services.Build})
 	p.Services[1].SetChange(services.Change{Action: services.Unchanged})
-	out, err := gitlabPipeline(*p, []string{"https://example.com/deliver.yml"})
+	out, err := GitLab(*p, []string{"https://example.com/deliver.yml"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestGitLabPipeline_Changes(t *testing.T) {
 		t.Errorf("a job for the unchanged:\n%s", out)
 	}
 	p.Services[0].SetChange(services.Change{Action: services.Unchanged})
-	out, _ = gitlabPipeline(*p, nil)
+	out, _ = GitLab(*p, nil)
 	if !strings.Contains(out, "no changes: production runs every image already") {
 		t.Errorf("no changes:\n%s", out)
 	}
