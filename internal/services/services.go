@@ -4,7 +4,7 @@
 //
 //	{
 //	  "metadata": { "default_environments": ["staging", "production"] },
-//	  "repositories": { "shop": { "project_type": "nx" } },
+//	  "repositories": { "shop": { "project": { "type": "nx", "version": "22" } } },
 //	  "services": [ { "repository": "shop", "name": "web", "environments": ["staging"] } ]
 //	}
 //
@@ -78,7 +78,7 @@ func (f *File) Names() []string {
 }
 
 // WithDefaults returns e over its repository's defaults: e's own fields win,
-// and fields that are objects on both sides (such as "version") merge key by
+// and fields that are objects on both sides (such as "project") merge key by
 // key. The repository's "branches" and "values" say where it delivers, not
 // how a service builds, and are left out. "tests" merge by name (TestsOf),
 // each with its phase filled in.

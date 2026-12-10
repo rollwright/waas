@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ func run(t *testing.T, fake func(command.Command) command.Result, args ...string
 	t.Helper()
 	summary := filepath.Join(t.TempDir(), "summary")
 	t.Setenv("GITHUB_STEP_SUMMARY", summary)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir()) // the toolchain's HOME
 	defer command.Fake(fake)()
 	cmd := Command(func() ci.Context { return ci.GitHub{} })
 	cmd.SetArgs(args)
@@ -40,12 +42,14 @@ func TestBuild(t *testing.T) {
 	if _, err := run(t, ok, "--type", "nx", "--nx-project", "web", "--environment", "staging", "--root", root); err != nil {
 		t.Fatal(err)
 	}
-	if len(ran) != 2 || ran[1] != "npx nx build web --configuration=staging" {
+	// Each command runs in Node's image, in the repository mounted at /src.
+	if len(ran) != 2 || !strings.HasPrefix(ran[1], "docker run --rm -v "+root+":/src -w /src ") ||
+		!strings.HasSuffix(ran[1], " node:22 npx nx build web --configuration=staging") {
 		t.Errorf("ran %v", ran)
 	}
 
 	fail := func(c command.Command) command.Result {
-		if c.Args[0] == "npx" {
+		if slices.Contains(c.Args, "npx") {
 			return command.Result{Command: "npx nx build web", ExitCode: 1, Output: "compiling\nError: Cannot find module 'x'\n"}
 		}
 		return command.Result{}

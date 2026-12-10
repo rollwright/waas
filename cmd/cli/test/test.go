@@ -49,7 +49,7 @@ reads it. Every path the tests name, whatever their phase, is checked under
 			if o.Service == "" {
 				o.Service = r.Service
 			}
-			if err := tests.Check(o.Root, all); err != nil {
+			if err := tests.Check(o, all); err != nil {
 				return err
 			}
 			o.Out = cmd.OutOrStdout()

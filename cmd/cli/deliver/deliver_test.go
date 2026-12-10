@@ -83,18 +83,13 @@ func output(raw, key string) string {
 	return ""
 }
 
-func TestDeliver_DecideAndUnchanged(t *testing.T) {
+func TestDeliver_Unchanged(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
 
 	// The values hold this run's tag: a re-run stops, unchanged.
-	out, log, err := deliver(t, "--gitops-repo", origin, "--until", "decide")
+	out, log, err := deliver(t, "--gitops-repo", origin)
 	if err != nil || output(out, "outcome") != "unchanged" || output(out, "no-changes") != "true" || output(out, "status") != "success" {
 		t.Errorf("re-run: %v\n%s\n%s", err, out, log)
-	}
-	// Another tag: a build is needed.
-	out, _, err = deliver(t, "--gitops-repo", origin, "--until", "decide", "--tag", "build-13-sha-1111111")
-	if err != nil || output(out, "outcome") != "build-needed" || output(out, "needs-build") != "true" {
-		t.Errorf("decide: %v\n%s", err, out)
 	}
 	// Failing, the outputs and the result still say so.
 	result := filepath.Join(t.TempDir(), "result.json")

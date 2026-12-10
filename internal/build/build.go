@@ -12,7 +12,8 @@
 //   - any other type (none, generic, node, …): no project build; the
 //     Dockerfile does it all
 //
-// The toolchains (.NET, Node) are the CI's to set up.
+// The commands run in the type's toolchain image (Toolchain): .NET's SDK or
+// Node, of the project's version. Only Docker is needed on the runner.
 package build
 
 import (
@@ -38,6 +39,8 @@ type Project interface {
 	Verify() error
 	// BuildArgs are the build arguments the image gets, in order.
 	BuildArgs() [][2]string
+	// Toolchain is where the commands run.
+	Toolchain() Toolchain
 }
 
 // Types are the project types with a project build; ".net" is dotnet too.
@@ -52,6 +55,11 @@ type Settings struct {
 	// Environment is the environment delivered (nx's configuration, .NET's
 	// ASPNETCORE_ENVIRONMENT).
 	Environment string
+	// Version is the toolchain's version (.NET's, Node's for nx); "" is
+	// the type's default.
+	Version string
+	// Image is the toolchain's image; "" is the type's for Version.
+	Image string
 	// Configuration is the build configuration (.NET's Release).
 	Configuration string
 	// NxProject is the Nx project; "all" builds every one.
@@ -82,8 +90,8 @@ func New(typ string, s Settings) (Project, error) {
 	return None{Name: typ}, nil
 }
 
-// Run builds p: Prepare, its commands with their output streamed to out,
-// then Verify. A failed command's error is a *Failed.
+// Run builds p: Prepare, its commands, each announced on out with its
+// output streamed there, then Verify. A failed command's error is a *Failed.
 func Run(ctx context.Context, p Project, out io.Writer) error {
 	if err := p.Prepare(); err != nil {
 		return err
@@ -92,7 +100,15 @@ func Run(ctx context.Context, p Project, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	where := ""
+	if image := p.Toolchain().Image; image != "" {
+		where = " (in " + image + ")"
+	}
 	for _, c := range cmds {
+		fmt.Fprintf(out, "▶ build%s: %s\n", where, c)
+		if c, err = p.Toolchain().Wrap(c); err != nil {
+			return err
+		}
 		if err := runLogged(ctx, c, out); err != nil {
 			return err
 		}
@@ -164,4 +180,13 @@ func withArgs(base, over [][2]string) [][2]string {
 		out = append(out, kv)
 	}
 	return out
+}
+
+// toolchain is the Toolchain of a project of type typ told s.
+func (s Settings) toolchain(typ string) Toolchain {
+	image := s.Image
+	if image == "" {
+		image = ImageFor(typ, s.Version)
+	}
+	return Toolchain{Image: image, Root: s.Root}
 }

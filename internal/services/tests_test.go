@@ -8,18 +8,19 @@ import (
 
 func TestParse_TestsProblems(t *testing.T) {
 	for name, tc := range map[string]struct{ tests, want string }{
-		"not a list":     {`{}`, "tests must be a list"},
-		"not an object":  {`["go test"]`, "tests[0] must be an object"},
-		"no name":        {`[{"run": "x"}]`, "tests[0]: missing its name"},
-		"bad name":       {`[{"name": "a b", "run": "x"}]`, `name "a b"`},
-		"nothing to run": {`[{"name": "a"}]`, "set run (a command) or jig (a jig file)"},
-		"run and jig":    {`[{"name": "a", "run": "x", "jig": "j.yaml"}]`, "set run or jig, not both"},
-		"phase":          {`[{"name": "a", "run": "x", "phase": "post_deliver"}]`, `phase "post_deliver": use pre_build or post_build`},
-		"flag":           {`[{"name": "a", "run": "x", "continue_on_error": "yes"}]`, "continue_on_error must be true or false"},
-		"unknown field":  {`[{"name": "a", "run": "x", "continueOnError": true}]`, `unknown field "continueOnError"`},
-		"jig outside":    {`[{"name": "a", "jig": "../j.yaml"}]`, "jig:"},
-		"absolute dir":   {`[{"name": "a", "run": "x", "directory": "/src"}]`, "directory:"},
-		"same name":      {`[{"name": "a", "run": "x"}, {"name": "a", "run": "y"}]`, `another test is named "a"`},
+		"not a list":      {`{}`, "tests must be a list"},
+		"not an object":   {`["go test"]`, "tests[0] must be an object"},
+		"no name":         {`[{"run": "x"}]`, "tests[0]: missing its name"},
+		"bad name":        {`[{"name": "a b", "run": "x"}]`, `name "a b"`},
+		"nothing to run":  {`[{"name": "a"}]`, "set run (a command) or jig (a jig file)"},
+		"run and jig":     {`[{"name": "a", "run": "x", "jig": "j.yaml"}]`, "set run or jig, not both"},
+		"phase":           {`[{"name": "a", "run": "x", "phase": "post_deliver"}]`, `phase "post_deliver": use pre_build or post_build`},
+		"flag":            {`[{"name": "a", "run": "x", "continue_on_error": "yes"}]`, "continue_on_error must be true or false"},
+		"unknown field":   {`[{"name": "a", "run": "x", "continueOnError": true}]`, `unknown field "continueOnError"`},
+		"jig outside":     {`[{"name": "a", "jig": "../j.yaml"}]`, "jig:"},
+		"absolute dir":    {`[{"name": "a", "run": "x", "directory": "/src"}]`, "directory:"},
+		"jig in an image": {`[{"name": "a", "jig": "j.yaml", "image": "project"}]`, "image is for run"},
+		"same name":       {`[{"name": "a", "run": "x"}, {"name": "a", "run": "y"}]`, `another test is named "a"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, doc := range []string{

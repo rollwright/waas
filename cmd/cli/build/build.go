@@ -24,6 +24,8 @@ type Flags struct {
 // Bind adds the flags to f.
 func (p *Flags) Bind(f *pflag.FlagSet) {
 	f.StringVar(&p.typ, "type", "", "the project type: dotnet and nx have a project build; any other (none, generic, node, …) has none")
+	f.StringVar(&p.s.Version, "project-version", "", "the toolchain's version: .NET's, Node's for nx, such as 9.0.x (default: the type's)")
+	f.StringVar(&p.s.Image, "project-image", "", "the toolchain's image the commands run in (default: the type's for --project-version)")
 	f.StringVar(&p.s.Root, "root", ".", "the repository's root")
 	f.StringVar(&p.s.Directory, "directory", "", "dotnet: the service's directory, holding <directory>.csproj")
 	f.StringVar(&p.s.Environment, "environment", "", "the environment: nx's configuration, .NET's ASPNETCORE_ENVIRONMENT")
@@ -62,8 +64,9 @@ func Command(getCI func() ci.Context) *cobra.Command {
           then checks <artifact-dir>/apps/<nx-project> was made
   other   (none, generic, node, …) nothing: the Dockerfile builds it all
 
-The toolchain (.NET, Node) must be installed. A failed build's error lines
-go to the CI's summary.`,
+The commands run in the type's toolchain image, .NET's SDK or Node of
+--project-version (or --project-image), with the repository mounted: only
+Docker is needed. A failed build's error lines go to the CI's summary.`,
 		Example: `  waas build --type nx --nx-project web --environment staging
   WAAS_PACKAGE_TOKEN=… waas build --type dotnet --directory Api --nuget-source acme`,
 		Args: cobra.NoArgs,

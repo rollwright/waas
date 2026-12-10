@@ -41,9 +41,8 @@ import (
 type Outcome string
 
 // Recorded says a delivery that ended so is recorded: one that changed
-// something or failed, not one that found the image there already or
-// stopped before the build as asked.
-func (o Outcome) Recorded() bool { return o != Unchanged && o != BuildNeeded }
+// something or failed, not one that found the image there already.
+func (o Outcome) Recorded() bool { return o != Unchanged }
 
 const (
 	// Unchanged: the values held this run's image already.
@@ -52,13 +51,7 @@ const (
 	Promoted Outcome = "promoted"
 	// Built: the image was built, pushed and written.
 	Built Outcome = "built"
-	// BuildNeeded: the delivery stopped before the build, as asked (Until).
-	BuildNeeded Outcome = "build-needed"
 )
-
-// UntilDecide stops a delivery once it knows a build is needed: what is left
-// needs the toolchain.
-const UntilDecide = "decide"
 
 // Request is what to deliver.
 type Request struct {
@@ -85,8 +78,6 @@ type Request struct {
 	// GitRef is the GitOps branch; Attempts how often a push is tried.
 	GitRef   string
 	Attempts int
-	// Until, UntilDecide, stops once a build is known to be needed.
-	Until string
 	// Preflighted says the plan checked the pushes already (an online
 	// plan's "preflight"): the preflight is skipped.
 	Preflighted bool
@@ -223,11 +214,6 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	if same {
 		res.Outcome, res.How = Unchanged, "unchanged, the tag is already set"
 		fmt.Fprintf(out, "✅ %s already holds %s\n", file, res.Shown)
-		return res, nil
-	}
-	if r.Until == UntilDecide {
-		res.Outcome = BuildNeeded
-		fmt.Fprintln(out, "ℹ️ A build is needed")
 		return res, nil
 	}
 

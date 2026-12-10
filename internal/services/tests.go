@@ -20,7 +20,11 @@ import (
 // once the image is built and loaded but not yet pushed, so a failed test
 // never publishes an image. directory and jig are paths from the
 // repository's root; the test runs in directory, the root when unset.
-// continue_on_error reports a failure without failing the delivery.
+// A run test runs in image: an image's reference, or "project" for the
+// project's toolchain image. Without one, a pre_build test runs in the
+// project's toolchain image and a post_build test on the runner, next to
+// the built image; so does a project without a toolchain's. A jig test
+// always runs on the runner. continue_on_error reports a failure without failing the delivery.
 //
 // A service's tests are laid over its repository's by name: a service test
 // named like a repository test replaces it, and the rest are kept.
@@ -30,6 +34,7 @@ type Test struct {
 	Jig             string `json:"jig,omitempty"`
 	Phase           Phase  `json:"phase"`
 	Directory       string `json:"directory,omitempty"`
+	Image           string `json:"image,omitempty"`
 	ContinueOnError bool   `json:"continue_on_error,omitempty"`
 }
 
@@ -46,7 +51,11 @@ const (
 // Phases are the phases, in the order they run.
 var Phases = []Phase{PreBuild, PostBuild}
 
-var testKeys = []string{"name", "run", "jig", "phase", "directory", "continue_on_error"}
+var testKeys = []string{"name", "run", "jig", "phase", "directory", "image", "continue_on_error"}
+
+// ProjectImage is a test's image when it runs in the project's toolchain
+// image.
+const ProjectImage = "project"
 
 // parseTests reads the "tests" list at key of o; nil when it is unset.
 func parseTests(o object, key string) []Test {
@@ -101,6 +110,7 @@ func parseTest(o object) (Test, bool) {
 		Jig:             o.Text("jig"),
 		Phase:           Phase(o.Text("phase")),
 		Directory:       o.Text("directory"),
+		Image:           o.Text("image"),
 		ContinueOnError: o.Bool("continue_on_error"),
 	}
 	switch {
@@ -114,6 +124,8 @@ func parseTest(o object) (Test, bool) {
 		bad("set run (a command) or jig (a jig file)")
 	case t.Run != "" && t.Jig != "":
 		bad("set run or jig, not both")
+	case t.Jig != "" && t.Image != "":
+		bad("image is for run: a jig test runs on the runner")
 	}
 	if t.Phase == "" {
 		t.Phase = PreBuild

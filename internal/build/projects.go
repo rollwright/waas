@@ -99,6 +99,8 @@ func (d Dotnet) Commands() ([]command.Command, error) {
 
 func (Dotnet) Verify() error { return nil }
 
+func (d Dotnet) Toolchain() Toolchain { return d.toolchain(DotnetType) }
+
 func (d Dotnet) BuildArgs() [][2]string {
 	var out [][2]string
 	for _, kv := range [][2]string{
@@ -136,6 +138,8 @@ func (n Nx) Commands() ([]command.Command, error) {
 	install.Dir, build.Dir = n.Root, n.Root
 	return []command.Command{install, build}, nil
 }
+
+func (n Nx) Toolchain() Toolchain { return n.toolchain(NxType) }
 
 func (n Nx) artifacts() string {
 	if n.ArtifactDir == "" {
@@ -181,3 +185,4 @@ func (None) Prepare() error                       { return nil }
 func (None) Commands() ([]command.Command, error) { return nil, nil }
 func (None) Verify() error                        { return nil }
 func (None) BuildArgs() [][2]string               { return nil }
+func (None) Toolchain() Toolchain                 { return Toolchain{} }

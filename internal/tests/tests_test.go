@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/command"
 	"github.com/rollwright/waas/internal/services"
 )
@@ -56,10 +57,10 @@ func TestCheck(t *testing.T) {
 		{Name: "a", Run: "x", Directory: "src"},
 		{Name: "b", Jig: "jig.yaml", Phase: services.PostBuild},
 	}
-	if err := Check(root, ok); err != nil {
+	if err := Check(Options{Root: root}, ok); err != nil {
 		t.Errorf("present: %v", err)
 	}
-	err := Check(root, []services.Test{
+	err := Check(Options{Root: root}, []services.Test{
 		{Name: "a", Run: "x", Directory: "nope"},
 		{Name: "b", Jig: "missing.yaml", Phase: services.PostBuild},
 		{Name: "c", Jig: "src"},
@@ -127,5 +128,39 @@ func TestRun_Process(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "in "+filepath.Base(root)) {
 		t.Errorf("output: %s", out.String())
+	}
+}
+
+// Where each test runs: a run test in its image, the project's for
+// "project" or a pre_build test, else on the runner; a jig test on the
+// runner.
+func TestToolchainFor(t *testing.T) {
+	o := Options{Root: "/repo", Toolchain: build.Toolchain{Image: "sdk:9.0", Home: "/h"}}
+	project := build.Toolchain{Image: "sdk:9.0", Root: "/repo", Home: "/h"}
+	for _, tc := range []struct {
+		test services.Test
+		want build.Toolchain
+	}{
+		{services.Test{Name: "unit", Run: "dotnet test", Phase: services.PreBuild}, project},
+		{services.Test{Name: "smoke", Run: "./smoke.sh", Phase: services.PostBuild}, build.Toolchain{}},
+		{services.Test{Name: "contract", Run: "dotnet test", Phase: services.PostBuild, Image: "project"}, project},
+		{services.Test{Name: "lint", Run: "hadolint Dockerfile", Phase: services.PreBuild, Image: "hadolint/hadolint"},
+			build.Toolchain{Image: "hadolint/hadolint", Root: "/repo", Home: "/h"}},
+		{services.Test{Name: "k8s", Jig: "j.yaml", Phase: services.PreBuild}, build.Toolchain{}},
+	} {
+		if got, err := ToolchainFor(tc.test, o); err != nil || got != tc.want {
+			t.Errorf("%s: %+v, %v; want %+v", tc.test.Name, got, err, tc.want)
+		}
+	}
+
+	// A project without a toolchain: pre_build tests run on the runner, and
+	// one in the project's image can't run, which Check says first.
+	none := Options{Root: t.TempDir()}
+	if got, err := ToolchainFor(services.Test{Name: "unit", Run: "make", Phase: services.PreBuild}, none); err != nil || got.Image != "" {
+		t.Errorf("no toolchain: %+v, %v", got, err)
+	}
+	err := Check(none, []services.Test{{Name: "contract", Run: "make", Phase: services.PostBuild, Image: "project"}})
+	if err == nil || !strings.Contains(err.Error(), "test contract runs in the project's image, and the project has none") {
+		t.Errorf("check: %v", err)
 	}
 }

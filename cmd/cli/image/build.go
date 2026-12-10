@@ -54,6 +54,7 @@ go to the CI's summary.`,
 				return err
 			}
 			o.Root = p.Root() // the tests' paths start there too
+			o.Toolchain = proj.Toolchain()
 			img.Ref = args[0]
 			img = img.WithBuildArgs(proj.BuildArgs()).WithBuildArgs(extra)
 
@@ -63,7 +64,7 @@ go to the CI's summary.`,
 			}
 			post := tests.Of(all, services.PostBuild)
 			if len(post) > 0 {
-				if err := tests.Check(o.Root, all); err != nil {
+				if err := tests.Check(o, all); err != nil {
 					return err
 				}
 				img.Load = true

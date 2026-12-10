@@ -130,7 +130,11 @@ func TestRun(t *testing.T) {
 		}
 		return command.Result{}
 	})()
-	err := Run(context.Background(), p, io.Discard)
+	var out strings.Builder
+	err := Run(context.Background(), p, &out)
+	if !strings.HasPrefix(out.String(), "▶ build (in node:22): npm install --legacy-peer-deps\n") {
+		t.Errorf("each command announced:\n%s", out.String())
+	}
 	var failed *Failed
 	if !errors.As(err, &failed) || len(ran) != 2 || !strings.Contains(failed.Output, "Cannot find module") {
 		t.Fatalf("failed build: %v after %v", err, ran)

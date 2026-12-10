@@ -175,6 +175,7 @@ func checkEntry(o object) {
 	}
 	o.Texts("environments", "a list")
 	o.Bool("promote")
+	parseProject(o, "project")
 	parseValues(o, "values")
 	parseTests(o, "tests")
 }
@@ -192,6 +193,7 @@ func parseRepositories(root object) map[string]Entry {
 		if !ok {
 			continue
 		}
+		parseProject(d, "project")
 		parseValues(d, "values")
 		parseTests(d, "tests")
 		out[name] = Entry(d.m)

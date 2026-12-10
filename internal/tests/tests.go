@@ -2,6 +2,10 @@
 // shell command, or a jig file run with jig. The image a post_build test
 // checks is loaded into jig's cluster with -s, and given to every test as
 // WAAS_IMAGE.
+//
+// A run test runs in an image (build.Toolchain) when it says so, and a
+// pre_build one in the project's toolchain image by default; see
+// services.Test.
 package tests
 
 import (
@@ -14,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/command"
 	"github.com/rollwright/waas/internal/services"
 )
@@ -39,6 +44,9 @@ type Options struct {
 	Service string
 	// Image is the built image, for post_build tests; "" for none.
 	Image string
+	// Toolchain is the project's toolchain: where pre_build tests run, and
+	// those whose image is "project". Its Root is Root.
+	Toolchain build.Toolchain
 	// Jig is the jig binary; "" is "jig" on PATH.
 	Jig string
 	// Out gets each test's output.
@@ -95,12 +103,41 @@ func CommandFor(t services.Test, o Options) Command {
 	return c
 }
 
-// Check finds every path tests name under root, whatever their phase, so a
+// ToolchainFor is where t runs under o: in an image, or on the runner (no
+// Image).
+func ToolchainFor(t services.Test, o Options) (build.Toolchain, error) {
+	project := o.Toolchain
+	project.Root = o.Root
+	switch {
+	case t.Run == "":
+		return build.Toolchain{}, nil
+	case t.Image == services.ProjectImage:
+		if project.Image == "" {
+			return build.Toolchain{}, fmt.Errorf("test %s runs in the project's image, and the project has none", t.Name)
+		}
+		return project, nil
+	case t.Image != "":
+		return build.Toolchain{Image: t.Image, Root: o.Root, Home: project.Home}, nil
+	case t.Phase == services.PreBuild:
+		return project, nil
+	}
+	return build.Toolchain{}, nil
+}
+
+// Check finds every path tests name under o.Root, whatever their phase, so a
 // missing post_build file fails before anything is built. The error lists
-// each one missing.
-func Check(root string, tests []services.Test) error {
+// each one missing, and each test in the project's image when the project
+// has none.
+func Check(o Options, tests []services.Test) error {
+	root := o.Root
+	if root == "" {
+		root = "."
+	}
 	var missing []string
 	for _, t := range tests {
+		if _, err := ToolchainFor(t, o); err != nil {
+			missing = append(missing, err.Error())
+		}
 		if t.Directory != "" {
 			if info, err := os.Stat(filepath.Join(root, t.Directory)); err != nil || !info.IsDir() {
 				missing = append(missing, fmt.Sprintf("test %s: directory %s is not in the repository", t.Name, t.Directory))
@@ -144,9 +181,16 @@ func Run(ctx context.Context, tests []services.Test, o Options) ([]Result, error
 			return results, err
 		}
 		c := CommandFor(t, o)
-		fmt.Fprintf(out, "▶ %s (%s): %s\n", t.Name, t.Phase, c)
+		tc, err := ToolchainFor(t, o)
+		where := ""
+		if tc.Image != "" {
+			where = ", in " + tc.Image
+		}
+		fmt.Fprintf(out, "▶ %s (%s%s): %s\n", t.Name, t.Phase, where, c)
 		start := time.Now()
-		err := execute(ctx, c, out)
+		if err == nil {
+			err = execute(ctx, c, tc, out)
+		}
 		r := Result{Test: t, Command: c, Duration: time.Since(start), Err: err}
 		results = append(results, r)
 		switch {
@@ -165,12 +209,17 @@ func Run(ctx context.Context, tests []services.Test, o Options) ([]Result, error
 	return results, nil
 }
 
-// execute runs c, its output streamed to out; a non-zero exit is an error.
-func execute(ctx context.Context, c Command, out io.Writer) error {
+// execute runs c in tc, its output streamed to out; a non-zero exit is an
+// error.
+func execute(ctx context.Context, c Command, tc build.Toolchain, out io.Writer) error {
 	env := map[string]string{}
 	for _, kv := range c.Env {
 		k, v, _ := strings.Cut(kv, "=")
 		env[k] = v
 	}
-	return command.Exec(ctx, command.Command{Args: c.Args, Dir: c.Dir, Env: env, Stream: out})
+	run, err := tc.Wrap(command.Command{Args: c.Args, Dir: c.Dir, Env: env, Stream: out})
+	if err != nil {
+		return err
+	}
+	return command.Exec(ctx, run)
 }

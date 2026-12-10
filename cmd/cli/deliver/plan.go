@@ -49,13 +49,15 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		{"service", e.DeliveryName()},
 		{"environment", p.Name},
 		{"configuration", p.BuildConfiguration},
-		{"type", e.Text("project_type")},
+		{"type", e.Project().Type},
+		{"project-version", e.Project().Version},
+		{"project-image", e.Project().Image},
 		{"service-type", e.Text("service_type")},
 		{"directory", e.Text("directory")},
 		{"gitops", asJSON("gitops")},
 		{"tests", asJSON("tests")},
 	}
-	if e.Text("project_type") == "nx" {
+	if e.Project().Type == "nx" {
 		nx := e.Text("nx_project")
 		if nx == "" {
 			nx = entry

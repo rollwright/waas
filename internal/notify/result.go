@@ -16,7 +16,7 @@ import (
 type Result struct {
 	Service     string `json:"service"`
 	Environment string `json:"environment"`
-	// Outcome is unchanged, promoted, built or build-needed; "" when the
+	// Outcome is unchanged, promoted or built; "" when the
 	// deliver failed before it knew.
 	Outcome string `json:"outcome"`
 	// Status is success or failure.

@@ -19,7 +19,7 @@ const withValues = `{
     ]
   },
   "repositories": {
-    "legacy": {"project_type": "dotnet",
+    "legacy": {"project": "dotnet",
                "values": {"key": "apps.{name}", "image": {"repository": "image.repository", "tag": "image.tag"}}}
   },
   "services": [
