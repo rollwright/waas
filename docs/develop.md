@@ -9,10 +9,11 @@
 | `workflow-templates/shared/` | `setup-waas`, which installs the CLI |
 | `gitlab/` | The GitLab CI/CD template: `waas.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and `waas-ui`, and their build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
+| `e2e/` | The end-to-end test: the `waas` binary plans, delivers, promotes and notifies, as a CI runs it |
 | `ui/` | The WaaS UI's frontend (React, Vite), built into `internal/ui/web/dist` and embedded in `waas-ui` |
 | `charts/waas-ui/` | The WaaS UI's Helm chart |
 | `install.sh`, `hack/release.sh` | Installing the CLI anywhere; making a release |
-| `docs/` | `reference/` (the services file, the environment), the WaaS UI, and this page |
+| `docs/` | `reference/` (the services file, the environment, the outputs), the WaaS UI, and this page |
 | `examples/` | A minimal setup, GitLab and plain-shell deliveries, and a real platform's workflow and catalog |
 | `assets/` | The logo, `waas.svg` |
 
@@ -23,6 +24,7 @@ The `Makefile` runs what CI runs:
 | Target | Does |
 |---|---|
 | `make check` | `gofmt`, `go vet` and the tests: what a pull request must pass |
+| `make e2e` | The end-to-end test, against a registry and a GitOps repository of its own; needs git and Docker, and pulls .NET's SDK image; with jig installed, a test runs in a kind cluster too |
 | `make build` | `bin/waas` for this machine |
 | `make dist` | The release binaries and `checksums.txt`, in `dist/` |
 | `make ui` | The UI's frontend, into `internal/ui/web/dist` (needs Node) |
