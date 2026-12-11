@@ -30,16 +30,6 @@ waas notify --results results                                                   
   <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
 </p>
 
-## Plan, deliver, notify
-
-WaaS is one program, the `waas` CLI. Delivery takes two commands, or three:
-
-```console
-waas plan --services-from gitops --gitops-repo acme/gitops -o plan.json
-waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
-waas notify --results results                                                                     # optional
-```
-
 - **Plan.** Resolves what each service should do: remain unchanged, promote an existing image or build a new one. Checks configuration, delivery rules and permissions before anything runs.
 - **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, then updates its image reference in GitOps.
 - **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.

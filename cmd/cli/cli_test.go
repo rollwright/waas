@@ -51,7 +51,7 @@ func TestPlain(t *testing.T) {
 // run time.
 func TestTemplatesParse(t *testing.T) {
 	n := 0
-	for _, root := range []string{"../../workflow-templates", "../../.github/workflows", "../../gitlab", "../../examples"} {
+	for _, root := range []string{"../../.github/templates", "../../.github/workflows", "../../gitlab", "../../examples"} {
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !(strings.HasSuffix(path, ".yml") || strings.HasSuffix(path, ".yaml")) {
 				return err

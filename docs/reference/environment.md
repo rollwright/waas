@@ -81,7 +81,7 @@ The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/deliver
 | `dry-run` | `false` | plan, and deliver nothing |
 | `jig_version` | latest | the jig release for `jig` tests |
 
-The workflow runs `plan`, a `deliver` job per service that changes (each in the GitHub environment the plan names), then `notify`. Its jobs use the actions in [`workflow-templates/workload/waas`](../../workflow-templates/workload/waas): `plan`, `deliver` and `notify`, each a call of the CLI, for a copy of the workflow of your own. `setup-waas` installs the CLI that goes with its ref: a release's own at `@v1.2.3`, the latest at `@v1`, built from its checkout at a branch.
+The workflow runs `plan`, a `deliver` job per service that changes (each in the GitHub environment the plan names), then `notify`. Its jobs use the actions in [`.github/templates`](../../.github/templates): `plan`, `deliver` and `notify`, each a call of the CLI, for a copy of the workflow of your own. `setup-waas` installs the CLI that goes with its ref: a release's own at `@v1.2.3`, the latest at `@v1`, built from its checkout at a branch.
 
 ## GitLab variables
 
