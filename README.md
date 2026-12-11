@@ -62,6 +62,7 @@ Merge a pull request, and its services ship. The developer doesn't need to know 
 Two files in the GitOps repository decide all of that. The services file says what each repository delivers, and how:
 
 ```yaml
+# services.yaml
 metadata:
   environments:
     - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
@@ -81,6 +82,8 @@ Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `ap
 `waas.yaml` says how WaaS runs: where the services file is, where images go, how deliveries run. Each field stands for a flag, so every repository's workflow passes nothing:
 
 ```yaml
+# waas.yaml
+gitops: { repo: acme/gitops }
 services: { dir: services, catalog: services }
 registry: europe-docker.pkg.dev/acme/images
 deliver:
@@ -101,7 +104,7 @@ A repository can keep a `waas.yaml` of its own, laid over the platform's: where 
 
 You need a GitOps repository, a GitOps controller watching it, and a container registry.
 
-**1. Write the services file** in the GitOps repository, at `services/services.yaml`: the environments, and what each repository delivers ([the reference](docs/reference/services-file.md); [`examples`](examples/) has complete files). At the repository's root, `waas.yaml` says where it is: `services: { dir: services, catalog: services }`.
+**1. Write the services file** in the GitOps repository, at `services/services.yaml`: the environments, and what each repository delivers ([the reference](docs/reference/services-file.md); [`examples`](examples/) has complete files). At the repository's root, `waas.yaml` says where it is: `services: { dir: services, catalog: services }` as shown above.
 
 **2. Give the service repository two secrets:** `GIT_TOKEN`, a token that reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). Kept in Vault or a cloud's secret manager, your CI reads them into the job's environment: see [the environment reference](docs/reference/environment.md#secrets).
 
@@ -135,17 +138,14 @@ Merge a pull request into `dev`. The run's summary shows the plan, each delivery
 
 ```yaml
 # .gitlab-ci.yml
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 include:
   - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
 ```
 
-```yaml
-# waas.yaml
-gitops: { repo: acme/gitops }
-services: { from: gitops }
-```
-
-A push runs `waas-plan`, then a child pipeline with a `deliver <name>` job per service that changes and one `notify`. [`examples/gitlab`](examples/gitlab/) is a complete project; every variable is in [the environment reference](docs/reference/environment.md#gitlab-variables).
+A push to `dev` or `main` runs `waas-plan`, then a child pipeline with a `deliver <name>` job per service that changes and one `notify`. [`examples/gitlab`](examples/gitlab/) is a complete project; every variable is in [the environment reference](docs/reference/environment.md#gitlab-variables).
 
 **Anywhere else.** It's one CLI, so any CI or a laptop delivers the same way ([`examples/plain`](examples/plain/deliver.sh)):
 

@@ -67,7 +67,7 @@ waas-plan:
       aud: $WAAS_ID_TOKEN_AUDIENCE
   script:
     - eval "$WAAS_REGISTRY_LOGIN"
-    - waas plan --output plan.json --gitlab-pipeline waas-deliveries.yml
+    - waas plan --gitlab-pipeline waas-deliveries.yml --output plan.json
   artifacts:
     paths: [plan.json, waas-deliveries.yml]
     expire_in: 1 day

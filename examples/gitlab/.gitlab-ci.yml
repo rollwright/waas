@@ -11,6 +11,11 @@
 include:
   - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
 
+# Only run on pushes to main and dev. Edit the branch names below to suit your use case.
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
+
 variables:
   # The project's registry, signed in to with each job's own token.
   ARTIFACT_REGISTRY: $CI_REGISTRY_IMAGE

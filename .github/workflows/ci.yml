@@ -12,7 +12,6 @@ on:
       - 'docs/**'
       - 'assets/**'
       - 'LICENSE'
-      - 'README'
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
