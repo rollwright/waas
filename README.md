@@ -23,16 +23,26 @@ WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
 ```console
 waas plan --services-from gitops --gitops-repo acme/gitops -o plan.json
 waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
-waas notify --results results                                     # optional
+waas notify --results results                                                                     # optional
 ```
 
 <p align="center">
   <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
 </p>
 
-- **Plan.** `waas plan` checks the services file, then reads which environment the pushed branch delivers to, and whether that environment's `deliver_on` takes this push (by default, only a merged pull or merge request's). Like `terraform plan`, it shows what will happen before it does: for each service, the image it runs now and whether it is **unchanged** (its values hold this run's image already), **promoted** (the environment before runs an image of this commit) or **built**. It checks that the registry and the GitOps repository take the pushes, so a missing permission fails here, before anything delivers.
-- **Deliver.** `waas deliver` carries out one entry of the plan; your CI runs one per service, in parallel. It promotes the environment before's image when it was built from the same code and its signature verifies. Otherwise it runs the `pre_build` tests, builds the project in its toolchain's image (nothing is installed on the runner), builds the image, runs the `post_build` tests on it, pushes and signs it. Then it writes the image into the service's values file in the GitOps repository: only those fields, comments and formatting kept, retried when someone else pushed first. If the GitOps repository changed since the plan, so the plan no longer holds, it fails instead of guessing. When you've set where deliveries are recorded, it records itself there.
-- **Notify.** `waas notify` posts one Slack notice for the whole run, a line per service, when something changed or failed. Without a webhook it does nothing.
+## Plan, deliver, notify
+
+WaaS is one program, the `waas` CLI. Delivery takes two commands, or three:
+
+```console
+waas plan --services-from gitops --gitops-repo acme/gitops -o plan.json
+waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
+waas notify --results results                                                                     # optional
+```
+
+- **Plan.** Resolves what each service should do: remain unchanged, promote an existing image or build a new one. Checks configuration, delivery rules and permissions before anything runs.
+- **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, then updates its image reference in GitOps.
+- **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
 
@@ -246,7 +256,7 @@ The pipelines only call `waas`, so you can run the same steps yourself:
 waas validate --services-file services/services                                  # everything wrong with the file, at once
 waas plan --branch main --merged=false --services-file services/shop --offline   # would a direct push to main deliver?
 waas plan --branch dev --services-file services/shop --gitops-dir ../gitops      # what a push to dev would change
-waas deliver --plan plan.json --service api --gitops-dir ../gitops                # against a local checkout
+waas deliver --plan plan.json --service api --gitops-dir ../gitops               # against a local checkout
 ```
 
 Install it with `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh` (verified; it needs curl and cosign), or download it from the [releases](https://github.com/rollwright/waas/releases).

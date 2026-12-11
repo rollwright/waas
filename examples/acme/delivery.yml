@@ -72,7 +72,7 @@ jobs:
 
       - name: Plan
         id: plan
-        uses: rollwright/waas/workflow-templates/workload/waas/plan@main
+        uses: rollwright/waas/.github/templates/waas/plan@main
         with:
           gitops_repo: ${{ env.GITOPS_REPO }}
           # The rest is waas.yaml's: the GitOps repository's, and a
@@ -119,7 +119,7 @@ jobs:
             secret/data/deliver ARTIFACT_REGISTRY
 
       - name: Deliver ${{ matrix.service.name }}
-        uses: rollwright/waas/workflow-templates/workload/waas/deliver@main
+        uses: rollwright/waas/.github/templates/waas/deliver@main
         with:
           service: ${{ matrix.service.name }}
           gitops_repo: ${{ env.GITOPS_REPO }}
@@ -132,7 +132,7 @@ jobs:
     if: always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' && needs.deliver.result != 'skipped'
     steps:
       - name: Notify
-        uses: rollwright/waas/workflow-templates/workload/waas/notify@main
+        uses: rollwright/waas/.github/templates/waas/notify@main
         with:
           webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
           status: ${{ needs.deliver.result }}

@@ -36,8 +36,9 @@ e2e:
 	go test -tags e2e -count=1 -v ./e2e/
 
 # build puts waas for this machine in bin/.
-build:
+build: fmt
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $(WAAS_LDFLAGS)" -o bin/waas ./cmd/waas
+	@echo "✅ waas built: successfully"
 
 # dist builds the release binaries, waas-<os>-<arch>, and their checksums.
 dist: clean

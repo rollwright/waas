@@ -37,7 +37,7 @@ runs:
         sparse-checkout-cone-mode: false
 
     - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/.github/templates/setup-waas@main
 
     - name: Notify
       shell: bash

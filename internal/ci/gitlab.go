@@ -50,8 +50,12 @@ func (g GitLab) Run() string { return g.env("CI_PIPELINE_IID") }
 // Event is GITLAB_USER_LOGIN, CI_COMMIT_MESSAGE, CI_PIPELINE_ID,
 // CI_PIPELINE_URL, and the commit's page under CI_PROJECT_URL.
 func (g GitLab) Event() Event {
-	e := Event{Actor: g.env("GITLAB_USER_LOGIN"), Message: g.env("CI_COMMIT_MESSAGE"),
-		RunID: g.env("CI_PIPELINE_ID"), URL: g.env("CI_PIPELINE_URL")}
+	e := Event{
+		Actor:   g.env("GITLAB_USER_LOGIN"),
+		Message: g.env("CI_COMMIT_MESSAGE"),
+		RunID:   g.env("CI_PIPELINE_ID"),
+		URL:     g.env("CI_PIPELINE_URL"),
+	}
 	if project, sha := g.env("CI_PROJECT_URL"), g.Commit(); project != "" && sha != "" {
 		e.CommitURL = project + "/-/commit/" + sha
 	}
