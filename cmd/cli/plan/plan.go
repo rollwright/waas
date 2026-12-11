@@ -47,7 +47,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 to, and what each service there will do: stay unchanged, be promoted or be
 built. Online (the default), it reads the GitOps repository and the registry,
 and checks both take pushes before any delivery starts.`,
-		Example: `  waas plan --services-from gitops --gitops-repo acme/gitops --catalog services > plan.json
+		Example: `  waas plan --services-from gitops --gitops-repo acme/gitops --catalog services -o plan.json
   waas plan --offline -f services`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

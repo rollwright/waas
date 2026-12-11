@@ -37,7 +37,7 @@ runs:
       uses: actions/checkout@v5
 
     - name: Set up the WaaS CLI
-      uses: rollwright/waas/workflow-templates/shared/setup-waas@main
+      uses: rollwright/waas/.github/templates/setup-waas@main
 
     - name: Get the plan
       uses: actions/download-artifact@v4
